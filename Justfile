@@ -2,8 +2,8 @@
 # passing is a near-guarantee that CI will pass too.
 #
 # Install prerequisites (one-time):
-#   macOS:  brew install just actionlint shellcheck
-#   Linux:  apt-get install shellcheck     # plus install actionlint manually
+#   macOS:  brew install just actionlint shellcheck uv
+#   Linux:  apt-get install shellcheck     # plus install actionlint and uv manually
 #
 # Each recipe's `just --list` description is the single comment line
 # directly above it.
@@ -12,7 +12,7 @@ default:
     @just --list
 
 # Umbrella — what CI runs.
-check: lint
+check: lint test
 
 # Run all linters.
 lint: lint-actions lint-shell
@@ -30,3 +30,8 @@ lint-shell:
     else \
         echo "  (no shell scripts under scripts/ — nothing to check)"; \
     fi
+
+# Run the scripts/ Python test suite (the pytest lane of spx/15-evidence-model.adr.md).
+test:
+    @echo "=== pytest ==="
+    uv run pytest
