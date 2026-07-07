@@ -1,10 +1,16 @@
-"""Governed review taxonomy — the single source extraction and classification cite.
+"""Governed review taxonomy mirrored from the outcomeeng/plugins spec tree.
 
-Source of truth (the outcomeeng/plugins spec tree, cross-referenced never restated
-per `spx/gh-actions.product.md` and `spx/54-verification-gates.enabler`):
+These constants mirror the review taxonomy governed by the plugins spec tree:
 
-  - plugins/spx/21-spec-tree.enabler/68-reviewing.enabler/reviewing.md  (concerns, severities)
+  - plugins/spx/21-spec-tree.enabler/68-reviewing.enabler/reviewing.md  (five concerns, two severities)
   - plugins/spx/15-merging.pdr.md                                        (reviewer-only decision)
+
+This product cannot import that spec at runtime, so the values are mirrored here.
+Their conformance to the governing source is an AUDIT obligation — an agent judges
+these constants against those files at review time — not a deterministic test,
+because no importable oracle for the taxonomy exists in this repository. Do not
+write a pytest that re-asserts these literals against themselves; that proves only
+that the constants equal the constants.
 
 A review classifies each finding by one of five concerns paired with one of two
 severities. `standards` is the audit verification kind, not review; `follow_up`
@@ -42,5 +48,7 @@ def taxonomy_divergence(severity: str, concern: str) -> list[str]:
     if c not in GOVERNED_CONCERNS:
         reasons.append(f"concern '{c}' is not a governed review concern")
     if normalize_severity(severity) not in GOVERNED_SEVERITIES:
-        reasons.append(f"severity '{severity.strip().lower()}' is not a governed review severity")
+        reasons.append(
+            f"severity '{severity.strip().lower()}' is not a governed review severity"
+        )
     return reasons
