@@ -14,8 +14,14 @@ GitHub API answering each collaborator-permission outcome the spec names: the
 three admitting permissions, a non-admitting permission, "Not Found", and a
 server error. Every carrying workflow must agree on each outcome.
 
-The step bodies are read from the workflow files they ship in, and each step's
-inputs are resolved from the `${{ }}` expressions its own `env:` block names.
+The ordering is exercised by running the whole authorize job of the review
+workflow, every step in workflow order under its own `if:` condition, with the
+collaborator API answering that the named bot is not a collaborator, or erroring:
+the job still admits the bot, and the permission step never consults the API.
+
+The step bodies, conditions, and job outputs are read from the workflow files
+they ship in, and each step's inputs are resolved from the `${{ }}` expressions
+its own `env:` block names.
 """
 
 from __future__ import annotations
@@ -27,15 +33,15 @@ from gh_actions_testing.harnesses.authorize_step import (
     CONTEXT_AUTHOR,
     CONTEXT_HEAD_REPOSITORY,
     CONTEXT_REPOSITORY,
+    CONTEXT_TRIGGER_PHRASE,
     CONTEXT_TRUSTED_BOTS,
-    JOB_NAME,
     PERMISSION_STEP,
     TRUSTED_BOT_STEP,
     PermissionResponse,
     run_authorization_step,
-    step_names_in_job,
+    run_authorize_job,
+    workflows_carrying_step,
 )
-from gh_actions_testing.harnesses.workflow_steps import workflows_carrying_step
 
 REVIEW_WORKFLOW = "product-tree-review.yml"
 
@@ -48,6 +54,9 @@ PERMISSION_WORKFLOWS = workflows_carrying_step(PERMISSION_STEP)
 REPOSITORY = "outcomeeng/gh-actions"
 FORK_REPOSITORY = "someone-else/gh-actions"
 BOT = "renovate[bot]"
+TRIGGER_PHRASE = "@product-tree"
+NOT_FOUND = "gh: Not Found (HTTP 404)\n"
+SERVER_ERROR = "gh: Server Error (HTTP 500)\n"
 
 
 def _bot_contexts(
@@ -70,8 +79,15 @@ def _permission_contexts() -> dict[str, str]:
     }
 
 
+def _job_contexts(author: str, trusted_bots: str) -> dict[str, str]:
+    return {
+        **_bot_contexts(author, REPOSITORY, trusted_bots),
+        CONTEXT_TRIGGER_PHRASE: TRIGGER_PHRASE,
+    }
+
+
 def test_step_is_carried() -> None:
-    """Both steps exist, so the parametrized evidence runs at all."""
+    """The permission step is discovered, so the parametrized evidence runs at all."""
     assert PERMISSION_WORKFLOWS, (
         f"no workflow carries a step named {PERMISSION_STEP!r}; the parametrized "
         "cases below would all pass vacuously"
@@ -79,20 +95,82 @@ def test_step_is_carried() -> None:
     assert REVIEW_WORKFLOW in PERMISSION_WORKFLOWS, (
         f"{REVIEW_WORKFLOW} carries no step named {PERMISSION_STEP!r}"
     )
-    assert TRUSTED_BOT_STEP in step_names_in_job(REVIEW_WORKFLOW, JOB_NAME), (
-        f"{REVIEW_WORKFLOW}: the {JOB_NAME} job carries no step named "
-        f"{TRUSTED_BOT_STEP!r}"
+
+
+# The job-level cases run the authorize job's steps in the order the workflow
+# lists them, honoring each step's own `if:` condition, and read the decision
+# from the job's own `authorized` output. A named same-repository bot is not a
+# collaborator, so the collaborator API answers it as one: "Not Found", or a
+# server error. The job admits the bot only if the trusted-bot step decides it
+# first and the permission step is never consulted; were the permission step
+# to run first, "Not Found" would leave the bot skipped and a server error
+# would fail the job.
+
+
+@pytest.mark.parametrize(
+    ("api_answer", "response"),
+    [
+        ("not a collaborator", PermissionResponse(stderr=NOT_FOUND, status=1)),
+        ("server error", PermissionResponse(stderr=SERVER_ERROR, status=1)),
+        ("read permission", PermissionResponse(stdout="read\n")),
+    ],
+)
+def test_named_bot_is_admitted_before_and_without_the_permission_check(
+    api_answer: str, response: PermissionResponse, tmp_path
+) -> None:
+    run = run_authorize_job(
+        REVIEW_WORKFLOW, tmp_path, _job_contexts(BOT, BOT), response
+    )
+
+    assert run.succeeded, (
+        f"collaborator API answering {api_answer}: the job failed; steps {run.steps}"
+    )
+    assert run.outputs.get(AUTHORIZED_OUTPUT) == "true", (
+        f"collaborator API answering {api_answer}: the named same-repository bot "
+        f"{BOT!r} was not admitted; job outputs {run.outputs}"
+    )
+    assert run.step(TRUSTED_BOT_STEP).ran, "the trusted-bot step did not run"
+    assert not run.step(PERMISSION_STEP).ran, (
+        f"the permission step ran for the admitted bot; steps {run.steps}"
+    )
+    assert run.gh_calls == (), (
+        f"the collaborator API was consulted for the admitted bot: {run.gh_calls}"
     )
 
 
-def test_trusted_bot_step_runs_ahead_of_permission_step() -> None:
-    names = step_names_in_job(REVIEW_WORKFLOW, JOB_NAME)
+def test_unnamed_bot_falls_through_to_the_permission_check(tmp_path) -> None:
+    run = run_authorize_job(
+        REVIEW_WORKFLOW,
+        tmp_path,
+        _job_contexts(BOT, "other[bot]"),
+        PermissionResponse(stderr=NOT_FOUND, status=1),
+    )
 
-    assert TRUSTED_BOT_STEP in names, f"{REVIEW_WORKFLOW}: no {TRUSTED_BOT_STEP!r} step"
-    assert PERMISSION_STEP in names, f"{REVIEW_WORKFLOW}: no {PERMISSION_STEP!r} step"
-    assert names.index(TRUSTED_BOT_STEP) < names.index(PERMISSION_STEP), (
-        f"{REVIEW_WORKFLOW}: steps run in order {names}; the trusted-bot step "
-        "does not precede the permission step"
+    assert run.succeeded, f"the job failed instead of skipping; steps {run.steps}"
+    assert run.step(PERMISSION_STEP).ran, (
+        f"the permission step did not decide the unnamed bot; steps {run.steps}"
+    )
+    assert run.gh_calls, "the collaborator API was not consulted for the unnamed bot"
+    assert run.outputs.get(AUTHORIZED_OUTPUT) != "true", (
+        f"the unnamed bot {BOT!r} was admitted; job outputs {run.outputs}"
+    )
+
+
+@pytest.mark.parametrize("permission", ["admin", "maintain", "write"])
+def test_job_admits_write_level_collaborator_with_no_trusted_bots(
+    permission: str, tmp_path
+) -> None:
+    run = run_authorize_job(
+        REVIEW_WORKFLOW,
+        tmp_path,
+        _job_contexts("octocat", ""),
+        PermissionResponse(stdout=f"{permission}\n"),
+    )
+
+    assert run.succeeded, f"the job failed; steps {run.steps}"
+    assert run.outputs.get(AUTHORIZED_OUTPUT) == "true", (
+        f"a {permission!r} collaborator was not admitted by the job; "
+        f"job outputs {run.outputs}"
     )
 
 
