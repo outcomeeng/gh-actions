@@ -126,6 +126,11 @@ on:
           Stream the full per-turn JSON output from Claude Code to the job log instead of the default redacted summary. WARNING (per the upstream action): the full output includes ALL tool execution results, which may contain secrets, API keys, or other sensitive material from the repo. GitHub Actions job logs are visible to anyone with read access to the repository (and to the public for public repos). Only enable when debugging in a non-sensitive context.
         type: boolean
         default: false
+      trusted_bots:
+        description: |
+          Whitespace- or comma-separated list of bot logins (for example `renovate[bot]`) whose same-repository pull requests are reviewed without a collaborator-permission lookup. Each entry is matched literally against the pull request author's login; no glob or character-class expansion applies. Pull requests from forks are never admitted through this list. Empty by default, so only admin, maintain, and write collaborators are reviewed.
+        type: string
+        default: ""
       timeout_minutes:
         description: |
           Wall-clock budget (in minutes) for the Run Claude Code Review step. When exceeded, GitHub cancels the step with a clear timeout message; the post-action cleanup steps still run, so the runner is left in a clean state. Default 30 covers longer product-tree reviews with cleanup headroom. Lower it (e.g. to '5') to fail fast when a run hangs, or raise it for repositories where reviews legitimately take longer. Minimum meaningful value is 1; GitHub Actions silently rejects `timeout-minutes: 0` at runtime. Applies only to the Claude Code Action step; the authorize and validate-workflow jobs are short-lived and not gated by this input. Declared as a string so callers can forward a `vars.*` repo variable directly (`vars.*` always reads as a string); numeric literals like `30` are also accepted because GitHub Actions coerces them to strings on input.
@@ -212,7 +217,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      authorized: ${{ steps.check.outputs.authorized }}
+      authorized: ${{ steps.trusted_bot.outputs.authorized == 'true' && 'true' || steps.check.outputs.authorized }}
     steps:
       - name: Validate trigger phrase
         env:
@@ -232,8 +237,36 @@ jobs:
             exit 1
           fi
 
+      - name: Check trusted bot author
+        id: trusted_bot
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+          TRUSTED_BOTS: ${{ inputs.trusted_bots }}
+        run: |
+          set -euo pipefail
+          # Entries are compared literally: globbing is off for the unquoted
+          # expansion below and the right-hand side of [[ == ]] is quoted.
+          set -f
+          authorized=false
+          if [[ -n "$PR_AUTHOR" && "$HEAD_REPO" == "$REPO" ]]; then
+            entries="${TRUSTED_BOTS//,/ }"
+            for entry in $entries; do
+              if [[ "$entry" == "$PR_AUTHOR" ]]; then
+                authorized=true
+                break
+              fi
+            done
+          fi
+          if [[ "$authorized" == "true" ]]; then
+            echo "PR author '$PR_AUTHOR' is a trusted bot named by the caller on a same-repository pull request — review authorized"
+          fi
+          echo "authorized=$authorized" >> "$GITHUB_OUTPUT"
+
       - name: Check PR author permission
         id: check
+        if: steps.trusted_bot.outputs.authorized != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}

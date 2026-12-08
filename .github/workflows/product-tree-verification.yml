@@ -168,7 +168,7 @@ jobs:
 
           preview_allowed=false
           if [[ "$ALLOW_BRANCH_PREVIEW" == "true" && "$HEAD_REPO" == "$BASE_REPO" && -n "$head_content" ]]; then
-            if printf '%s' "$head_content" | base64 --decode | grep -q '# BETA TESTER:'; then
+            if grep -q '# BETA TESTER:' < <(printf '%s' "$head_content" | base64 --decode); then
               preview_allowed=true
             fi
           fi
