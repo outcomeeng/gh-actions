@@ -107,6 +107,14 @@ jobs:
       # in a non-sensitive context.
       show_full_output: ${{ vars.PRODUCT_TREE_REVIEW_SHOW_FULL_OUTPUT == 'true' }}
 
+      # Whitespace- or comma-separated bot logins (for example
+      # `renovate[bot]`) whose same-repository pull requests are reviewed
+      # without a collaborator-permission lookup. Entries match the PR
+      # author's login literally; fork PRs are never admitted through this
+      # list. Empty by default: only admin, maintain, and write
+      # collaborators are reviewed.
+      trusted_bots: ${{ vars.PRODUCT_TREE_REVIEW_TRUSTED_BOTS || '' }}
+
       # Comma-separated tool patterns that REPLACE the baked-in baseline
       # allowlist (uncomment to set):
       # override_allow_list: ${{ vars.PRODUCT_TREE_REVIEW_OVERRIDE_ALLOW_LIST || '' }}
