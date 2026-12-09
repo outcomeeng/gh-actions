@@ -1,12 +1,12 @@
 # ISSUES — verification-gates
 
-## 1. Pre-host `product-tree-review.yml` still carries a baked-in prompt restatement
+## 1. Pre-host `outcomeeng-review.yml` still carries a baked-in prompt restatement
 
 `spx/54-verification-gates.enabler` declares that this product cross-references the governed review prompt rather than restating it. The canonical prompt lives in `outcomeeng/plugins` at `src/plugins/product-tree/skills/review-changes/references/review-prompt.md`, governed by `plugins/spx/21-product-tree.enabler/68-reviewing.enabler/21-reviewing-changes.enabler/reviewing-changes.md`.
 
-The canonical prompt has been hardened against phantom standards citations, and `.github/workflows/product-tree-review.yml` now carries the same citation-discipline rule in its baked-in pre-host prompt. The remaining issue is the baked-in restatement itself: any future canonical prompt change still requires manual synchronization here until the host replacement removes the copy.
+The canonical prompt has been hardened against phantom standards citations, and `.github/workflows/outcomeeng-review.yml` now carries the same citation-discipline rule in its baked-in pre-host prompt. The remaining issue is the baked-in restatement itself: any future canonical prompt change still requires manual synchronization here until the host replacement removes the copy.
 
-**Resolution path.** [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) declares the resolution: the verification host installs the governed skill instead of restating its prompt, so the baked-in copy is removed when the host supersedes `product-tree-review.yml`. This follow-on stays open until that replacement lands.
+**Resolution path.** [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) declares the resolution: the verification host installs the governed skill instead of restating its prompt, so the baked-in copy is removed when the host supersedes `outcomeeng-review.yml`. This follow-on stays open until that replacement lands.
 
 ## 2. `SPX_VERDICT_*` sink contract is not canonically declared across both repos
 
@@ -31,7 +31,7 @@ journal-rendered output to the GitHub Actions job summary. It does not set
 
 Resolve when the `spx` CLI has the hosted-pull-request verdict-delivery command
 tracked in Issue 2: add the host-owned persistence step to
-`.github/workflows/product-tree-verification.yml`, set the `SPX_VERDICT_*` sink
+`.github/workflows/outcomeeng-verification.yml`, set the `SPX_VERDICT_*` sink
 contract only on that step, and keep the agent subprocess free of sink routing
 and write credentials per [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md).
 
