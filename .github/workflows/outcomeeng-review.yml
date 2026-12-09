@@ -1,7 +1,7 @@
 # Reusable Outcome Engineering Review workflow.
 #
 # Runs anthropics/claude-code-action on every pull_request with a
-# REVIEW.md-aware review prompt and a product-tree-tuned allowlist
+# REVIEW.md-aware review prompt and a diff-chunking-tuned allowlist
 # (`Bash(sed:*),Bash(grep:*),Bash(head:*)` on top of the
 # `Bash(gh ...)` baseline used for fetching PR context and posting the
 # comment). Bootstrap steps (plugin derivation, claude_args composition,
@@ -626,7 +626,7 @@ jobs:
         #
         # This resolves completion only. It never reads the agent's findings:
         # a run that completes and reports nothing passes exactly like one
-        # that reports many, so the findings-only boundary is preserved.
+        # that reports many, so the step adds no decision of its own.
         env:
           EXECUTION_FILE: ${{ steps.claude-review.outputs.execution_file }}
         run: |

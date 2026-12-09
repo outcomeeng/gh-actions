@@ -1,7 +1,7 @@
 # Reusable Outcome Engineering mention workflow.
 #
 # Listens for @outcomeeng mentions on issues, PRs, and reviews and runs
-# anthropics/claude-code-action with product-tree-friendly defaults. Bootstrap
+# anthropics/claude-code-action with Outcome Engineering defaults. Bootstrap
 # steps (plugin derivation, claude_args composition, additional env
 # application) are inlined here rather than factored into composite actions
 # so the workflow file the consumer pins is fully self-contained — no
@@ -407,7 +407,7 @@ jobs:
         #
         # This resolves completion only. It never reads the agent's findings:
         # a run that completes and reports nothing passes exactly like one
-        # that reports many, so the findings-only boundary is preserved.
+        # that reports many, so the step adds no decision of its own.
         env:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
         run: |

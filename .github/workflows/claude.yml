@@ -407,7 +407,7 @@ jobs:
         #
         # This resolves completion only. It never reads the agent's findings:
         # a run that completes and reports nothing passes exactly like one
-        # that reports many, so the findings-only boundary is preserved.
+        # that reports many, so the step adds no decision of its own.
         env:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
         run: |
