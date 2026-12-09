@@ -1,11 +1,11 @@
-# Reusable Product Tree verification host.
+# Reusable Outcome Engineering verification host.
 #
 # Runs a caller-selected marketplace skill against a pull request through a
 # sanitized coding-agent CLI subprocess. The workflow owns GitHub plumbing,
 # checkout, authorization, filtering, and summaries; verdict judgment stays in
 # the installed skill.
 
-name: Product Tree Verification
+name: Outcome Engineering Verification
 
 on:
   workflow_call:
@@ -172,7 +172,7 @@ jobs:
 
           preview_allowed=false
           if [[ "$ALLOW_BRANCH_PREVIEW" == "true" && "$HEAD_REPO" == "$BASE_REPO" && -n "$head_content" ]]; then
-            if printf '%s' "$head_content" | base64 --decode | grep -q '# BETA TESTER:'; then
+            if grep -q '# BETA TESTER:' < <(printf '%s' "$head_content" | base64 --decode); then
               preview_allowed=true
             fi
           fi
@@ -635,7 +635,7 @@ jobs:
               ${auth_env[@]+"${auth_env[@]}"} \
               SPX_VERIFY_BASE_REF="$BASE_REF" \
               SPX_VERIFY_HEAD_REF="$HEAD_REF" \
-              claude "${args[@]}" -- "$prompt" | tee "$RUNNER_TEMP/product-tree-verification-output.txt"
+              claude "${args[@]}" -- "$prompt" | tee "$RUNNER_TEMP/outcomeeng-verification-output.txt"
           else
             codex_tmpdir="$GITHUB_WORKSPACE/.spx/tmp"
             mkdir -p "$codex_tmpdir"
@@ -655,7 +655,7 @@ jobs:
               TMP="$codex_tmpdir" \
               SPX_VERIFY_BASE_REF="$BASE_REF" \
               SPX_VERIFY_HEAD_REF="$HEAD_REF" \
-              codex "${args[@]}" "$prompt" | tee "$RUNNER_TEMP/product-tree-verification-output.txt"
+              codex "${args[@]}" "$prompt" | tee "$RUNNER_TEMP/outcomeeng-verification-output.txt"
           fi
 
       - name: Clean up Codex adapter
@@ -680,7 +680,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "## Product Tree Verification"
+            echo "## Outcome Engineering Verification"
             echo
             echo "- Skill: \`$SKILL\`"
             echo "- Skill command: \`$SKILL_COMMAND\`"
@@ -690,16 +690,16 @@ jobs:
             echo
             echo "### Output"
             echo
-            if [[ -f "$RUNNER_TEMP/product-tree-verification-output.txt" ]]; then
+            if [[ -f "$RUNNER_TEMP/outcomeeng-verification-output.txt" ]]; then
               echo '```text'
-              sed -n '1,240p' "$RUNNER_TEMP/product-tree-verification-output.txt"
-              total_lines=$(wc -l < "$RUNNER_TEMP/product-tree-verification-output.txt" | tr -d ' ')
+              sed -n '1,240p' "$RUNNER_TEMP/outcomeeng-verification-output.txt"
+              total_lines=$(wc -l < "$RUNNER_TEMP/outcomeeng-verification-output.txt" | tr -d ' ')
               if ((total_lines > 240)); then
                 echo
                 echo "[output truncated at 240 of $total_lines lines]"
               fi
               echo '```'
-              token=$(grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9a-f]+' "$RUNNER_TEMP/product-tree-verification-output.txt" | tail -n 1 || true)
+              token=$(grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3}-[0-9a-f]+' "$RUNNER_TEMP/outcomeeng-verification-output.txt" | tail -n 1 || true)
               if [[ "$SKILL_COMMAND" == "review run" && -n "$token" && -n "$BASE_REF" && -n "$HEAD_REF" ]]; then
                 echo
                 echo "### Review journal"

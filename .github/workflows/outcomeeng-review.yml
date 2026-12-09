@@ -1,4 +1,4 @@
-# Reusable Product Tree Review workflow.
+# Reusable Outcome Engineering Review workflow.
 #
 # Runs anthropics/claude-code-action on every pull_request with a
 # REVIEW.md-aware review prompt and a product-tree-tuned allowlist
@@ -17,8 +17,8 @@
 #       types: [opened, synchronize, reopened]
 #
 #   jobs:
-#     product-tree-review:
-#       uses: outcomeeng/gh-actions/.github/workflows/product-tree-review.yml@<full-commit-sha> # main
+#     outcomeeng-review:
+#       uses: outcomeeng/gh-actions/.github/workflows/outcomeeng-review.yml@<full-commit-sha> # main
 #       secrets:
 #         CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 #
@@ -27,7 +27,7 @@
 # already reviewed (no commits land at the draft→ready transition), so
 # subscribing to it would burn a redundant review on every promotion.
 
-name: Product Tree Review
+name: Outcome Engineering Review
 
 on:
   workflow_call:
@@ -60,7 +60,7 @@ on:
         description: |
           Comma-separated tool patterns appended to the workflow's baseline
           allowlist (the `Bash(gh ...)` patterns used for PR context plus the
-          product-tree defaults `Bash(sed:*),Bash(grep:*),Bash(head:*)`). Use
+          outcomeeng-review defaults `Bash(sed:*),Bash(grep:*),Bash(head:*)`). Use
           Claude Code's --allowed-tools pattern syntax. Example:
           'Bash(make test:*),Bash(yarn lint:*)'. Ignored when
           override_allow_list is set.
@@ -69,7 +69,7 @@ on:
       override_allow_list:
         description: |
           Comma-separated tool patterns that replace the workflow's entire
-          baseline allowlist (the `Bash(gh ...)` patterns AND the product-tree
+          baseline allowlist (the `Bash(gh ...)` patterns AND the outcomeeng-review
           defaults). Use Claude Code's --allowed-tools pattern syntax.
           Example: 'Bash(gh pr view:*),Bash(gh pr comment:*)'. Use when you
           need a strictly different allowlist than the bake-in; note that
@@ -228,7 +228,7 @@ jobs:
           # non-empty trigger phrase. Reject empty and whitespace-only
           # trigger phrases.
           if [[ -z "${TRIGGER_PHRASE//[[:space:]]/}" ]]; then
-            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the PRODUCT_TREE_REVIEW_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@outcomeeng')."
+            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the OUTCOMEENG_REVIEW_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@outcomeeng')."
             exit 1
           fi
 
@@ -269,7 +269,7 @@ jobs:
               ;;
           esac
 
-  product-tree-review:
+  outcomeeng-review:
     needs: [authorize, validate-workflow]
     if: needs.authorize.outputs.authorized == 'true' && needs.validate-workflow.outputs.matches == 'true'
     concurrency:
@@ -381,7 +381,7 @@ jobs:
           OVERRIDE_ALLOW_LIST: ${{ inputs.override_allow_list }}
           # Baseline allowlist: the `Bash(gh ...)` patterns the prompt needs
           # to read PR context and post the review comment, plus the
-          # product-tree defaults (sed/grep/head) for diff chunking.
+          # outcomeeng-review defaults (sed/grep/head) for diff chunking.
           BASELINE_ALLOW_LIST: "Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(sed:*),Bash(grep:*),Bash(head:*)"
         run: |
           set -euo pipefail

@@ -1,4 +1,4 @@
-# Reusable Product Tree mention workflow.
+# Reusable Outcome Engineering mention workflow.
 #
 # Listens for @outcomeeng mentions on issues, PRs, and reviews and runs
 # anthropics/claude-code-action with product-tree-friendly defaults. Bootstrap
@@ -20,12 +20,12 @@
 #       types: [submitted]
 #
 #   jobs:
-#     product-tree:
-#       uses: outcomeeng/gh-actions/.github/workflows/product-tree.yml@<full-commit-sha> # main
+#     outcomeeng:
+#       uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@<full-commit-sha> # main
 #       secrets:
 #         CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-name: Product Tree
+name: Outcome Engineering
 
 on:
   workflow_call:
@@ -159,7 +159,7 @@ jobs:
           # whitespace-only trigger phrases here so the workflow fails
           # loudly rather than firing repeatedly.
           if [[ -z "${TRIGGER_PHRASE//[[:space:]]/}" ]]; then
-            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the PRODUCT_TREE_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@outcomeeng')."
+            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the OUTCOMEENG_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@outcomeeng')."
             exit 1
           fi
 
@@ -200,7 +200,7 @@ jobs:
               ;;
           esac
 
-  product-tree:
+  outcomeeng:
     needs: authorize
     if: needs.authorize.outputs.authorized == 'true'
     concurrency:

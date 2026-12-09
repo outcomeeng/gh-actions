@@ -159,7 +159,7 @@ jobs:
           # whitespace-only trigger phrases here so the workflow fails
           # loudly rather than firing repeatedly.
           if [[ -z "${TRIGGER_PHRASE//[[:space:]]/}" ]]; then
-            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the CLAUDE_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@claude')."
+            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the OUTCOMEENG_CLAUDE_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@claude')."
             exit 1
           fi
 

@@ -4,14 +4,14 @@ Reusable GitHub Actions workflows for coding-agent integration.
 
 ## Available Workflows
 
-| Workflow                        | Description                                                                                              |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `product-tree.yml`              | `@outcomeeng` mention handler — fires on issues, PRs, and review comments                                |
-| `product-tree-review.yml`       | PR review with `REVIEW.md`-aware prompt and an allowlist tuned for product-tree's diff-chunking workflow |
-| `product-tree-verification.yml` | Preview verification host that runs a caller-selected skill command against a pull request               |
-| `claude.yml`                    | `@claude` mention handler with the same self-contained implementation shape as `product-tree.yml`        |
-| `claude-code-review.yml`        | Generic Claude PR review with a compact prompt, `custom_prompt`, and a gh-only baseline allowlist        |
-| `*-repo.yml`                    | This repo's own callers for the reusables above — used as an in-repo self-test harness                   |
+| Workflow                      | Description                                                                                              |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `outcomeeng.yml`              | `@outcomeeng` mention handler — fires on issues, PRs, and review comments                                |
+| `outcomeeng-review.yml`       | PR review with `REVIEW.md`-aware prompt and an allowlist tuned for product-tree's diff-chunking workflow |
+| `outcomeeng-verification.yml` | Preview verification host that runs a caller-selected skill command against a pull request               |
+| `claude.yml`                  | `@claude` mention handler with the same self-contained implementation shape as `outcomeeng.yml`          |
+| `claude-code-review.yml`      | Generic Claude PR review with a compact prompt, `custom_prompt`, and a gh-only baseline allowlist        |
+| `*-repo.yml`                  | This repo's own callers for the reusables above — used as an in-repo self-test harness                   |
 
 ## Quick Start
 
@@ -21,10 +21,10 @@ Add `CLAUDE_CODE_OAUTH_TOKEN` to your repository secrets. See [Pushing Secrets](
 
 ### 2. Create workflow files
 
-**For `@outcomeeng` mentions** — create `.github/workflows/product-tree.yml`:
+**For `@outcomeeng` mentions** — create `.github/workflows/outcomeeng.yml`:
 
 ```yaml
-name: Product Tree
+name: Outcome Engineering
 
 on:
   issue_comment:
@@ -44,17 +44,17 @@ permissions:
   actions: read
 
 jobs:
-  product-tree:
+  outcomeeng:
     # Release lane: pin to a full-length commit SHA — never @main or @v1. See "Security" below.
-    uses: outcomeeng/gh-actions/.github/workflows/product-tree.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
-**For automatic product-tree PR reviews** — create `.github/workflows/product-tree-review.yml`:
+**For automatic outcomeeng PR reviews** — create `.github/workflows/outcomeeng-review.yml`:
 
 ```yaml
-name: Product Tree Review
+name: Outcome Engineering Review
 
 on:
   pull_request:
@@ -68,17 +68,17 @@ permissions:
   actions: read
 
 jobs:
-  product-tree-review:
+  outcomeeng-review:
     # Release lane: pin to a full-length commit SHA — never @main or @v1. See "Security" below.
-    uses: outcomeeng/gh-actions/.github/workflows/product-tree-review.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng-review.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
-**For product-tree verification runs** — create `.github/workflows/product-tree-verification.yml`:
+**For outcomeeng verification runs** — create `.github/workflows/outcomeeng-verification.yml`:
 
 ```yaml
-name: Product Tree Verification
+name: Outcome Engineering Verification
 
 on:
   pull_request:
@@ -89,17 +89,17 @@ permissions:
   pull-requests: read
 
 jobs:
-  product-tree-verification:
+  outcomeeng-verification:
     # Release lane: pin to a full-length commit SHA — never @main or @v1. See "Security" below.
-    uses: outcomeeng/gh-actions/.github/workflows/product-tree-verification.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng-verification.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
     with:
       # Production callers must pin the skill source ref as well.
-      ref: ${{ vars.PRODUCT_TREE_VERIFICATION_SKILL_REF || '80204c86cc90d081c056ad75d8cfb541b7ed4745' }}
-      agent: ${{ vars.PRODUCT_TREE_VERIFICATION_AGENT || 'claude-code' }}
+      ref: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REF || '80204c86cc90d081c056ad75d8cfb541b7ed4745' }}
+      agent: ${{ vars.OUTCOMEENG_VERIFICATION_AGENT || 'claude-code' }}
 ```
 
 **For generic `@claude` mentions** — create `.github/workflows/claude.yml`:
@@ -156,70 +156,70 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
-For complete copy-paste templates with every override documented inline, see `examples/caller-workflows/product-tree.yml`, `examples/caller-workflows/product-tree-review.yml`, `examples/caller-workflows/product-tree-verification.yml`, `examples/caller-workflows/claude.yml`, and `examples/caller-workflows/claude-code-review.yml`.
+For complete copy-paste templates with every override documented inline, see `examples/caller-workflows/outcomeeng.yml`, `examples/caller-workflows/outcomeeng-review.yml`, `examples/caller-workflows/outcomeeng-verification.yml`, `examples/caller-workflows/claude.yml`, and `examples/caller-workflows/claude-code-review.yml`.
 
 For a generic Claude Code review, use the same `pull_request` trigger shape and call `.github/workflows/claude-code-review.yml` instead. That workflow keeps the default Claude review prompt compact and exposes `custom_prompt` for caller-specific review instructions.
 
 ### Branch-preview verification
 
-`product-tree-verification.yml` is the preview host for skill-based verification runs. It checks out a caller-selected skill source ref, installs the selected adapter's native plugin, launches the selected CLI with a scrubbed process environment, and prompts the agent to run the selected skill command over the pull request's `<base>..<head>` scope. By default that is product-graph's `review run`, whose sealed Review run, approved or rejected, is the review gate's output; the host renders that run's review journal from the run token the command prints and adds no decision of its own. Claude Code accepts `ANTHROPIC_API_KEY` in `--bare` mode or `CLAUDE_CODE_OAUTH_TOKEN` without `--bare`. Codex accepts `CODEX_ACCESS_TOKEN` through `codex login --with-access-token`, stores the resulting subscription-authenticated state in a job-scoped `CODEX_HOME`, runs without the raw token in its environment, and deletes that state after the run. This preview host currently publishes the captured skill output to the job summary; hosted pull-request comment persistence waits on the `spx` hosted PR delivery command tracked in `spx/54-verification-gates.enabler/ISSUES.md`.
+`outcomeeng-verification.yml` is the preview host for skill-based verification runs. It checks out a caller-selected skill source ref, installs the selected adapter's native plugin, launches the selected CLI with a scrubbed process environment, and prompts the agent to run the selected skill command over the pull request's `<base>..<head>` scope. By default that is product-graph's `review run`, whose sealed Review run, approved or rejected, is the review gate's output; the host renders that run's review journal from the run token the command prints and adds no decision of its own. Claude Code accepts `ANTHROPIC_API_KEY` in `--bare` mode or `CLAUDE_CODE_OAUTH_TOKEN` without `--bare`. Codex accepts `CODEX_ACCESS_TOKEN` through `codex login --with-access-token`, stores the resulting subscription-authenticated state in a job-scoped `CODEX_HOME`, runs without the raw token in its environment, and deletes that state after the run. This preview host currently publishes the captured skill output to the job summary; hosted pull-request comment persistence waits on the `spx` hosted PR delivery command tracked in `spx/54-verification-gates.enabler/ISSUES.md`.
 
-This repository's `.github/workflows/product-tree-verification-repo.yml` caller is intentionally branch-preview only. It passes `allow_branch_preview: true` and carries the required `# BETA TESTER:` marker, so maintainers can set `vars.PRODUCT_TREE_VERIFICATION_SKILL_REF` to a skill branch while testing this workflow branch. Production callers must keep the workflow and skill refs SHA-pinned.
+This repository's `.github/workflows/outcomeeng-verification-repo.yml` caller is intentionally branch-preview only. It passes `allow_branch_preview: true` and carries the required `# BETA TESTER:` marker, so maintainers can set `vars.OUTCOMEENG_VERIFICATION_SKILL_REF` to a skill branch while testing this workflow branch. Production callers must keep the workflow and skill refs SHA-pinned.
 
 Verification callers must grant the reusable `contents: read` and `pull-requests: read` at the caller-workflow level; the reusable narrows each job from that maximum. The first preview slice does not request `pull-requests: write` because it writes the captured skill output to the job summary rather than posting a PR comment. The verification host runs the agent only when the PR author's repository permission is `admin`, `maintain`, or `write`, protecting the agent credential and token quota from fork and read-only PRs.
 
 ## Configuration
 
-The Claude-compatible variants are direct, self-contained reusables. They do not call the product-tree workflows and do not check out composite actions from this repository at runtime.
+The Claude-compatible variants are direct, self-contained reusables. They do not call the outcomeeng workflows and do not check out composite actions from this repository at runtime.
 
-### Mention workflow inputs (`product-tree.yml` and `claude.yml`)
+### Mention workflow inputs (`outcomeeng.yml` and `claude.yml`)
 
-| Input                 | Default                   | Description                                                                                                                                |
-| --------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `runner`              | `ubuntu-slim`             | Runner selection. Single label (`ubuntu-latest`, `self-hosted`) or JSON array (`'["self-hosted","laptop"]'`)                               |
-| `trigger_phrase`      | `@outcomeeng` / `@claude` | Text that triggers the workflow (also forwarded to the action). Default is `@outcomeeng` on `product-tree.yml`, `@claude` on `claude.yml`. |
-| `concurrency_cancel`  | `true`                    | Cancel in-progress runs on new mention                                                                                                     |
-| `custom_prompt`       | (empty)                   | Override default behavior with a custom prompt                                                                                             |
-| `model`               | (empty)                   | Claude model id (e.g. `claude-opus-4-7`); folded into `claude_args` as `--model`. Empty = action default                                   |
-| `claude_args`         | (empty)                   | Extra Claude Code CLI args (e.g. `--max-turns 20 --allowed-tools "Bash(gh pr comment:*)"`)                                                 |
-| `use_bedrock`         | `false`                   | Route Claude through Amazon Bedrock (caller handles AWS auth via `additional_env`)                                                         |
-| `use_vertex`          | `false`                   | Route Claude through Google Vertex AI (caller handles GCP auth via `additional_env`)                                                       |
-| `additional_env`      | `{}`                      | JSON object string of env vars set on the claude-code-action step                                                                          |
-| `use_project_plugins` | `false`                   | Install plugins and marketplaces from the caller's `.claude/settings.json` (see section below)                                             |
-| `plugin_marketplaces` | (empty)                   | Space-separated marketplaces to register (`owner/repo`); appends to project list when opted in                                             |
-| `extra_plugins`       | (empty)                   | Space-separated plugins to install; appends to project list when opted in                                                                  |
-| `show_full_output`    | `false`                   | Stream full per-turn Claude JSON to the job log (debug only — may expose secrets in tool output)                                           |
-| `timeout_minutes`     | `"30"`                    | Wall-clock budget (minutes) for the Run Claude Code step; cancels the step when exceeded (minimum 1)                                       |
+| Input                 | Default                   | Description                                                                                                                              |
+| --------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `runner`              | `ubuntu-slim`             | Runner selection. Single label (`ubuntu-latest`, `self-hosted`) or JSON array (`'["self-hosted","laptop"]'`)                             |
+| `trigger_phrase`      | `@outcomeeng` / `@claude` | Text that triggers the workflow (also forwarded to the action). Default is `@outcomeeng` on `outcomeeng.yml`, `@claude` on `claude.yml`. |
+| `concurrency_cancel`  | `true`                    | Cancel in-progress runs on new mention                                                                                                   |
+| `custom_prompt`       | (empty)                   | Override default behavior with a custom prompt                                                                                           |
+| `model`               | (empty)                   | Claude model id (e.g. `claude-opus-4-7`); folded into `claude_args` as `--model`. Empty = action default                                 |
+| `claude_args`         | (empty)                   | Extra Claude Code CLI args (e.g. `--max-turns 20 --allowed-tools "Bash(gh pr comment:*)"`)                                               |
+| `use_bedrock`         | `false`                   | Route Claude through Amazon Bedrock (caller handles AWS auth via `additional_env`)                                                       |
+| `use_vertex`          | `false`                   | Route Claude through Google Vertex AI (caller handles GCP auth via `additional_env`)                                                     |
+| `additional_env`      | `{}`                      | JSON object string of env vars set on the claude-code-action step                                                                        |
+| `use_project_plugins` | `false`                   | Install plugins and marketplaces from the caller's `.claude/settings.json` (see section below)                                           |
+| `plugin_marketplaces` | (empty)                   | Space-separated marketplaces to register (`owner/repo`); appends to project list when opted in                                           |
+| `extra_plugins`       | (empty)                   | Space-separated plugins to install; appends to project list when opted in                                                                |
+| `show_full_output`    | `false`                   | Stream full per-turn Claude JSON to the job log (debug only — may expose secrets in tool output)                                         |
+| `timeout_minutes`     | `"30"`                    | Wall-clock budget (minutes) for the Run Claude Code step; cancels the step when exceeded (minimum 1)                                     |
 
-### Review workflow inputs (`product-tree-review.yml` and `claude-code-review.yml`)
+### Review workflow inputs (`outcomeeng-review.yml` and `claude-code-review.yml`)
 
 Both review workflows are self-contained reusables with the same runner, authorization, workflow-validation, plugin, cloud-routing, timeout, and env-override machinery.
 
 The review prompt and baseline allowlist intentionally differ:
 
-- `product-tree-review.yml` bakes in a `REVIEW.md`-aware review prompt and a baseline allowlist for diff chunking: `Bash(gh ...)` plus `Bash(sed:*),Bash(grep:*),Bash(head:*)`.
+- `outcomeeng-review.yml` bakes in a `REVIEW.md`-aware review prompt and a baseline allowlist for diff chunking: `Bash(gh ...)` plus `Bash(sed:*),Bash(grep:*),Bash(head:*)`.
 - `claude-code-review.yml` uses a compact generic Claude review prompt, exposes `custom_prompt`, and defaults to the `Bash(gh ...)` tools needed to read PR context and post the review comment.
 
-| Input                 | Default                   | Description                                                                                                                                                                      |
-| --------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runner`              | `ubuntu-slim`             | Runner selection. Single label or JSON array (see mention table above)                                                                                                           |
-| `trigger_phrase`      | `@outcomeeng` / `@claude` | Trigger phrase forwarded to the action (review does not use this to gate the run). Default is `@outcomeeng` on `product-tree-review.yml`, `@claude` on `claude-code-review.yml`. |
-| `concurrency_cancel`  | `true`                    | Cancel in-progress reviews on new PR update                                                                                                                                      |
-| `custom_prompt`       | (empty)                   | `claude-code-review.yml` only. Replaces the default generic review prompt. `product-tree-review.yml` keeps its baked-in `REVIEW.md` prompt.                                      |
-| `model`               | (empty)                   | Claude model id; folded into `claude_args` as `--model`. Empty = action default                                                                                                  |
-| `claude_args`         | (empty)                   | Extra Claude Code CLI args OTHER than `--allowed-tools` (use `append_allow_list` / `override_allow_list` for tools)                                                              |
-| `append_allow_list`   | (empty)                   | Comma-separated tool patterns appended to that workflow's baseline allowlist                                                                                                     |
-| `override_allow_list` | (empty)                   | Comma-separated tool patterns that REPLACE that workflow's baseline allowlist entirely                                                                                           |
-| `use_bedrock`         | `false`                   | Route Claude through Amazon Bedrock                                                                                                                                              |
-| `use_vertex`          | `false`                   | Route Claude through Google Vertex AI                                                                                                                                            |
-| `additional_env`      | `{}`                      | JSON object string of env vars set on the claude-code-action step                                                                                                                |
-| `use_project_plugins` | `false`                   | Install plugins and marketplaces from the caller's `.claude/settings.json` (see section below)                                                                                   |
-| `plugin_marketplaces` | (empty)                   | Space-separated marketplaces to register (`owner/repo`); appends to project list when opted in                                                                                   |
-| `extra_plugins`       | (empty)                   | Space-separated plugins to install; appends to project list when opted in                                                                                                        |
-| `show_full_output`    | `false`                   | Stream full per-turn Claude JSON to the job log (debug only — may expose secrets in tool output)                                                                                 |
-| `timeout_minutes`     | `"30"`                    | Wall-clock budget (minutes) for the Run Claude Code Review step (minimum 1)                                                                                                      |
+| Input                 | Default                   | Description                                                                                                                                                                    |
+| --------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `runner`              | `ubuntu-slim`             | Runner selection. Single label or JSON array (see mention table above)                                                                                                         |
+| `trigger_phrase`      | `@outcomeeng` / `@claude` | Trigger phrase forwarded to the action (review does not use this to gate the run). Default is `@outcomeeng` on `outcomeeng-review.yml`, `@claude` on `claude-code-review.yml`. |
+| `concurrency_cancel`  | `true`                    | Cancel in-progress reviews on new PR update                                                                                                                                    |
+| `custom_prompt`       | (empty)                   | `claude-code-review.yml` only. Replaces the default generic review prompt. `outcomeeng-review.yml` keeps its baked-in `REVIEW.md` prompt.                                      |
+| `model`               | (empty)                   | Claude model id; folded into `claude_args` as `--model`. Empty = action default                                                                                                |
+| `claude_args`         | (empty)                   | Extra Claude Code CLI args OTHER than `--allowed-tools` (use `append_allow_list` / `override_allow_list` for tools)                                                            |
+| `append_allow_list`   | (empty)                   | Comma-separated tool patterns appended to that workflow's baseline allowlist                                                                                                   |
+| `override_allow_list` | (empty)                   | Comma-separated tool patterns that REPLACE that workflow's baseline allowlist entirely                                                                                         |
+| `use_bedrock`         | `false`                   | Route Claude through Amazon Bedrock                                                                                                                                            |
+| `use_vertex`          | `false`                   | Route Claude through Google Vertex AI                                                                                                                                          |
+| `additional_env`      | `{}`                      | JSON object string of env vars set on the claude-code-action step                                                                                                              |
+| `use_project_plugins` | `false`                   | Install plugins and marketplaces from the caller's `.claude/settings.json` (see section below)                                                                                 |
+| `plugin_marketplaces` | (empty)                   | Space-separated marketplaces to register (`owner/repo`); appends to project list when opted in                                                                                 |
+| `extra_plugins`       | (empty)                   | Space-separated plugins to install; appends to project list when opted in                                                                                                      |
+| `show_full_output`    | `false`                   | Stream full per-turn Claude JSON to the job log (debug only — may expose secrets in tool output)                                                                               |
+| `timeout_minutes`     | `"30"`                    | Wall-clock budget (minutes) for the Run Claude Code Review step (minimum 1)                                                                                                    |
 
-### Verification host inputs (`product-tree-verification.yml`)
+### Verification host inputs (`outcomeeng-verification.yml`)
 
 | Input                  | Default              | Description                                                                                                  |
 | ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -239,76 +239,76 @@ The review prompt and baseline allowlist intentionally differ:
 | `codex_version`        | Renovate-managed     | Version of `@openai/codex` to install when `agent` is `codex`.                                               |
 | `timeout_minutes`      | `"30"`               | Wall-clock budget for the verification skill run.                                                            |
 
-The three CLI version defaults live in `.github/workflows/product-tree-verification.yml`, where Renovate keeps them current. The example caller template's fallbacks carry the same versions and move with them.
+The three CLI version defaults live in `.github/workflows/outcomeeng-verification.yml`, where Renovate keeps them current. The example caller template's fallbacks carry the same versions and move with them.
 
 Claude Code requires either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`. When `ANTHROPIC_API_KEY` is set, the host passes `--bare`; when only `CLAUDE_CODE_OAUTH_TOKEN` is set, the host omits `--bare` and passes that token through the scrubbed process environment. Subscription-backed Codex requires `CODEX_ACCESS_TOKEN`; the host consumes it during login, then launches Codex with only the resulting job-scoped authenticated state.
 
 ### Per-environment overrides via repo variables
 
-The example caller templates are **drop-in**: copy the file, set the repository secret, and the workflow runs with sensible defaults. To tune behavior per-environment, set the corresponding repository variable in Settings → Secrets and variables → Actions → Variables. The `with:` block in each template is active and reads `vars.PRODUCT_TREE_*` (mention) or `vars.PRODUCT_TREE_REVIEW_*` (review) values, falling back to the reusable's documented default when the variable is unset — no edits to the workflow file are needed.
+The example caller templates are **drop-in**: copy the file, set the repository secret, and the workflow runs with sensible defaults. To tune behavior per-environment, set the corresponding repository variable in Settings → Secrets and variables → Actions → Variables. The `with:` block in each template is active and reads `vars.OUTCOMEENG_*` (mention) or `vars.OUTCOMEENG_REVIEW_*` (review) values, falling back to the reusable's documented default when the variable is unset — no edits to the workflow file are needed.
 
-The generic Claude examples mirror the same shape with `vars.CLAUDE_*` for mentions and `vars.CLAUDE_REVIEW_*` for reviews; their tables follow the product-tree ones below.
+The generic Claude examples mirror the same shape with `vars.OUTCOMEENG_CLAUDE_*` for mentions and `vars.OUTCOMEENG_CLAUDE_REVIEW_*` for reviews; their tables follow the outcomeeng ones below.
 
-Mention workflow (`product-tree.yml`):
+Mention workflow (`outcomeeng.yml`):
 
-| Repo variable                      | Maps to               | Default if unset | Notes                                                                                                                           |
-| ---------------------------------- | --------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `PRODUCT_TREE_RUNNER`              | `runner`              | `ubuntu-slim`    | Single label or JSON-array string. `'["self-hosted","laptop"]'` is one literal string.                                          |
-| `PRODUCT_TREE_TRIGGER_PHRASE`      | `trigger_phrase`      | `@outcomeeng`    | Mention text the workflow listens for. The reusable's authorize job rejects empty or whitespace-only values with a clear error. |
-| `PRODUCT_TREE_CONCURRENCY_CANCEL`  | `concurrency_cancel`  | `true`           | Set the string `'false'` to opt out of cancel-on-new. Any other value preserves cancel behavior.                                |
-| `PRODUCT_TREE_TIMEOUT_MINUTES`     | `timeout_minutes`     | `'30'`           | Wall-clock budget in minutes (quoted string).                                                                                   |
-| `PRODUCT_TREE_MODEL`               | `model`               | (action default) | Claude model id (e.g. `claude-opus-4-7`); folded into `claude_args` as `--model <id>`.                                          |
-| `PRODUCT_TREE_CLAUDE_ARGS`         | `claude_args`         | (empty)          | Extra CLI args, e.g. `--max-turns 20 --allowed-tools "Read,Grep,Bash(gh pr:*)"`.                                                |
-| `PRODUCT_TREE_CUSTOM_PROMPT`       | `custom_prompt`       | (empty)          | Single-line custom prompt. Multi-line prompts are awkward in repo vars; edit the workflow file directly for those.              |
-| `PRODUCT_TREE_USE_PROJECT_PLUGINS` | `use_project_plugins` | `false`          | Set `'true'` to install plugins declared in `.claude/settings.json`. Any other value (or unset) keeps the default off.          |
-| `PRODUCT_TREE_SHOW_FULL_OUTPUT`    | `show_full_output`    | `false`          | Set `'true'` to stream per-turn JSON to the job log. WARNING: may expose secrets in tool outputs. Debug only.                   |
+| Repo variable                    | Maps to               | Default if unset | Notes                                                                                                                           |
+| -------------------------------- | --------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `OUTCOMEENG_RUNNER`              | `runner`              | `ubuntu-slim`    | Single label or JSON-array string. `'["self-hosted","laptop"]'` is one literal string.                                          |
+| `OUTCOMEENG_TRIGGER_PHRASE`      | `trigger_phrase`      | `@outcomeeng`    | Mention text the workflow listens for. The reusable's authorize job rejects empty or whitespace-only values with a clear error. |
+| `OUTCOMEENG_CONCURRENCY_CANCEL`  | `concurrency_cancel`  | `true`           | Set the string `'false'` to opt out of cancel-on-new. Any other value preserves cancel behavior.                                |
+| `OUTCOMEENG_TIMEOUT_MINUTES`     | `timeout_minutes`     | `'30'`           | Wall-clock budget in minutes (quoted string).                                                                                   |
+| `OUTCOMEENG_MODEL`               | `model`               | (action default) | Claude model id (e.g. `claude-opus-4-7`); folded into `claude_args` as `--model <id>`.                                          |
+| `OUTCOMEENG_CLAUDE_ARGS`         | `claude_args`         | (empty)          | Extra CLI args, e.g. `--max-turns 20 --allowed-tools "Read,Grep,Bash(gh pr:*)"`.                                                |
+| `OUTCOMEENG_CUSTOM_PROMPT`       | `custom_prompt`       | (empty)          | Single-line custom prompt. Multi-line prompts are awkward in repo vars; edit the workflow file directly for those.              |
+| `OUTCOMEENG_USE_PROJECT_PLUGINS` | `use_project_plugins` | `false`          | Set `'true'` to install plugins declared in `.claude/settings.json`. Any other value (or unset) keeps the default off.          |
+| `OUTCOMEENG_SHOW_FULL_OUTPUT`    | `show_full_output`    | `false`          | Set `'true'` to stream per-turn JSON to the job log. WARNING: may expose secrets in tool outputs. Debug only.                   |
 
-Review workflow (`product-tree-review.yml`):
+Review workflow (`outcomeeng-review.yml`):
 
-| Repo variable                             | Maps to               | Default if unset | Notes                                                                                                                                                                                         |
-| ----------------------------------------- | --------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PRODUCT_TREE_REVIEW_RUNNER`              | `runner`              | `ubuntu-slim`    | Same form as mention.                                                                                                                                                                         |
-| `PRODUCT_TREE_REVIEW_TRIGGER_PHRASE`      | `trigger_phrase`      | `@outcomeeng`    | Forwarded to the action for content matching; review fires on every `pull_request` event regardless. The reusable's authorize job rejects empty or whitespace-only values with a clear error. |
-| `PRODUCT_TREE_REVIEW_CONCURRENCY_CANCEL`  | `concurrency_cancel`  | `true`           | Same semantics as mention.                                                                                                                                                                    |
-| `PRODUCT_TREE_REVIEW_TIMEOUT_MINUTES`     | `timeout_minutes`     | `'30'`           | Same.                                                                                                                                                                                         |
-| `PRODUCT_TREE_REVIEW_MODEL`               | `model`               | (action default) | Same.                                                                                                                                                                                         |
-| `PRODUCT_TREE_REVIEW_CLAUDE_ARGS`         | `claude_args`         | (empty)          | Extra CLI args OTHER than `--allowed-tools` (use the allow-list inputs below for tool changes).                                                                                               |
-| `PRODUCT_TREE_REVIEW_APPEND_ALLOW_LIST`   | `append_allow_list`   | (empty)          | Comma-separated patterns appended to the baked-in product-tree review baseline (`Bash(gh ...) + Bash(sed:*),Bash(grep:*),Bash(head:*)`). Widen when opting in to project plugins.             |
-| `PRODUCT_TREE_REVIEW_USE_PROJECT_PLUGINS` | `use_project_plugins` | `false`          | Set `'true'` to install project plugins; pair with `PRODUCT_TREE_REVIEW_APPEND_ALLOW_LIST` so the plugin's tools are reachable.                                                               |
-| `PRODUCT_TREE_REVIEW_SHOW_FULL_OUTPUT`    | `show_full_output`    | `false`          | Same warning as mention.                                                                                                                                                                      |
+| Repo variable                           | Maps to               | Default if unset | Notes                                                                                                                                                                                         |
+| --------------------------------------- | --------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OUTCOMEENG_REVIEW_RUNNER`              | `runner`              | `ubuntu-slim`    | Same form as mention.                                                                                                                                                                         |
+| `OUTCOMEENG_REVIEW_TRIGGER_PHRASE`      | `trigger_phrase`      | `@outcomeeng`    | Forwarded to the action for content matching; review fires on every `pull_request` event regardless. The reusable's authorize job rejects empty or whitespace-only values with a clear error. |
+| `OUTCOMEENG_REVIEW_CONCURRENCY_CANCEL`  | `concurrency_cancel`  | `true`           | Same semantics as mention.                                                                                                                                                                    |
+| `OUTCOMEENG_REVIEW_TIMEOUT_MINUTES`     | `timeout_minutes`     | `'30'`           | Same.                                                                                                                                                                                         |
+| `OUTCOMEENG_REVIEW_MODEL`               | `model`               | (action default) | Same.                                                                                                                                                                                         |
+| `OUTCOMEENG_REVIEW_CLAUDE_ARGS`         | `claude_args`         | (empty)          | Extra CLI args OTHER than `--allowed-tools` (use the allow-list inputs below for tool changes).                                                                                               |
+| `OUTCOMEENG_REVIEW_APPEND_ALLOW_LIST`   | `append_allow_list`   | (empty)          | Comma-separated patterns appended to the baked-in outcomeeng review baseline (`Bash(gh ...) + Bash(sed:*),Bash(grep:*),Bash(head:*)`). Widen when opting in to project plugins.               |
+| `OUTCOMEENG_REVIEW_USE_PROJECT_PLUGINS` | `use_project_plugins` | `false`          | Set `'true'` to install project plugins; pair with `OUTCOMEENG_REVIEW_APPEND_ALLOW_LIST` so the plugin's tools are reachable.                                                                 |
+| `OUTCOMEENG_REVIEW_SHOW_FULL_OUTPUT`    | `show_full_output`    | `false`          | Same warning as mention.                                                                                                                                                                      |
 
 Mention workflow (`claude.yml`):
 
-| Repo variable                | Maps to               | Default if unset | Notes                                                                                                         |
-| ---------------------------- | --------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| `CLAUDE_RUNNER`              | `runner`              | `ubuntu-slim`    | Same form as the product-tree mention runner.                                                                 |
-| `CLAUDE_TRIGGER_PHRASE`      | `trigger_phrase`      | `@claude`        | Mention text the workflow listens for; the generic default differs from `@outcomeeng`.                        |
-| `CLAUDE_CONCURRENCY_CANCEL`  | `concurrency_cancel`  | `true`           | Set the string `'false'` to opt out of cancel-on-new.                                                         |
-| `CLAUDE_TIMEOUT_MINUTES`     | `timeout_minutes`     | `'30'`           | Wall-clock budget in minutes (quoted string).                                                                 |
-| `CLAUDE_MODEL`               | `model`               | (action default) | Claude model id; folded into `claude_args` as `--model <id>`.                                                 |
-| `CLAUDE_ARGS`                | `claude_args`         | (empty)          | Extra CLI args. Note the name: `CLAUDE_ARGS`, not `CLAUDE_CLAUDE_ARGS`.                                       |
-| `CLAUDE_CUSTOM_PROMPT`       | `custom_prompt`       | (empty)          | Single-line custom prompt; edit the workflow file directly for multi-line prompts.                            |
-| `CLAUDE_USE_PROJECT_PLUGINS` | `use_project_plugins` | `false`          | Set `'true'` to install plugins declared in `.claude/settings.json`.                                          |
-| `CLAUDE_SHOW_FULL_OUTPUT`    | `show_full_output`    | `false`          | Set `'true'` to stream per-turn JSON to the job log. WARNING: may expose secrets in tool outputs. Debug only. |
+| Repo variable                           | Maps to               | Default if unset | Notes                                                                                                         |
+| --------------------------------------- | --------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| `OUTCOMEENG_CLAUDE_RUNNER`              | `runner`              | `ubuntu-slim`    | Same form as the outcomeeng mention runner.                                                                   |
+| `OUTCOMEENG_CLAUDE_TRIGGER_PHRASE`      | `trigger_phrase`      | `@claude`        | Mention text the workflow listens for; the generic default differs from `@outcomeeng`.                        |
+| `OUTCOMEENG_CLAUDE_CONCURRENCY_CANCEL`  | `concurrency_cancel`  | `true`           | Set the string `'false'` to opt out of cancel-on-new.                                                         |
+| `OUTCOMEENG_CLAUDE_TIMEOUT_MINUTES`     | `timeout_minutes`     | `'30'`           | Wall-clock budget in minutes (quoted string).                                                                 |
+| `OUTCOMEENG_CLAUDE_MODEL`               | `model`               | (action default) | Claude model id; folded into `claude_args` as `--model <id>`.                                                 |
+| `OUTCOMEENG_CLAUDE_ARGS`                | `claude_args`         | (empty)          | Extra CLI args. Note the name: `OUTCOMEENG_CLAUDE_ARGS`, not `OUTCOMEENG_CLAUDE_CLAUDE_ARGS`.                 |
+| `OUTCOMEENG_CLAUDE_CUSTOM_PROMPT`       | `custom_prompt`       | (empty)          | Single-line custom prompt; edit the workflow file directly for multi-line prompts.                            |
+| `OUTCOMEENG_CLAUDE_USE_PROJECT_PLUGINS` | `use_project_plugins` | `false`          | Set `'true'` to install plugins declared in `.claude/settings.json`.                                          |
+| `OUTCOMEENG_CLAUDE_SHOW_FULL_OUTPUT`    | `show_full_output`    | `false`          | Set `'true'` to stream per-turn JSON to the job log. WARNING: may expose secrets in tool outputs. Debug only. |
 
 Review workflow (`claude-code-review.yml`):
 
-| Repo variable                       | Maps to               | Default if unset | Notes                                                                                                                     |
-| ----------------------------------- | --------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `CLAUDE_REVIEW_RUNNER`              | `runner`              | `ubuntu-slim`    | Same form as mention.                                                                                                     |
-| `CLAUDE_REVIEW_TRIGGER_PHRASE`      | `trigger_phrase`      | `@claude`        | Forwarded for content matching; review fires on every `pull_request` event regardless.                                    |
-| `CLAUDE_REVIEW_CONCURRENCY_CANCEL`  | `concurrency_cancel`  | `true`           | Same semantics as mention.                                                                                                |
-| `CLAUDE_REVIEW_TIMEOUT_MINUTES`     | `timeout_minutes`     | `'30'`           | Wall-clock budget in minutes (quoted string).                                                                             |
-| `CLAUDE_REVIEW_MODEL`               | `model`               | (action default) | Same.                                                                                                                     |
-| `CLAUDE_REVIEW_CLAUDE_ARGS`         | `claude_args`         | (empty)          | Extra CLI args OTHER than `--allowed-tools`. Note the name carries `CLAUDE_` twice.                                       |
-| `CLAUDE_REVIEW_CUSTOM_PROMPT`       | `custom_prompt`       | (empty)          | Single-line custom prompt.                                                                                                |
-| `CLAUDE_REVIEW_APPEND_ALLOW_LIST`   | `append_allow_list`   | (empty)          | Comma-separated patterns appended to the reusable's baseline allowlist.                                                   |
-| `CLAUDE_REVIEW_USE_PROJECT_PLUGINS` | `use_project_plugins` | `false`          | Set `'true'` to install project plugins; pair with `CLAUDE_REVIEW_APPEND_ALLOW_LIST` so the plugin's tools are reachable. |
-| `CLAUDE_REVIEW_SHOW_FULL_OUTPUT`    | `show_full_output`    | `false`          | Same warning as mention.                                                                                                  |
+| Repo variable                                  | Maps to               | Default if unset | Notes                                                                                                                                |
+| ---------------------------------------------- | --------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `OUTCOMEENG_CLAUDE_REVIEW_RUNNER`              | `runner`              | `ubuntu-slim`    | Same form as mention.                                                                                                                |
+| `OUTCOMEENG_CLAUDE_REVIEW_TRIGGER_PHRASE`      | `trigger_phrase`      | `@claude`        | Forwarded for content matching; review fires on every `pull_request` event regardless.                                               |
+| `OUTCOMEENG_CLAUDE_REVIEW_CONCURRENCY_CANCEL`  | `concurrency_cancel`  | `true`           | Same semantics as mention.                                                                                                           |
+| `OUTCOMEENG_CLAUDE_REVIEW_TIMEOUT_MINUTES`     | `timeout_minutes`     | `'30'`           | Wall-clock budget in minutes (quoted string).                                                                                        |
+| `OUTCOMEENG_CLAUDE_REVIEW_MODEL`               | `model`               | (action default) | Same.                                                                                                                                |
+| `OUTCOMEENG_CLAUDE_REVIEW_CLAUDE_ARGS`         | `claude_args`         | (empty)          | Extra CLI args OTHER than `--allowed-tools`. Note the name carries `CLAUDE_` twice.                                                  |
+| `OUTCOMEENG_CLAUDE_REVIEW_CUSTOM_PROMPT`       | `custom_prompt`       | (empty)          | Single-line custom prompt.                                                                                                           |
+| `OUTCOMEENG_CLAUDE_REVIEW_APPEND_ALLOW_LIST`   | `append_allow_list`   | (empty)          | Comma-separated patterns appended to the reusable's baseline allowlist.                                                              |
+| `OUTCOMEENG_CLAUDE_REVIEW_USE_PROJECT_PLUGINS` | `use_project_plugins` | `false`          | Set `'true'` to install project plugins; pair with `OUTCOMEENG_CLAUDE_REVIEW_APPEND_ALLOW_LIST` so the plugin's tools are reachable. |
+| `OUTCOMEENG_CLAUDE_REVIEW_SHOW_FULL_OUTPUT`    | `show_full_output`    | `false`          | Same warning as mention.                                                                                                             |
 
 Inputs **left commented in the example template** (active when uncommented):
 
-- `override_allow_list` (review) — replaces the entire baked-in allowlist. On `product-tree-review.yml`, this also drops the `sed`/`grep`/`head` defaults the baked-in prompt depends on. Use `append_allow_list` unless you have a hard reason to start from zero.
+- `override_allow_list` (review) — replaces the entire baked-in allowlist. On `outcomeeng-review.yml`, this also drops the `sed`/`grep`/`head` defaults the baked-in prompt depends on. Use `append_allow_list` unless you have a hard reason to start from zero.
 - `use_bedrock` / `use_vertex` / `additional_env` — cloud-provider routing. Coupled inputs (set all three together) and requires the calling workflow to configure AWS or GCP auth before this job. Uncomment as a unit.
 - `plugin_marketplaces` / `extra_plugins` — explicit install lists. Rarely change per-environment; set directly to opt in without using vars.
 
@@ -352,10 +352,10 @@ Caller-supplied `extra_plugins` and `plugin_marketplaces` inputs append to the p
 
 Whenever you widen the plugin set for review or mention runs, widen the allowlist to match via `append_allow_list` (on the review workflow) or `claude_args` (on the mention workflow). Otherwise the same permission-denial spiral that motivated the opt-in default will surface again.
 
-Widening the tool patterns is not sufficient on its own to *run* a plugin's skills. When a plugin skill declares extra capabilities in its frontmatter (an `allowed-tools` list, as most product-tree skills do), the pinned `anthropics/claude-code-action` denies the `Skill` tool call in a headless run, because the action grants no `Skill` rule for the plugins it installs. The prompt then fails with `Error: Execute skill: <name>`. Until the action derives these rules automatically ([anthropics/claude-code-action#1467](https://github.com/anthropics/claude-code-action/pull/1467)), grant them yourself — one `Skill(<plugin>:*)` entry per installed plugin, e.g. `Skill(product-tree:*)`:
+Widening the tool patterns is not sufficient on its own to *run* a plugin's skills. When a plugin skill declares extra capabilities in its frontmatter (an `allowed-tools` list, as most product-graph skills do), the pinned `anthropics/claude-code-action` denies the `Skill` tool call in a headless run, because the action grants no `Skill` rule for the plugins it installs. The prompt then fails with `Error: Execute skill: <name>`. Until the action derives these rules automatically ([anthropics/claude-code-action#1467](https://github.com/anthropics/claude-code-action/pull/1467)), grant them yourself — one `Skill(<plugin>:*)` entry per installed plugin, e.g. `Skill(product-graph:*)`:
 
 - **Review workflows** — add the pattern to `append_allow_list`. The action merges it as a set with the workflow's baked-in review baseline.
-- **Mention workflows** — `claude_args` is forwarded to the CLI verbatim, so pass the grant as an `--allowed-tools` flag value, not a bare pattern: `--allowed-tools "Skill(product-tree:*)"`. The mention workflows carry no baked-in allowlist, so this same `claude_args` value must also name every other tool pattern the run needs.
+- **Mention workflows** — `claude_args` is forwarded to the CLI verbatim, so pass the grant as an `--allowed-tools` flag value, not a bare pattern: `--allowed-tools "Skill(product-graph:*)"`. The mention workflows carry no baked-in allowlist, so this same `claude_args` value must also name every other tool pattern the run needs.
 
 Once that fix ships in a release and the pin advances, the manual `Skill(...)` grant becomes redundant and can be dropped.
 
@@ -365,7 +365,7 @@ Each reusable workflow has a small `authorize` job that queries `repos/{owner}/{
 
 If you (an admin/maintainer) want a review on a PR opened by a non-collaborator, comment `@outcomeeng` on the PR. That triggers the mention workflow from the `issue_comment` event with you as the actor; the API check sees your write permission and the action runs with the PR context.
 
-`product-tree-review.yml` also has a `validate-workflow` job that compares the caller workflow file at the PR head to the default branch and skips the review with a clear notice if they differ. This pre-empts the Anthropic action's `Workflow validation failed` error in the two common cases — first installs where the workflow file isn't on the default branch yet, and PRs that modify the `.github/workflows/product-tree-review.yml` file itself. Merge the workflow change to the default branch first, then later PRs are reviewed automatically.
+`outcomeeng-review.yml` also has a `validate-workflow` job that compares the caller workflow file at the PR head to the default branch and skips the review with a clear notice if they differ. This pre-empts the Anthropic action's `Workflow validation failed` error in the two common cases — first installs where the workflow file isn't on the default branch yet, and PRs that modify the `.github/workflows/outcomeeng-review.yml` file itself. Merge the workflow change to the default branch first, then later PRs are reviewed automatically.
 
 If you need to allow specific external accounts, gate at the caller side: route mentions through the mention workflow with an `if:` that lists trusted usernames, or use a separate manual trigger.
 
@@ -375,11 +375,11 @@ on:
     types: [created]
 
 jobs:
-  product-tree:
+  outcomeeng:
     # Replace alice and bob with trusted accounts not on the repo's collaborators list.
     if: github.event.issue.pull_request && contains(fromJSON('["alice", "bob"]'), github.actor)
     # Release lane: pin to a full-length commit SHA — never @main or @v1. See "Security" below.
-    uses: outcomeeng/gh-actions/.github/workflows/product-tree.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     with:
@@ -427,7 +427,7 @@ Every `uses:` reference — actions and reusable workflows alike — is pinned b
 ```yaml
 # Correct
 uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-uses: outcomeeng/gh-actions/.github/workflows/product-tree.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
 
 # Forbidden
 uses: actions/checkout@v6
@@ -451,7 +451,7 @@ Recommended template:
 # callers must SHA-pin per the gh-actions README "Security" section.
 # Renovate cannot advance this reference; that is the point — pin it back
 # to a SHA when this repo graduates to production usage.
-uses: outcomeeng/gh-actions/.github/workflows/product-tree.yml@main
+uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@main
 ```
 
 The example caller templates in this repository (`examples/caller-workflows/`) ship SHA-pinned by default — they target the production-consumer path. Beta-tester consumers should copy the template, then change the pin to `@main` with the marker comment above.
@@ -479,7 +479,7 @@ For this repository's own `anthropics/claude-code-action` dependency, Renovate r
 
 ### Least-privilege `permissions:`
 
-The reusable workflows (`product-tree.yml`, `product-tree-review.yml`, `claude.yml`, `claude-code-review.yml`) and `ci.yml` declare top-level `permissions: {}` and then grant per-job permissions explicitly. Caller workflows should declare top-level `permissions:` with the maximum the reusable needs. The quick-start examples list the exact permissions each reusable expects.
+The reusable workflows (`outcomeeng.yml`, `outcomeeng-review.yml`, `claude.yml`, `claude-code-review.yml`) and `ci.yml` declare top-level `permissions: {}` and then grant per-job permissions explicitly. Caller workflows should declare top-level `permissions:` with the maximum the reusable needs. The quick-start examples list the exact permissions each reusable expects.
 
 Grants visible in this repo's quick-start examples are the maximum a caller should declare; tighten further if your project doesn't need a given grant.
 
@@ -507,7 +507,7 @@ The `authorize` job in each reusable queries `repos/{owner}/{repo}/collaborators
 ### Operational best practices
 
 - Keep `use_project_plugins` off (the default) unless the project plugins are appropriate for review or mention runs, and widen the allowlist (`append_allow_list` / `override_allow_list` on review, `claude_args` on mention) to match the tools those plugins' skills demand.
-- Narrow `claude_args` (mention) or `append_allow_list` / `override_allow_list` (review) to the minimum the workflow needs. `claude-code-review.yml` starts from `gh issue` / `gh pr` read plus `gh pr comment`; `product-tree-review.yml` also includes `sed` / `grep` / `head` for diff chunking.
+- Narrow `claude_args` (mention) or `append_allow_list` / `override_allow_list` (review) to the minimum the workflow needs. `claude-code-review.yml` starts from `gh issue` / `gh pr` read plus `gh pr comment`; `outcomeeng-review.yml` also includes `sed` / `grep` / `head` for diff chunking.
 - Never set `self-hosted` runner labels on public repos or repos that accept PRs from untrusted forks — the runner host is shared across runs.
 - Rotate `CLAUDE_CODE_OAUTH_TOKEN` if compromise is suspected.
 

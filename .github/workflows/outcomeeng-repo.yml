@@ -1,6 +1,6 @@
-# Run the product-tree mention reusable on this repository as a self-test.
+# Run the outcomeeng mention reusable on this repository as a self-test.
 
-name: Product Tree
+name: Outcome Engineering
 
 on:
   issue_comment:
@@ -20,19 +20,19 @@ permissions:
   actions: read
 
 jobs:
-  product-tree:
-    uses: ./.github/workflows/product-tree.yml
+  outcomeeng:
+    uses: ./.github/workflows/outcomeeng.yml
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     with:
-      # Override at runtime via the CLAUDE_TIMEOUT_MINUTES repo variable
+      # Override at runtime via the OUTCOMEENG_TIMEOUT_MINUTES repo variable
       # (Settings → Secrets and variables → Actions → Variables). The
       # reusable input is typed as string so `vars.*` (always a string) and
       # the quoted fallback both pass through unchanged.
-      timeout_minutes: ${{ vars.CLAUDE_TIMEOUT_MINUTES || '30' }}
+      timeout_minutes: ${{ vars.OUTCOMEENG_TIMEOUT_MINUTES || '30' }}
       # gh-actions's own .claude/settings.json enables prose@outcomeeng and
       # product-tree@outcomeeng, but `use_project_plugins` defaults to false on
-      # `product-tree.yml`, so this self-test exercises the trigger/auth
+      # `outcomeeng.yml`, so this self-test exercises the trigger/auth
       # plumbing without installing project plugins. To exercise the
       # plugin-install path end-to-end, set `use_project_plugins: true`
       # below AND register marketplaces under `extraKnownMarketplaces` in

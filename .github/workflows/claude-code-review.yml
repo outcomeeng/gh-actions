@@ -226,7 +226,7 @@ jobs:
           # non-empty trigger phrase. Reject empty and whitespace-only
           # trigger phrases.
           if [[ -z "${TRIGGER_PHRASE//[[:space:]]/}" ]]; then
-            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the CLAUDE_REVIEW_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@claude')."
+            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the OUTCOMEENG_CLAUDE_REVIEW_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@claude')."
             exit 1
           fi
 

@@ -6,25 +6,25 @@ workflows:
   - id: claude
     example: examples/caller-workflows/claude.yml
     reusable: .github/workflows/claude.yml
-    timeout_var: CLAUDE_TIMEOUT_MINUTES
+    timeout_var: OUTCOMEENG_CLAUDE_TIMEOUT_MINUTES
     timeout_default: "30"
   - id: claude-code-review
     example: examples/caller-workflows/claude-code-review.yml
     reusable: .github/workflows/claude-code-review.yml
-    timeout_var: CLAUDE_REVIEW_TIMEOUT_MINUTES
+    timeout_var: OUTCOMEENG_CLAUDE_REVIEW_TIMEOUT_MINUTES
     timeout_default: "30"
-  - id: product-tree
-    example: examples/caller-workflows/product-tree.yml
-    reusable: .github/workflows/product-tree.yml
-    timeout_var: PRODUCT_TREE_TIMEOUT_MINUTES
+  - id: outcomeeng
+    example: examples/caller-workflows/outcomeeng.yml
+    reusable: .github/workflows/outcomeeng.yml
+    timeout_var: OUTCOMEENG_TIMEOUT_MINUTES
     timeout_default: "30"
-  - id: product-tree-review
-    example: examples/caller-workflows/product-tree-review.yml
-    reusable: .github/workflows/product-tree-review.yml
-    timeout_var: PRODUCT_TREE_REVIEW_TIMEOUT_MINUTES
+  - id: outcomeeng-review
+    example: examples/caller-workflows/outcomeeng-review.yml
+    reusable: .github/workflows/outcomeeng-review.yml
+    timeout_var: OUTCOMEENG_REVIEW_TIMEOUT_MINUTES
     timeout_default: "30"
-  - id: product-tree-verification
-    example: examples/caller-workflows/product-tree-verification.yml
-    reusable: .github/workflows/product-tree-verification.yml
-    timeout_var: PRODUCT_TREE_VERIFICATION_TIMEOUT_MINUTES
+  - id: outcomeeng-verification
+    example: examples/caller-workflows/outcomeeng-verification.yml
+    reusable: .github/workflows/outcomeeng-verification.yml
+    timeout_var: OUTCOMEENG_VERIFICATION_TIMEOUT_MINUTES
     timeout_default: "30"
