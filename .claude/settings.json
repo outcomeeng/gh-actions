@@ -1,10 +1,8 @@
 {
   "enabledPlugins": {
-    "prose@outcomeeng": true,
-    "python@outcomeeng": true,
-    "instructions@outcomeeng": true,
-    "coding-agents@outcomeeng": true,
-    "product-tree@outcomeeng": true
+    "product-graph@outcomeeng": true,
+    "change-graph@outcomeeng": true,
+    "skill@outcomeeng": true
   },
   "extraKnownMarketplaces": {
     "outcomeeng": {

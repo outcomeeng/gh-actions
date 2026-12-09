@@ -2,13 +2,13 @@
 # Global config keeps installed plugins available but disabled by default; this
 # project layer enables the repository-specific allowlist.
 
-[plugins."prose@outcomeeng"]
+[plugins."product-graph@outcomeeng"]
 enabled = true
 
-[plugins."python@outcomeeng"]
+[plugins."change-graph@outcomeeng"]
 enabled = true
 
-[plugins."product-tree@outcomeeng"]
+[plugins."skill@outcomeeng"]
 enabled = true
 
 # SonarQube plugin is installed for the repository agent config.
