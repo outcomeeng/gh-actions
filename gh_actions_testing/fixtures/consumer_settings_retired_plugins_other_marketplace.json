@@ -3,6 +3,7 @@
     "prose@outcomeeng": true,
     "python@outcomeeng": true,
     "spec-tree@acme-corp": true,
+    "product-tree@acme-corp": true,
     "instructions@outcomeeng": true
   },
   "extraKnownMarketplaces": {
