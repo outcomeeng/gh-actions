@@ -8,7 +8,7 @@ Reusable GitHub Actions workflows for coding-agent integration.
 | ------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `product-tree.yml`              | `@outcomeeng` mention handler — fires on issues, PRs, and review comments                                |
 | `product-tree-review.yml`       | PR review with `REVIEW.md`-aware prompt and an allowlist tuned for product-tree's diff-chunking workflow |
-| `product-tree-verification.yml` | Preview verification host that runs a caller-selected product-tree skill against a pull request          |
+| `product-tree-verification.yml` | Preview verification host that runs a caller-selected skill command against a pull request               |
 | `claude.yml`                    | `@claude` mention handler with the same self-contained implementation shape as `product-tree.yml`        |
 | `claude-code-review.yml`        | Generic Claude PR review with a compact prompt, `custom_prompt`, and a gh-only baseline allowlist        |
 | `*-repo.yml`                    | This repo's own callers for the reusables above — used as an in-repo self-test harness                   |
@@ -162,7 +162,7 @@ For a generic Claude Code review, use the same `pull_request` trigger shape and 
 
 ### Branch-preview verification
 
-`product-tree-verification.yml` is the preview host for skill-based verification runs. It checks out a caller-selected skill source ref, installs the selected adapter's native plugin, launches the selected CLI with a scrubbed process environment, and lets the skill write its `spx journal` output. Claude Code accepts `ANTHROPIC_API_KEY` in `--bare` mode or `CLAUDE_CODE_OAUTH_TOKEN` without `--bare`. Codex accepts `CODEX_ACCESS_TOKEN` through `codex login --with-access-token`, stores the resulting subscription-authenticated state in a job-scoped `CODEX_HOME`, runs without the raw token in its environment, and deletes that state after the run. This preview host currently publishes the captured skill output to the job summary; hosted pull-request comment persistence waits on the `spx` hosted PR delivery command tracked in `spx/54-verification-gates.enabler/ISSUES.md`.
+`product-tree-verification.yml` is the preview host for skill-based verification runs. It checks out a caller-selected skill source ref, installs the selected adapter's native plugin, launches the selected CLI with a scrubbed process environment, and prompts the agent to run the selected skill command over the pull request's `<base>..<head>` scope. By default that is product-graph's `review run`, whose sealed Review run, approved or rejected, is the review gate's output; the host renders that run's review journal from the run token the command prints and adds no decision of its own. Claude Code accepts `ANTHROPIC_API_KEY` in `--bare` mode or `CLAUDE_CODE_OAUTH_TOKEN` without `--bare`. Codex accepts `CODEX_ACCESS_TOKEN` through `codex login --with-access-token`, stores the resulting subscription-authenticated state in a job-scoped `CODEX_HOME`, runs without the raw token in its environment, and deletes that state after the run. This preview host currently publishes the captured skill output to the job summary; hosted pull-request comment persistence waits on the `spx` hosted PR delivery command tracked in `spx/54-verification-gates.enabler/ISSUES.md`.
 
 This repository's `.github/workflows/product-tree-verification-repo.yml` caller is intentionally branch-preview only. It passes `allow_branch_preview: true` and carries the required `# BETA TESTER:` marker, so maintainers can set `vars.PRODUCT_TREE_VERIFICATION_SKILL_REF` to a skill branch while testing this workflow branch. Production callers must keep the workflow and skill refs SHA-pinned.
 
@@ -221,22 +221,23 @@ The review prompt and baseline allowlist intentionally differ:
 
 ### Verification host inputs (`product-tree-verification.yml`)
 
-| Input                  | Default                    | Description                                                                                                  |
-| ---------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `runner`               | `ubuntu-slim`              | Runner selection. Single label or JSON array string.                                                         |
-| `skill`                | `review-changes`           | Skill name to invoke, without a leading slash.                                                               |
-| `skill_repository`     | `outcomeeng/plugins`       | GitHub repository containing the plugin source.                                                              |
-| `ref`                  | required                   | Skill source ref. Production callers pass a full commit SHA; branch refs require the beta-preview exception. |
-| `skill_path`           | `src/plugins/product-tree` | Path within the skill repository to the selected agent's plugin directory.                                   |
-| `agent`                | `claude-code`              | Agent adapter. Supported values: `claude-code`, `codex`.                                                     |
-| `model`                | (empty)                    | Model id for the selected adapter. Empty = CLI default.                                                      |
-| `paths`                | (empty)                    | Optional newline-separated changed-path globs. Empty = every PR change is in scope.                          |
-| `concurrency_suffix`   | (empty)                    | Optional discriminator when one caller runs the same skill more than once on a PR.                           |
-| `allow_branch_preview` | `false`                    | Allows a same-repo beta caller with the marker comment to use a floating skill ref.                          |
-| `spx_version`          | Renovate-managed           | Version of `@outcomeeng/spx` to install.                                                                     |
-| `claude_code_version`  | Renovate-managed           | Version of `@anthropic-ai/claude-code` to install.                                                           |
-| `codex_version`        | Renovate-managed           | Version of `@openai/codex` to install when `agent` is `codex`.                                               |
-| `timeout_minutes`      | `"30"`                     | Wall-clock budget for the verification skill run.                                                            |
+| Input                  | Default              | Description                                                                                                  |
+| ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `runner`               | `ubuntu-slim`        | Runner selection. Single label or JSON array string.                                                         |
+| `skill`                | `product-graph`      | Skill name to invoke, without a leading slash.                                                               |
+| `skill_command`        | `review run`         | Skill command the agent runs with the pull request's `<base>..<head>` scope. Empty = the scope alone.        |
+| `skill_repository`     | `outcomeeng/plugins` | GitHub repository containing the plugin source.                                                              |
+| `ref`                  | required             | Skill source ref. Production callers pass a full commit SHA; branch refs require the beta-preview exception. |
+| `skill_path`           | (empty)              | Plugin directory at `ref`. Empty = `claude/product-graph` or `codex/product-graph` for `product-graph` only. |
+| `agent`                | `claude-code`        | Agent adapter. Supported values: `claude-code`, `codex`.                                                     |
+| `model`                | (empty)              | Model id for the selected adapter. Empty = CLI default.                                                      |
+| `paths`                | (empty)              | Optional newline-separated changed-path globs. Empty = every PR change is in scope.                          |
+| `concurrency_suffix`   | (empty)              | Optional discriminator when one caller runs the same skill more than once on a PR.                           |
+| `allow_branch_preview` | `false`              | Allows a same-repo beta caller with the marker comment to use a floating skill ref.                          |
+| `spx_version`          | Renovate-managed     | Version of `@outcomeeng/spx` to install.                                                                     |
+| `claude_code_version`  | Renovate-managed     | Version of `@anthropic-ai/claude-code` to install.                                                           |
+| `codex_version`        | Renovate-managed     | Version of `@openai/codex` to install when `agent` is `codex`.                                               |
+| `timeout_minutes`      | `"30"`               | Wall-clock budget for the verification skill run.                                                            |
 
 The three CLI version defaults live in `.github/workflows/product-tree-verification.yml`, where Renovate keeps them current. The example caller template's fallbacks carry the same versions and move with them.
 
