@@ -4,14 +4,14 @@ Reusable GitHub Actions workflows for coding-agent integration.
 
 ## Available Workflows
 
-| Workflow                      | Description                                                                                              |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `outcomeeng.yml`              | `@outcomeeng` mention handler — fires on issues, PRs, and review comments                                |
-| `outcomeeng-review.yml`       | PR review with `REVIEW.md`-aware prompt and an allowlist tuned for product-tree's diff-chunking workflow |
-| `outcomeeng-verification.yml` | Preview verification host that runs a caller-selected skill command against a pull request               |
-| `claude.yml`                  | `@claude` mention handler with the same self-contained implementation shape as `outcomeeng.yml`          |
-| `claude-code-review.yml`      | Generic Claude PR review with a compact prompt, `custom_prompt`, and a gh-only baseline allowlist        |
-| `*-repo.yml`                  | This repo's own callers for the reusables above — used as an in-repo self-test harness                   |
+| Workflow                      | Description                                                                                        |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `outcomeeng.yml`              | `@outcomeeng` mention handler — fires on issues, PRs, and review comments                          |
+| `outcomeeng-review.yml`       | PR review with `REVIEW.md`-aware prompt and an allowlist tuned for a diff-chunking review workflow |
+| `outcomeeng-verification.yml` | Preview verification host that runs a caller-selected skill command against a pull request         |
+| `claude.yml`                  | `@claude` mention handler with the same self-contained implementation shape as `outcomeeng.yml`    |
+| `claude-code-review.yml`      | Generic Claude PR review with a compact prompt, `custom_prompt`, and a gh-only baseline allowlist  |
+| `*-repo.yml`                  | This repo's own callers for the reusables above — used as an in-repo self-test harness             |
 
 ## Quick Start
 
@@ -98,7 +98,7 @@ jobs:
       CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
     with:
       # Production callers must pin the skill source ref as well.
-      ref: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REF || '80204c86cc90d081c056ad75d8cfb541b7ed4745' }}
+      ref: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REF || '13e38467a9566d4dc86523a77392d378d9a9498e' }}
       agent: ${{ vars.OUTCOMEENG_VERIFICATION_AGENT || 'claude-code' }}
 ```
 

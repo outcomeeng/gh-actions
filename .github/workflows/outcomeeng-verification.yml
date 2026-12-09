@@ -534,13 +534,15 @@ jobs:
             '"." = "read"' \
             '".spx" = "write"' \
             > "$CODEX_HOME/config.toml"
+          # The skill command launches an isolated Role subagent, runs its
+          # bundled scripts, reads the changeset through git, and seals its
+          # run through `spx verification run`; the subagent shares these rules.
           printf '%s\n' \
-            'prefix_rule(pattern = ["spx", "journal", ["open", "append", "read", "seal", "render"]], decision = "allow")' \
-            'prefix_rule(pattern = ["date"], decision = "allow")' \
-            'prefix_rule(pattern = ["mktemp"], decision = "allow")' \
-            'prefix_rule(pattern = ["printf"], decision = "allow")' \
             'prefix_rule(pattern = ["python3"], decision = "allow")' \
-            'prefix_rule(pattern = ["rm", "-rf"], decision = "allow")' \
+            'prefix_rule(pattern = ["mktemp"], decision = "allow")' \
+            'prefix_rule(pattern = ["git", ["rev-parse", "merge-base", "diff", "show", "log", "status", "ls-files"]], decision = "allow")' \
+            'prefix_rule(pattern = ["spx", "spec", "context", "show"], decision = "allow")' \
+            'prefix_rule(pattern = ["spx", "verification", "run"], decision = "allow")' \
             'prefix_rule(pattern = [["cat", "sed", "rg"]], decision = "allow")' \
             > "$CODEX_HOME/rules/verification.rules"
           printf '%s' "$CODEX_ACCESS_TOKEN" | codex login --with-access-token
@@ -610,12 +612,39 @@ jobs:
             "Follow the skill's workflow for that command. Print the run token the command reports alone on the final line of your output.")
           cd "$GITHUB_WORKSPACE"
           if [[ "$AGENT" == "claude-code" ]]; then
+            plugin_name=$(jq -er '.name' "$SKILL_SOURCE_ROOT/$SKILL_PATH/.claude-plugin/plugin.json")
+            # The skill command launches an isolated Role subagent, writes
+            # payload files to the scratch directory, runs its bundled
+            # scripts, reads the changeset through git, and seals its run
+            # through `spx verification run`. The repository checkout stays
+            # read-only to every tool.
+            allowed_tools=(
+              "Read"
+              "Grep"
+              "Glob"
+              "Write(/$RUNNER_TEMP/**)"
+              "Agent"
+              "Skill($plugin_name:*)"
+              "Bash(python3:*)"
+              "Bash(mktemp:*)"
+              "Bash(git rev-parse:*)"
+              "Bash(git merge-base:*)"
+              "Bash(git diff:*)"
+              "Bash(git show:*)"
+              "Bash(git log:*)"
+              "Bash(git status:*)"
+              "Bash(git ls-files:*)"
+              "Bash(spx spec context show:*)"
+              "Bash(spx verification run:*)"
+            )
+            allowed_tools_csv=$(IFS=,; printf '%s' "${allowed_tools[*]}")
             args=(
               --print
               --no-session-persistence
               --plugin-dir "$SKILL_SOURCE_ROOT/$SKILL_PATH"
-              --tools "Read,Grep,Glob,Bash"
-              --allowedTools "Read,Grep,Glob,Bash(date:*),Bash(mktemp:*),Bash(printf:*),Bash(python3:*),Bash(rm -rf:*),Bash(spx journal open:*),Bash(spx journal append:*),Bash(spx journal read:*),Bash(spx journal seal:*),Bash(spx journal render:*)"
+              --add-dir "$RUNNER_TEMP"
+              --tools "Read,Grep,Glob,Write,Bash,Agent,Skill"
+              --allowedTools "$allowed_tools_csv"
             )
             auth_env=()
             if [[ -n "${ANTHROPIC_API_KEY//[[:space:]]/}" ]]; then

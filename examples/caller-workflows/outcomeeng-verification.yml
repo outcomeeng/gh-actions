@@ -49,14 +49,20 @@ jobs:
       # `'["self-hosted","laptop"]'`.
       runner: ${{ vars.OUTCOMEENG_VERIFICATION_RUNNER || 'ubuntu-slim' }}
 
-      # Skill to invoke from the installed product-tree plugin.
-      skill: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL || 'review-changes' }}
+      # Skill to invoke and the skill command the agent runs with the pull
+      # request's <base>..<head> scope.
+      skill: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL || 'product-graph' }}
+      skill_command: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_COMMAND || 'review run' }}
 
       # Skill source repository and pinned source ref. Production callers
       # must keep `ref` as a full 40-character commit SHA.
       skill_repository: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REPOSITORY || 'outcomeeng/plugins' }}
-      ref: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REF || '80204c86cc90d081c056ad75d8cfb541b7ed4745' }}
-      skill_path: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_PATH || 'src/plugins/product-tree' }}
+      ref: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REF || '13e38467a9566d4dc86523a77392d378d9a9498e' }}
+
+      # Plugin directory at `ref`. Empty resolves to claude/product-graph or
+      # codex/product-graph for the selected agent while `skill` is
+      # product-graph; any other skill requires an explicit path.
+      skill_path: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_PATH || '' }}
 
       # Agent adapter. Supported values: claude-code, codex.
       agent: ${{ vars.OUTCOMEENG_VERIFICATION_AGENT || 'claude-code' }}
