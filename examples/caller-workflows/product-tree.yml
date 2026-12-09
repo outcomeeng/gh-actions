@@ -59,11 +59,11 @@ jobs:
       # untrusted contributors.
       runner: ${{ vars.PRODUCT_TREE_RUNNER || 'ubuntu-slim' }}
 
-      # Mention trigger phrase. Defaults to `@product-tree`. The reusable's
+      # Mention trigger phrase. Defaults to `@outcomeeng`. The reusable's
       # authorize job rejects empty or whitespace-only values with a clear
       # error (defends against `vars.PRODUCT_TREE_TRIGGER_PHRASE=' '` causing
       # `contains(comment, ' ')` to match nearly every comment).
-      trigger_phrase: ${{ vars.PRODUCT_TREE_TRIGGER_PHRASE || '@product-tree' }}
+      trigger_phrase: ${{ vars.PRODUCT_TREE_TRIGGER_PHRASE || '@outcomeeng' }}
 
       # Cancel in-progress mention runs when a new mention arrives. Reusable
       # default: true. Set `vars.PRODUCT_TREE_CONCURRENCY_CANCEL='false'` to let

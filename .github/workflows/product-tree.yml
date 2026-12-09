@@ -1,6 +1,6 @@
 # Reusable Product Tree mention workflow.
 #
-# Listens for @product-tree mentions on issues, PRs, and reviews and runs
+# Listens for @outcomeeng mentions on issues, PRs, and reviews and runs
 # anthropics/claude-code-action with product-tree-friendly defaults. Bootstrap
 # steps (plugin derivation, claude_args composition, additional env
 # application) are inlined here rather than factored into composite actions
@@ -42,9 +42,9 @@ on:
       trigger_phrase:
         description: |
           Text that triggers the workflow (also passed to the action).
-          Defaults to `@product-tree`.
+          Defaults to `@outcomeeng`.
         type: string
-        default: "@product-tree"
+        default: "@outcomeeng"
       concurrency_cancel:
         description: "Cancel in-progress runs when a new mention arrives."
         type: boolean
@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           # GitHub Actions treats any non-empty string as truthy, so the
-          # `${{ vars.X || '@product-tree' }}` pattern in the example caller
+          # `${{ vars.X || '@outcomeeng' }}` pattern in the example caller
           # returns the variable's literal value even when that value is
           # whitespace-only. Combined with the `contains(comment.body, ...)`
           # check in the job-level `if:` above, a whitespace-only trigger
@@ -159,7 +159,7 @@ jobs:
           # whitespace-only trigger phrases here so the workflow fails
           # loudly rather than firing repeatedly.
           if [[ -z "${TRIGGER_PHRASE//[[:space:]]/}" ]]; then
-            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the PRODUCT_TREE_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@product-tree')."
+            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the PRODUCT_TREE_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@outcomeeng')."
             exit 1
           fi
 

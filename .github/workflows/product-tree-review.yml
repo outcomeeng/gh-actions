@@ -83,9 +83,9 @@ on:
           Trigger phrase forwarded to the action. Review does not use this to
           gate the run (review fires on every pull_request event), but the
           phrase is passed to the action for content-matching. Defaults to
-          `@product-tree`.
+          `@outcomeeng`.
         type: string
-        default: "@product-tree"
+        default: "@outcomeeng"
       use_bedrock:
         description: "Route Claude through Amazon Bedrock instead of the Claude API. Caller is responsible for AWS auth and for setting AWS_REGION via additional_env."
         type: boolean
@@ -228,7 +228,7 @@ jobs:
           # non-empty trigger phrase. Reject empty and whitespace-only
           # trigger phrases.
           if [[ -z "${TRIGGER_PHRASE//[[:space:]]/}" ]]; then
-            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the PRODUCT_TREE_REVIEW_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@product-tree')."
+            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the PRODUCT_TREE_REVIEW_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@outcomeeng')."
             exit 1
           fi
 

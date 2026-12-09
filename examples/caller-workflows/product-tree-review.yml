@@ -63,10 +63,10 @@ jobs:
 
       # Trigger phrase forwarded to the action. The review fires on every
       # `pull_request` event regardless of this value; it is used for
-      # content matching inside the action prompt. Defaults to `@product-tree`.
+      # content matching inside the action prompt. Defaults to `@outcomeeng`.
       # The reusable's authorize job rejects empty or whitespace-only
       # values with a clear error.
-      trigger_phrase: ${{ vars.PRODUCT_TREE_REVIEW_TRIGGER_PHRASE || '@product-tree' }}
+      trigger_phrase: ${{ vars.PRODUCT_TREE_REVIEW_TRIGGER_PHRASE || '@outcomeeng' }}
 
       # Cancel in-progress reviews when the PR is updated. Reusable default:
       # true. Set `vars.PRODUCT_TREE_REVIEW_CONCURRENCY_CANCEL='false'` to let
