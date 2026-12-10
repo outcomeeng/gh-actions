@@ -18,11 +18,6 @@ workflows:
     reusable: .github/workflows/outcomeeng.yml
     timeout_var: OUTCOMEENG_TIMEOUT_MINUTES
     timeout_default: "30"
-  - id: outcomeeng-review
-    example: examples/caller-workflows/outcomeeng-review.yml
-    reusable: .github/workflows/outcomeeng-review.yml
-    timeout_var: OUTCOMEENG_REVIEW_TIMEOUT_MINUTES
-    timeout_default: "30"
   - id: outcomeeng-verification
     example: examples/caller-workflows/outcomeeng-verification.yml
     reusable: .github/workflows/outcomeeng-verification.yml
