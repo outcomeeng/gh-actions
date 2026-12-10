@@ -57,6 +57,18 @@
       "matchStrings": [
         "\\|\\| '(?<currentValue>[^']+)' \\}\\} # renovate: datasource=(?<datasource>[^ ]+) depName=(?<depName>[^ \\n]+)"
       ]
+    },
+    {
+      "description": "Track the outcomeeng/spx commit that outcomeeng-verification.yml builds, in the reusable's default and the caller template's fallback.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/outcomeeng-verification\\.yml$/",
+        "/^examples/caller-workflows/outcomeeng-verification\\.yml$/"
+      ],
+      "matchStrings": [
+        "['\"](?<currentDigest>[0-9a-f]{40})['\"](?: \\}\\})? # renovate: branch=(?<currentValue>[^ ]+) datasource=(?<datasource>[^ ]+) depName=(?<depName>[^ \\n]+)"
+      ],
+      "packageNameTemplate": "https://github.com/{{{depName}}}"
     }
   ],
   "vulnerabilityAlerts": {

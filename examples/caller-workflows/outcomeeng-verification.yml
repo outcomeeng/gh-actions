@@ -80,9 +80,10 @@ jobs:
       # once on one pull request.
       concurrency_suffix: ${{ vars.OUTCOMEENG_VERIFICATION_CONCURRENCY_SUFFIX || '' }}
 
-      # Version pins for the verification host's CLIs. Renovate updates these
-      # fallbacks together with the reusable workflow's defaults.
-      spx_version: ${{ vars.OUTCOMEENG_VERIFICATION_SPX_VERSION || '0.9.0' }} # renovate: datasource=npm depName=@outcomeeng/spx
+      # Pins for the verification host's CLIs: a full commit SHA of
+      # outcomeeng/spx and the npm version of each agent CLI. Renovate updates
+      # these fallbacks together with the reusable workflow's defaults.
+      spx_commit: ${{ vars.OUTCOMEENG_VERIFICATION_SPX_COMMIT || 'acd7b19b243055f04a326b5e0c67f5d3818b42ed' }} # renovate: branch=main datasource=git-refs depName=outcomeeng/spx
       claude_code_version: ${{ vars.OUTCOMEENG_VERIFICATION_CLAUDE_CODE_VERSION || '2.1.296' }} # renovate: datasource=npm depName=@anthropic-ai/claude-code
       codex_version: ${{ vars.OUTCOMEENG_VERIFICATION_CODEX_VERSION || '0.162.1' }} # renovate: datasource=npm depName=@openai/codex
 
