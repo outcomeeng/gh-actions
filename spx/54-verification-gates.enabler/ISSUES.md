@@ -15,19 +15,7 @@ Resolve when the `spx` CLI gains that hosted-PR verdict-delivery command: declar
 then cite that path from [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) so the host and the CLI
 cannot drift on the names. This entry tracks that gap; it is not itself the contract.
 
-## 2. The pinned `spx` release predates the review command's `--verifier` option
-
-`.github/workflows/outcomeeng-verification.yml` installs `@outcomeeng/spx` 0.9.0.
-The product-graph plugin's bundled review script opens its run with
-`spx verification run start --verifier`, and 0.9.0's `start` declares no such
-option, so the script seals no run on that pair. The gate's check then fails and no
-verdict reaches the pull request.
-
-Resolve when an `spx` release that takes `--verifier` is published: advance the
-`spx_version` default in the host and the fallback in
-`examples/caller-workflows/outcomeeng-verification.yml`.
-
-## 3. The invoking action reports success for an agent run that errored
+## 2. The invoking action reports success for an agent run that errored
 
 `anthropics/claude-code-action` derives a run's outcome from the result
 record's `subtype` alone and does not consult `is_error`
