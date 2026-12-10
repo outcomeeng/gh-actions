@@ -63,7 +63,7 @@ jobs:
       model: ${{ vars.OUTCOMEENG_CLAUDE_MODEL || '' }}
 
       # Extra Claude Code CLI args appended verbatim.
-      claude_args: ${{ vars.OUTCOMEENG_CLAUDE_ARGS || '' }}
+      claude_args: ${{ vars.OUTCOMEENG_CLAUDE_CLAUDE_ARGS || '' }}
 
       # Custom prompt to override the action's default behavior.
       custom_prompt: ${{ vars.OUTCOMEENG_CLAUDE_CUSTOM_PROMPT || '' }}

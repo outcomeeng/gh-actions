@@ -246,7 +246,7 @@ Mention workflow (`claude.yml`):
 | `OUTCOMEENG_CLAUDE_CONCURRENCY_CANCEL`  | `concurrency_cancel`  | `true`           | Set the string `'false'` to opt out of cancel-on-new.                                                         |
 | `OUTCOMEENG_CLAUDE_TIMEOUT_MINUTES`     | `timeout_minutes`     | `'30'`           | Wall-clock budget in minutes (quoted string).                                                                 |
 | `OUTCOMEENG_CLAUDE_MODEL`               | `model`               | (action default) | Claude model id; folded into `claude_args` as `--model <id>`.                                                 |
-| `OUTCOMEENG_CLAUDE_ARGS`                | `claude_args`         | (empty)          | Extra CLI args. Note the name: `OUTCOMEENG_CLAUDE_ARGS`, not `OUTCOMEENG_CLAUDE_CLAUDE_ARGS`.                 |
+| `OUTCOMEENG_CLAUDE_CLAUDE_ARGS`         | `claude_args`         | (empty)          | Extra CLI args. Note the name carries `CLAUDE_` twice; `OUTCOMEENG_CLAUDE_ARGS` belongs to `outcomeeng.yml`.  |
 | `OUTCOMEENG_CLAUDE_CUSTOM_PROMPT`       | `custom_prompt`       | (empty)          | Single-line custom prompt; edit the workflow file directly for multi-line prompts.                            |
 | `OUTCOMEENG_CLAUDE_USE_PROJECT_PLUGINS` | `use_project_plugins` | `false`          | Set `'true'` to install plugins declared in `.claude/settings.json`.                                          |
 | `OUTCOMEENG_CLAUDE_SHOW_FULL_OUTPUT`    | `show_full_output`    | `false`          | Set `'true'` to stream per-turn JSON to the job log. WARNING: may expose secrets in tool outputs. Debug only. |
