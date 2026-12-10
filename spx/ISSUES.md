@@ -16,9 +16,9 @@ OpenAI / cloud review, and further providers" and subscription-backed Codex
 authentication — declaring the full provider and agent scope from the product
 hypothesis. The verification host implements its Claude Code and
 subscription-backed Codex adapters, while the other reusable workflows
-(`outcomeeng.yml`, `outcomeeng-review.yml`, `claude.yml`,
-`claude-code-review.yml`) carry `use_bedrock`, `use_vertex`, and
-`model` inputs but no structured OpenAI routing input. The remaining
+(`outcomeeng.yml`, `claude.yml`, `claude-code-review.yml`) carry
+`use_bedrock`, `use_vertex`, and `model` inputs but no structured OpenAI
+routing input. The remaining
 code-in-violation gap closes when the other applicable OpenAI invocation paths
 land.
 
