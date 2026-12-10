@@ -17,6 +17,8 @@ CAN obtain agent-run verification across the four layers, gated and invoked thro
 
 - review-gate-output: ALWAYS: the review gate's output is the Review run the review command seals, approved or rejected, which the host persists and renders without a decision of its own, per `outcomeeng/plugins-src` `spx/61-verification.domain/41-review.capability` and `spx/61-verification.domain/15-verification-runs.adr.md`.
 - review-cross-reference: NEVER: this product restates the review (governed in `outcomeeng/plugins-src` by `spx/61-verification.domain/41-review.capability`), its sealed verdict (`spx/61-verification.domain/15-verification-runs.adr.md`), or the merge gates (`spx/71-application.domain/15-merging.pdr.md`) — it cross-references them.
+- one-review-surface: ALWAYS: the review gate ships only as the verification host `outcomeeng-verification.yml`, and every caller of the review gate — its self-test caller and its caller template — calls the host; no reusable workflow, self-test caller or caller template named `outcomeeng-review.yml` remains.
+- review-verdict-posted: ALWAYS: the host posts the rendered verdict of the sealed Review run to the pull request as one comment with `gh pr comment`, from a job of its own that alone holds `pull-requests: write`; the agent's job holds no token that can write to the pull request.
 
 ### Audit: verification host defaults
 

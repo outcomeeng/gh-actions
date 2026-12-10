@@ -17,4 +17,4 @@ CAN adopt a reusable by copying a SHA-pinned caller stub, setting one secret, an
 
 ### Audit: naming
 
-- outcomeeng-names: ALWAYS: no reusable workflow, self-test caller or caller template of gh-actions carries `product-tree` in its file name — the mention, review and verification surfaces ship as `outcomeeng.yml`, `outcomeeng-review.yml` and `outcomeeng-verification.yml` with no alias under the old names — and every repository variable a caller template or self-test caller reads is named `OUTCOMEENG_*`.
+- outcomeeng-names: ALWAYS: no reusable workflow, self-test caller or caller template of gh-actions carries `product-tree` in its file name — the mention and verification surfaces ship as `outcomeeng.yml` and `outcomeeng-verification.yml` with no alias under the old names — and every repository variable a caller template or self-test caller reads is named `OUTCOMEENG_*`.

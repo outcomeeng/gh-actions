@@ -14,4 +14,4 @@ CAN ask an AI coding agent to act on a thread by mentioning the trigger phrase, 
 
 ### Audit: trigger
 
-- outcomeeng-trigger: ALWAYS: the mention reusable `outcomeeng.yml` and the review reusable `outcomeeng-review.yml` default `trigger_phrase` to `@outcomeeng`, and their example callers fall back to `@outcomeeng` when the repository variable is unset.
+- outcomeeng-trigger: ALWAYS: the mention reusable `outcomeeng.yml` defaults `trigger_phrase` to `@outcomeeng`, and its example caller falls back to `@outcomeeng` when the repository variable is unset.
