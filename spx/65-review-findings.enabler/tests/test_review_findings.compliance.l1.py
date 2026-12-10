@@ -15,11 +15,28 @@ leave a gating extractor and a non-gating one indistinguishable. `NITPICK` and
 `triage` in `arbitrary_labels.txt` are sanctioned by nothing — that fixture is
 authored rather than captured for exactly this reason, and it is what separates
 the two.
+
+A posted Review run states its severity as the finding's disposition and has no
+field for a concern. The cases over it give a finding a disposition nothing
+sanctions, and hold that a concern no finding states is reported as absent rather
+than guessed.
 """
 
 from __future__ import annotations
 
-from gh_actions.review_findings import parse_comment
+from pathlib import Path
+
+from gh_actions.review_findings import (
+    ABSENT_LABEL,
+    build,
+    parse_comment,
+    parse_review_run,
+)
+from gh_actions_testing.harnesses.posted_review_runs import (
+    posted_body,
+    posted_comment,
+    rendered_run,
+)
 from gh_actions_testing.harnesses.review_comments import fixture_body
 
 
@@ -47,3 +64,25 @@ def test_labels_no_taxonomy_sanctions_are_recorded_verbatim() -> None:
     assert len(findings) == 1
     assert findings[0].severity == "nitpick"
     assert findings[0].concern == "triage"
+
+
+def test_posted_run_labels_no_taxonomy_sanctions_are_recorded(tmp_path: Path) -> None:
+    """A disposition outside any known vocabulary, in a group of its own name."""
+    rendered = rendered_run("review_run_rejected.json")
+    rendered["findings"]["nitpick"] = rendered["findings"].pop("debt")
+    rendered["findings"]["nitpick"][0]["payload"]["finding"]["disposition"] = "NITPICK"
+
+    run = parse_review_run(posted_body(rendered, tmp_path))
+
+    assert run is not None
+    assert run.findings[-1].severity == "nitpick"
+    assert run.findings[-1].concern == "triage"
+
+
+def test_label_a_posted_run_does_not_carry_is_absent(tmp_path: Path) -> None:
+    body = posted_body(rendered_run("review_run_approved_filed.json"), tmp_path)
+
+    result = build("owner/repo", [7], fetch=lambda _repo, _pr: [posted_comment(body)])
+
+    assert result["findings"][0]["concern"] is None
+    assert result["classification"]["by_concern"] == {ABSENT_LABEL: 1}
