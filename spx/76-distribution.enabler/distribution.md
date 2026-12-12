@@ -14,3 +14,7 @@ CAN adopt a reusable by copying a SHA-pinned caller stub, setting one secret, an
 - ALWAYS: production consumers receive a shareable Renovate preset for `outcomeeng/gh-actions` reusable pins so copied caller workflows get grouped, SHA-pinned update PRs without each consumer inventing dependency-update policy ([audit])
 - ALWAYS: secret provisioning reads the credential from the platform keystore and pushes it via `gh secret set`, never printing or committing the value ([audit])
 - NEVER: a shipped caller template pins a mutable ref (`@main` / `@v1`) except under the documented beta-tester exception carrying an explicit marker comment ([audit])
+
+### Audit: naming
+
+- outcomeeng-names: ALWAYS: no reusable workflow, self-test caller or caller template of gh-actions carries `product-tree` in its file name — the mention and verification surfaces ship as `outcomeeng.yml` and `outcomeeng-verification.yml` with no alias under the old names — and every repository variable a caller template or self-test caller reads is named `OUTCOMEENG_*`.

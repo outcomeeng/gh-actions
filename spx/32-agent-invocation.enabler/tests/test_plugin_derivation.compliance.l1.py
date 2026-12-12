@@ -1,18 +1,24 @@
-"""Compliance evidence: no plugin list a reusable derives carries the retired plugin id.
+"""Compliance evidence: no plugin list a reusable derives carries a retired plugin id.
+
+Two ids are retired: `spec-tree@outcomeeng`, and `product-tree@outcomeeng` that
+replaced it. Each one an enabled settings entry or a caller input names installs
+`product-graph@outcomeeng` and `change-graph@outcomeeng` once each in its place.
 
 The rule is a boundary, so the violating cases are the payloads and inputs that
-name the retired id: a settings file that enables it (the settings file this
-repository carried before the rename, a real consumer payload), a caller input
-that lists it, and a settings file that enables it beside its successor. The
-conforming cases keep the rule from being met by a step that rewrites or drops
-everything: a settings file that already enables the successor, one whose
-retired entry is disabled, and one that enables a plugin of the same name from
-another marketplace.
+name a retired id: a settings file enabling `spec-tree` (the settings file this
+repository carried before the first rename, a real consumer payload), one
+enabling `product-tree` (the settings file it carried before the second), one
+enabling both, one enabling both beside their successors, and a caller input
+listing either or both. The conforming cases keep the rule from being met by a
+step that rewrites or drops everything: a settings file that already enables
+the successors, one whose retired entries are disabled, and one that enables
+plugins of the same names from another marketplace.
 
-The expected plugins come from the fixture a case supplies, so the evidence does
-not restate which plugins a consumer enabled. The shell under test is read from
-the workflow file it ships in, and every workflow carrying the step is
-exercised, which also establishes that the copies still agree.
+The expected plugins besides the successors come from the fixture a case
+supplies, so the evidence does not restate which plugins a consumer enabled.
+The shell under test is read from the workflow file it ships in, and every
+workflow carrying the step is exercised, which also establishes that the copies
+still agree.
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ import pytest
 
 from gh_actions_testing.harnesses.plugin_derivation import (
     PLUGIN_DERIVATION_STEP,
+    DerivedPlugins,
     derive_plugins,
 )
 from gh_actions_testing.harnesses.workflow_steps import (
@@ -37,14 +44,49 @@ from gh_actions_testing.harnesses.workflow_steps import (
 # nothing.
 WORKFLOWS = workflows_carrying_step(PLUGIN_DERIVATION_STEP)
 
-RETIRED = "spec-tree@outcomeeng"
-SUCCESSOR = "product-tree@outcomeeng"
+SPEC_TREE = "spec-tree@outcomeeng"
+PRODUCT_TREE = "product-tree@outcomeeng"
+RETIRED = (SPEC_TREE, PRODUCT_TREE)
+SUCCESSORS = ("product-graph@outcomeeng", "change-graph@outcomeeng")
+
+# Settings files whose enabled entries name a retired id.
+RETIRED_SETTINGS = (
+    "consumer_settings_spec_tree_plugin.json",
+    "consumer_settings_product_tree_plugin.json",
+    "consumer_settings_retired_plugins.json",
+    "consumer_settings_retired_and_successor_plugins.json",
+)
+
+# Caller `extra_plugins` inputs naming a retired id, space-separated as the
+# input is documented.
+RETIRED_EXTRA_PLUGINS = (
+    SPEC_TREE,
+    PRODUCT_TREE,
+    f"{SPEC_TREE} {PRODUCT_TREE}",
+)
 
 
 def _enabled(fixture: str) -> list[str]:
     """The plugins a settings fixture enables, read from the fixture itself."""
     payload = json.loads(fixture_path(fixture).read_text(encoding="utf-8"))
     return [name for name, enabled in payload["enabledPlugins"].items() if enabled]
+
+
+def _assert_retired_replaced(derived: DerivedPlugins) -> None:
+    """No retired id survives, and each successor is listed exactly once."""
+    assert derived.returncode == 0, (
+        f"{derived.workflow}: the step failed\n{derived.stderr}"
+    )
+    carried = [name for name in RETIRED if name in derived.plugins]
+    assert not carried, (
+        f"{derived.workflow}: the derived list {derived.plugins} carries the "
+        f"retired ids {carried}"
+    )
+    for successor in SUCCESSORS:
+        assert derived.plugins.count(successor) == 1, (
+            f"{derived.workflow}: the derived list {derived.plugins} carries "
+            f"{successor} {derived.plugins.count(successor)} times, not once"
+        )
 
 
 def test_step_is_carried() -> None:
@@ -55,128 +97,94 @@ def test_step_is_carried() -> None:
     )
 
 
+@pytest.mark.parametrize("fixture", RETIRED_SETTINGS)
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_enabled_retired_id_installs_the_successor_once(
+def test_enabled_retired_id_installs_each_successor_once(
+    workflow: str, fixture: str, tmp_path
+) -> None:
+    derived = derive_plugins(workflow, tmp_path, fixture_path(fixture))
+
+    _assert_retired_replaced(derived)
+    kept = [name for name in _enabled(fixture) if name not in RETIRED]
+    missing = [name for name in kept if name not in derived.plugins]
+    assert not missing, (
+        f"{workflow}: the derived list {derived.plugins} dropped {missing}"
+    )
+
+
+@pytest.mark.parametrize("extra_plugins", RETIRED_EXTRA_PLUGINS)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_extra_plugins_retired_id_installs_each_successor_once(
+    workflow: str, extra_plugins: str, tmp_path
+) -> None:
+    derived = derive_plugins(workflow, tmp_path, None, extra_plugins=extra_plugins)
+
+    _assert_retired_replaced(derived)
+
+
+@pytest.mark.parametrize(
+    ("fixture", "extra_plugins"),
+    [
+        ("consumer_settings_spec_tree_plugin.json", SPEC_TREE),
+        ("consumer_settings_spec_tree_plugin.json", PRODUCT_TREE),
+        ("consumer_settings_product_tree_plugin.json", SPEC_TREE),
+        ("consumer_settings_successor_plugins.json", PRODUCT_TREE),
+    ],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_retired_id_in_settings_and_extra_plugins_installs_each_successor_once(
+    workflow: str, fixture: str, extra_plugins: str, tmp_path
+) -> None:
+    derived = derive_plugins(
+        workflow, tmp_path, fixture_path(fixture), extra_plugins=extra_plugins
+    )
+
+    _assert_retired_replaced(derived)
+    kept = [name for name in _enabled(fixture) if name not in RETIRED]
+    missing = [name for name in kept if name not in derived.plugins]
+    assert not missing, (
+        f"{workflow}: the derived list {derived.plugins} dropped {missing}"
+    )
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_enabled_successors_alone_stay_as_listed(workflow: str, tmp_path) -> None:
+    fixture = "consumer_settings_successor_plugins.json"
+
+    derived = derive_plugins(workflow, tmp_path, fixture_path(fixture))
+
+    _assert_retired_replaced(derived)
+    assert sorted(derived.plugins) == sorted(_enabled(fixture)), (
+        f"{workflow}: the derived list {derived.plugins} differs from the "
+        f"enabled plugins {_enabled(fixture)}"
+    )
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_disabled_retired_ids_install_nothing_in_their_place(
     workflow: str, tmp_path
 ) -> None:
-    fixture = "consumer_settings_retired_plugin.json"
+    fixture = "consumer_settings_retired_plugins_disabled.json"
 
     derived = derive_plugins(workflow, tmp_path, fixture_path(fixture))
 
     assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
-    assert RETIRED not in derived.plugins, (
-        f"{workflow}: the derived list {derived.plugins} carries the retired id"
+    installed = [name for name in (*RETIRED, *SUCCESSORS) if name in derived.plugins]
+    assert not installed, (
+        f"{workflow}: the derived list {derived.plugins} installs {installed} "
+        "for disabled entries"
     )
-    assert derived.plugins.count(SUCCESSOR) == 1, (
-        f"{workflow}: the derived list {derived.plugins} does not carry the "
-        "successor exactly once"
-    )
-    kept = [name for name in _enabled(fixture) if name != RETIRED]
-    assert all(name in derived.plugins for name in kept), (
-        f"{workflow}: the derived list {derived.plugins} dropped one of {kept}"
+    assert sorted(derived.plugins) == sorted(_enabled(fixture)), (
+        f"{workflow}: the derived list {derived.plugins} differs from the "
+        f"enabled plugins {_enabled(fixture)}"
     )
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_extra_plugins_retired_id_installs_the_successor_once(
+def test_same_name_plugins_of_another_marketplace_stay_as_listed(
     workflow: str, tmp_path
 ) -> None:
-    derived = derive_plugins(workflow, tmp_path, None, extra_plugins=RETIRED)
-
-    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
-    assert RETIRED not in derived.plugins, (
-        f"{workflow}: the derived list {derived.plugins} carries the retired id"
-    )
-    assert derived.plugins.count(SUCCESSOR) == 1, (
-        f"{workflow}: the derived list {derived.plugins} does not carry the "
-        "successor exactly once"
-    )
-
-
-@pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_retired_and_successor_enabled_together_install_the_successor_once(
-    workflow: str, tmp_path
-) -> None:
-    derived = derive_plugins(
-        workflow,
-        tmp_path,
-        fixture_path("consumer_settings_retired_and_successor_plugins.json"),
-    )
-
-    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
-    assert RETIRED not in derived.plugins, (
-        f"{workflow}: the derived list {derived.plugins} carries the retired id"
-    )
-    assert derived.plugins.count(SUCCESSOR) == 1, (
-        f"{workflow}: the derived list {derived.plugins} carries the successor "
-        "other than once"
-    )
-
-
-@pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_retired_id_in_settings_and_extra_plugins_installs_the_successor_once(
-    workflow: str, tmp_path
-) -> None:
-    derived = derive_plugins(
-        workflow,
-        tmp_path,
-        fixture_path("consumer_settings_retired_plugin.json"),
-        extra_plugins=RETIRED,
-    )
-
-    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
-    assert RETIRED not in derived.plugins, (
-        f"{workflow}: the derived list {derived.plugins} carries the retired id"
-    )
-    assert derived.plugins.count(SUCCESSOR) == 1, (
-        f"{workflow}: the derived list {derived.plugins} carries the successor "
-        "other than once"
-    )
-
-
-@pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_enabled_successor_alone_installs_the_successor_once(
-    workflow: str, tmp_path
-) -> None:
-    derived = derive_plugins(
-        workflow, tmp_path, fixture_path("consumer_settings_successor_plugin.json")
-    )
-
-    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
-    assert RETIRED not in derived.plugins, (
-        f"{workflow}: the derived list {derived.plugins} carries the retired id"
-    )
-    assert derived.plugins.count(SUCCESSOR) == 1, (
-        f"{workflow}: the derived list {derived.plugins} carries the successor "
-        "other than once"
-    )
-
-
-@pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_disabled_retired_id_installs_nothing_in_its_place(
-    workflow: str, tmp_path
-) -> None:
-    derived = derive_plugins(
-        workflow,
-        tmp_path,
-        fixture_path("consumer_settings_retired_plugin_disabled.json"),
-    )
-
-    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
-    assert RETIRED not in derived.plugins, (
-        f"{workflow}: the derived list {derived.plugins} carries the retired id"
-    )
-    assert SUCCESSOR not in derived.plugins, (
-        f"{workflow}: the derived list {derived.plugins} installs the successor "
-        "for a disabled entry"
-    )
-
-
-@pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_same_name_plugin_of_another_marketplace_stays_as_listed(
-    workflow: str, tmp_path
-) -> None:
-    fixture = "consumer_settings_retired_plugin_other_marketplace.json"
+    fixture = "consumer_settings_retired_plugins_other_marketplace.json"
 
     derived = derive_plugins(workflow, tmp_path, fixture_path(fixture))
 

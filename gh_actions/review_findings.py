@@ -1,14 +1,13 @@
-"""Extract and classify product-tree review-gate findings from pull-request comments.
+"""Extract and classify review-gate findings from pull-request comments.
 
-The product-tree review gate posts each review as a bot pull-request comment whose
-body holds zero or more `### SEVERITY [concern]: location` finding entries. This
-module fetches those comments, parses each finding into a record, and summarises
-the set by severity, concern, cited-path kind, and pull request.
+The review gate posts each review as a bot pull-request comment whose body holds
+zero or more `### SEVERITY [concern]: location` finding entries. This module
+fetches those comments, parses each finding into a record, and summarises the set
+by severity, concern, cited-path kind, and pull request.
 
 It records whatever severity and concern labels a finding comment carries; the
-governed review taxonomy lives in the plugins product tree
-(`plugins/spx/21-product-tree.enabler/68-reviewing.enabler/reviewing.md`) and is
-cross-referenced, never restated or validated against here.
+review the gate runs is governed where that review is defined, and this module
+neither restates it nor validates findings against it.
 """
 
 from __future__ import annotations
@@ -37,8 +36,8 @@ DEFAULT_REVIEWER: Final = "claude[bot]"
 
 # A finding header: "### SEVERITY [concern]: location" (2-4 leading hashes seen in
 # the wild). The shape is read off the reviewer's emitted output; no contract is
-# shared with the prompt that writes it, which lives in the product tree the module
-# docstring cross-references. Should that prompt's wording, hash count, or field
+# shared with the review that writes it, which is governed where that review is
+# defined. Should that prompt's wording, hash count, or field
 # labels drift, a comment parses to no findings rather than raising.
 HEADER_RE: Final = re.compile(
     r"^#{2,4}\s+([A-Z][A-Z-]+)\s+\[([a-z][a-z-]*)\]\s*:\s*(.*)$"
@@ -70,14 +69,13 @@ PDR_SUFFIX: Final = ".pdr.md"
 TEST_MARKERS: Final = (".test.", "/tests/")
 TREE_ROOT: Final = "spx/"
 SPEC_SUFFIX: Final = ".md"
-# `src/` for most product-tree products, `gh_actions/` for this repository per
-# `spx/15-evidence-model.adr.md`.
+# `src/` for most product-tree products, `gh_actions/` for this repository's own
+# package.
 CODE_ROOTS: Final = ("src/", "gh_actions/")
 
 # A language's test-infrastructure home, which holds harnesses, generators, and
 # inert fixtures: `testing/` at the root for TypeScript, `<package>_testing/` for
-# Python (this repository's own `gh_actions_testing/`, per
-# `spx/15-evidence-model.adr.md`).
+# Python (this repository's own `gh_actions_testing/`).
 TEST_HOME_DIR: Final = "testing"
 TEST_HOME_RE: Final = re.compile(
     rf"^({TEST_HOME_DIR}|[A-Za-z_][A-Za-z0-9_]*_{TEST_HOME_DIR})/"

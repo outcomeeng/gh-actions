@@ -4,7 +4,7 @@
 # 1. Add CLAUDE_CODE_OAUTH_TOKEN to repository secrets.
 # 2. (Optional) Tune behavior via repo variables in Settings -> Secrets and
 #    variables -> Actions -> Variables. See the `with:` block below; every
-#    entry reads a `vars.CLAUDE_*` value and falls back to the reusable's
+#    entry reads a `vars.OUTCOMEENG_CLAUDE_*` value and falls back to the reusable's
 #    default when the variable is unset.
 
 name: Claude Code
@@ -48,32 +48,32 @@ jobs:
       # or a JSON-array string for multi-label selectors like
       # `'["self-hosted","laptop"]'`. Security: self-hosted runners must
       # only be used when every PR/comment contributor is trusted.
-      runner: ${{ vars.CLAUDE_RUNNER || 'ubuntu-slim' }}
+      runner: ${{ vars.OUTCOMEENG_CLAUDE_RUNNER || 'ubuntu-slim' }}
 
       # Mention trigger phrase. Defaults to `@claude`.
-      trigger_phrase: ${{ vars.CLAUDE_TRIGGER_PHRASE || '@claude' }}
+      trigger_phrase: ${{ vars.OUTCOMEENG_CLAUDE_TRIGGER_PHRASE || '@claude' }}
 
       # Cancel in-progress mention runs when a new mention arrives.
-      concurrency_cancel: ${{ vars.CLAUDE_CONCURRENCY_CANCEL != 'false' }}
+      concurrency_cancel: ${{ vars.OUTCOMEENG_CLAUDE_CONCURRENCY_CANCEL != 'false' }}
 
       # Wall-clock budget (minutes) for the Run Claude Code step.
-      timeout_minutes: ${{ vars.CLAUDE_TIMEOUT_MINUTES || '30' }}
+      timeout_minutes: ${{ vars.OUTCOMEENG_CLAUDE_TIMEOUT_MINUTES || '30' }}
 
       # Claude model id (e.g. `claude-opus-4-7`). Empty = action default.
-      model: ${{ vars.CLAUDE_MODEL || '' }}
+      model: ${{ vars.OUTCOMEENG_CLAUDE_MODEL || '' }}
 
       # Extra Claude Code CLI args appended verbatim.
-      claude_args: ${{ vars.CLAUDE_ARGS || '' }}
+      claude_args: ${{ vars.OUTCOMEENG_CLAUDE_CLAUDE_ARGS || '' }}
 
       # Custom prompt to override the action's default behavior.
-      custom_prompt: ${{ vars.CLAUDE_CUSTOM_PROMPT || '' }}
+      custom_prompt: ${{ vars.OUTCOMEENG_CLAUDE_CUSTOM_PROMPT || '' }}
 
       # Install plugins declared in `.claude/settings.json`.
-      use_project_plugins: ${{ vars.CLAUDE_USE_PROJECT_PLUGINS == 'true' }}
+      use_project_plugins: ${{ vars.OUTCOMEENG_CLAUDE_USE_PROJECT_PLUGINS == 'true' }}
 
       # Stream full per-turn JSON output to the job log. WARNING: may expose
       # secrets in tool outputs.
-      show_full_output: ${{ vars.CLAUDE_SHOW_FULL_OUTPUT == 'true' }}
+      show_full_output: ${{ vars.OUTCOMEENG_CLAUDE_SHOW_FULL_OUTPUT == 'true' }}
 
       # Plugin install lists (rarely change per-environment; uncomment and
       # set directly to opt in without using vars):
@@ -81,6 +81,6 @@ jobs:
       # extra_plugins: "internal-style@acme-corp"
 
       # Cloud-provider routing (uncomment all three together):
-      # use_bedrock: ${{ vars.CLAUDE_USE_BEDROCK == 'true' }}
-      # use_vertex: ${{ vars.CLAUDE_USE_VERTEX == 'true' }}
-      # additional_env: ${{ vars.CLAUDE_ADDITIONAL_ENV || '{}' }}
+      # use_bedrock: ${{ vars.OUTCOMEENG_CLAUDE_USE_BEDROCK == 'true' }}
+      # use_vertex: ${{ vars.OUTCOMEENG_CLAUDE_USE_VERTEX == 'true' }}
+      # additional_env: ${{ vars.OUTCOMEENG_CLAUDE_ADDITIONAL_ENV || '{}' }}

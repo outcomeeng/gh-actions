@@ -25,8 +25,8 @@ jobs:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     with:
-      # Override at runtime via the CLAUDE_TIMEOUT_MINUTES repo variable
+      # Override at runtime via the OUTCOMEENG_CLAUDE_TIMEOUT_MINUTES repo variable
       # (Settings -> Secrets and variables -> Actions -> Variables). The
       # reusable input is typed as string so `vars.*` (always a string) and
       # the quoted fallback both pass through unchanged.
-      timeout_minutes: ${{ vars.CLAUDE_TIMEOUT_MINUTES || '30' }}
+      timeout_minutes: ${{ vars.OUTCOMEENG_CLAUDE_TIMEOUT_MINUTES || '30' }}

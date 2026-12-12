@@ -1,14 +1,6 @@
 # ISSUES — verification-gates
 
-## 1. Pre-host `product-tree-review.yml` still carries a baked-in prompt restatement
-
-`spx/54-verification-gates.enabler` declares that this product cross-references the governed review prompt rather than restating it. The canonical prompt lives in `outcomeeng/plugins` at `src/plugins/product-tree/skills/review-changes/references/review-prompt.md`, governed by `plugins/spx/21-product-tree.enabler/68-reviewing.enabler/21-reviewing-changes.enabler/reviewing-changes.md`.
-
-The canonical prompt has been hardened against phantom standards citations, and `.github/workflows/product-tree-review.yml` now carries the same citation-discipline rule in its baked-in pre-host prompt. The remaining issue is the baked-in restatement itself: any future canonical prompt change still requires manual synchronization here until the host replacement removes the copy.
-
-**Resolution path.** [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) declares the resolution: the verification host installs the governed skill instead of restating its prompt, so the baked-in copy is removed when the host supersedes `product-tree-review.yml`. This follow-on stays open until that replacement lands.
-
-## 2. `SPX_VERDICT_*` sink contract is not canonically declared across both repos
+## 1. `SPX_VERDICT_*` sink contract is not canonically declared across both repos
 
 [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) declares the host's side of the `SPX_VERDICT_*`
 sink contract — the variable names and the write credential. The same names are
@@ -23,19 +15,7 @@ Resolve when the `spx` CLI gains that hosted-PR verdict-delivery command: declar
 then cite that path from [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) so the host and the CLI
 cannot drift on the names. This entry tracks that gap; it is not itself the contract.
 
-## 3. Verification-host PR comment persistence waits on hosted delivery
-
-The preview verification host runs the selected skill and publishes the captured
-journal-rendered output to the GitHub Actions job summary. It does not set
-`SPX_VERDICT_*` sink variables or run a host-owned persistence step yet.
-
-Resolve when the `spx` CLI has the hosted-pull-request verdict-delivery command
-tracked in Issue 2: add the host-owned persistence step to
-`.github/workflows/product-tree-verification.yml`, set the `SPX_VERDICT_*` sink
-contract only on that step, and keep the agent subprocess free of sink routing
-and write credentials per [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md).
-
-## 4. The invoking action reports success for an agent run that errored
+## 2. The invoking action reports success for an agent run that errored
 
 `anthropics/claude-code-action` derives a run's outcome from the result
 record's `subtype` alone and does not consult `is_error`
@@ -78,19 +58,5 @@ re-confirmed.
 defect, not product truth of its own. Retire it if the action gains an outcome
 that reflects `is_error`, or if the verification host of
 [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) supersedes these action-based surfaces —
-that host invokes the agent CLI directly and owns its own outcome resolution,
-so it never inherits this defect.
-
-## 5. The `skill_path` default couples to the skill `ref` layout `.github/workflows/product-tree-verification.yml` `skill_path input` `consistency`
-
-`.github/workflows/product-tree-verification.yml` defaults `skill_path` to
-`src/plugins/product-tree`. A caller that sets `ref` to an `outcomeeng/plugins`
-commit whose plugin directory sits at another path, and leaves `skill_path` at
-its default, installs from a path that does not exist at that ref. The input
-description does not say that `skill_path` must name the plugin directory as it
-exists at `ref`.
-
-Accepted by operator ruling on the mention review of PR #79.
-
-**Settled when** the `skill_path` input description states that its value names
-the plugin directory at the selected `ref`.
+that host invokes the agent CLI directly and resolves its outcome from the
+sealed review run, so it never inherits this defect.
