@@ -2,7 +2,8 @@
   "enabledPlugins": {
     "prose@outcomeeng": true,
     "python@outcomeeng": true,
-    "spec-tree@outcomeeng": false,
+    "spec-tree@outcomeeng": true,
+    "product-tree@outcomeeng": true,
     "instructions@outcomeeng": true
   },
   "extraKnownMarketplaces": {

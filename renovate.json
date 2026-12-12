@@ -43,20 +43,32 @@
       ]
     },
     {
-      "description": "Track npm CLI defaults installed by product-tree-verification.yml.",
+      "description": "Track npm CLI defaults installed by outcomeeng-verification.yml.",
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/product-tree-verification\\.yml$/"],
+      "managerFilePatterns": ["/^\\.github/workflows/outcomeeng-verification\\.yml$/"],
       "matchStrings": [
         "default: \"(?<currentValue>[^\"]+)\" # renovate: datasource=(?<datasource>[^ ]+) depName=(?<depName>[^ \\n]+)"
       ]
     },
     {
-      "description": "Track the npm CLI version fallbacks in the product-tree-verification caller template, so they move in the same update PR as the reusable workflow's defaults.",
+      "description": "Track the npm CLI version fallbacks in the outcomeeng-verification caller template, so they move in the same update PR as the reusable workflow's defaults.",
       "customType": "regex",
-      "managerFilePatterns": ["/^examples/caller-workflows/product-tree-verification\\.yml$/"],
+      "managerFilePatterns": ["/^examples/caller-workflows/outcomeeng-verification\\.yml$/"],
       "matchStrings": [
         "\\|\\| '(?<currentValue>[^']+)' \\}\\} # renovate: datasource=(?<datasource>[^ ]+) depName=(?<depName>[^ \\n]+)"
       ]
+    },
+    {
+      "description": "Track the outcomeeng/spx commit that outcomeeng-verification.yml builds, in the reusable's default and the caller template's fallback.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/outcomeeng-verification\\.yml$/",
+        "/^examples/caller-workflows/outcomeeng-verification\\.yml$/"
+      ],
+      "matchStrings": [
+        "['\"](?<currentDigest>[0-9a-f]{40})['\"](?: \\}\\})? # renovate: branch=(?<currentValue>[^ ]+) datasource=(?<datasource>[^ ]+) depName=(?<depName>[^ \\n]+)"
+      ],
+      "packageNameTemplate": "https://github.com/{{{depName}}}"
     }
   ],
   "vulnerabilityAlerts": {

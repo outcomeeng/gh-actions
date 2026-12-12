@@ -1,7 +1,7 @@
 """Harness: load captured reviewer-comment payloads and assemble Comment inputs.
 
-The payloads are inert fixture files captured from the product-tree review gate's
-own findings on ``outcomeeng/spx`` pull requests. This harness owns reading them
+The payloads are inert fixture files captured from the review gate's own
+findings on ``outcomeeng/spx`` pull requests. This harness owns reading them
 from disk by path and constructing ``gh_actions.review_findings.Comment`` inputs
 around them for ``build()``-level tests. It owns no severity, concern, or
 expected-classification value — those come from the source module under test and

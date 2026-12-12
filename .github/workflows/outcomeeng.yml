@@ -1,7 +1,7 @@
-# Reusable Product Tree mention workflow.
+# Reusable Outcome Engineering mention workflow.
 #
-# Listens for @product-tree mentions on issues, PRs, and reviews and runs
-# anthropics/claude-code-action with product-tree-friendly defaults. Bootstrap
+# Listens for @outcomeeng mentions on issues, PRs, and reviews and runs
+# anthropics/claude-code-action with Outcome Engineering defaults. Bootstrap
 # steps (plugin derivation, claude_args composition, additional env
 # application) are inlined here rather than factored into composite actions
 # so the workflow file the consumer pins is fully self-contained — no
@@ -20,12 +20,12 @@
 #       types: [submitted]
 #
 #   jobs:
-#     product-tree:
-#       uses: outcomeeng/gh-actions/.github/workflows/product-tree.yml@<full-commit-sha> # main
+#     outcomeeng:
+#       uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@<full-commit-sha> # main
 #       secrets:
 #         CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
-name: Product Tree
+name: Outcome Engineering
 
 on:
   workflow_call:
@@ -42,9 +42,9 @@ on:
       trigger_phrase:
         description: |
           Text that triggers the workflow (also passed to the action).
-          Defaults to `@product-tree`.
+          Defaults to `@outcomeeng`.
         type: string
-        default: "@product-tree"
+        default: "@outcomeeng"
       concurrency_cancel:
         description: "Cancel in-progress runs when a new mention arrives."
         type: boolean
@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           # GitHub Actions treats any non-empty string as truthy, so the
-          # `${{ vars.X || '@product-tree' }}` pattern in the example caller
+          # `${{ vars.X || '@outcomeeng' }}` pattern in the example caller
           # returns the variable's literal value even when that value is
           # whitespace-only. Combined with the `contains(comment.body, ...)`
           # check in the job-level `if:` above, a whitespace-only trigger
@@ -159,7 +159,7 @@ jobs:
           # whitespace-only trigger phrases here so the workflow fails
           # loudly rather than firing repeatedly.
           if [[ -z "${TRIGGER_PHRASE//[[:space:]]/}" ]]; then
-            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the PRODUCT_TREE_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@product-tree')."
+            echo "::error::trigger_phrase is empty or whitespace-only. Set inputs.trigger_phrase, or the OUTCOMEENG_TRIGGER_PHRASE repo variable, to a meaningful mention string (e.g. '@outcomeeng')."
             exit 1
           fi
 
@@ -200,7 +200,7 @@ jobs:
               ;;
           esac
 
-  product-tree:
+  outcomeeng:
     needs: authorize
     if: needs.authorize.outputs.authorized == 'true'
     concurrency:
@@ -269,9 +269,20 @@ jobs:
             marketplaces=$(printf '%s\n%s' "$marketplaces" "https://github.com/${repo}.git")
           done
 
-          # The catalog renamed spec-tree to product-tree. Map the retired id so a
-          # consumer or caller that still lists it installs its successor once.
-          plugins=$(echo "$plugins" | sed -e '/^$/d' -e 's/^spec-tree@outcomeeng$/product-tree@outcomeeng/' | awk '!seen[$0]++')
+          # The catalog retired spec-tree, then product-tree, splitting it into
+          # product-graph and change-graph. Map each retired id to both
+          # successors so a consumer or caller that still lists one installs
+          # each successor once; every other entry passes through, deduplicated.
+          plugins=$(echo "$plugins" | awk '
+            function emit(p) { if (!seen[p]++) print p }
+            /^$/ { next }
+            $0 == "spec-tree@outcomeeng" || $0 == "product-tree@outcomeeng" {
+              emit("product-graph@outcomeeng")
+              emit("change-graph@outcomeeng")
+              next
+            }
+            { emit($0) }
+          ')
           marketplaces=$(echo "$marketplaces" | sed '/^$/d')
 
           delim="MULTILINE_${RANDOM}${RANDOM}${RANDOM}"
@@ -396,7 +407,7 @@ jobs:
         #
         # This resolves completion only. It never reads the agent's findings:
         # a run that completes and reports nothing passes exactly like one
-        # that reports many, so the findings-only boundary is preserved.
+        # that reports many, so the step adds no decision of its own.
         env:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
         run: |
