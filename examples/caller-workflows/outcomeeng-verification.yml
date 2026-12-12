@@ -46,10 +46,10 @@ jobs:
     # `allow_branch_preview: true` only with the documented BETA TESTER marker.
 
     with:
-      # Runner. Single label (`ubuntu-slim`, `ubuntu-latest`, `self-hosted`)
+      # Runner. Single label (`ubuntu-latest`, `ubuntu-slim`, `self-hosted`)
       # or a JSON-array string for multi-label selectors like
       # `'["self-hosted","laptop"]'`.
-      runner: ${{ vars.OUTCOMEENG_VERIFICATION_RUNNER || 'ubuntu-slim' }}
+      runner: ${{ vars.OUTCOMEENG_VERIFICATION_RUNNER || 'ubuntu-latest' }}
 
       # Skill to invoke and the skill command the agent runs with the pull
       # request's <base>..<head> scope.

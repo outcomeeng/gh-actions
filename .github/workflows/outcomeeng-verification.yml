@@ -13,7 +13,7 @@ on:
       runner:
         description: "Runner selection. Accepts a single label or a JSON array string."
         type: string
-        default: ubuntu-slim
+        default: ubuntu-latest
       skill:
         description: "Skill name to invoke, without a leading slash. Example: product-graph."
         type: string
@@ -652,14 +652,14 @@ jobs:
             # The skill command launches an isolated Role subagent, writes
             # payload files to the scratch directory, runs its bundled
             # scripts via python3, reads the changeset through git, and seals
-            # its run through `spx verification run`. The Write tool is
-            # confined to `$RUNNER_TEMP` (note that `Bash(python3:*)` is not
-            # path-sandboxed).
+            # its run through `spx verification run`. File-editing tools are
+            # confined to `$RUNNER_TEMP` via `Edit(...)` (note that
+            # `Bash(python3:*)` is not path-sandboxed).
             allowed_tools=(
               "Read"
               "Grep"
               "Glob"
-              "Write(/$RUNNER_TEMP/**)"
+              "Edit(/$RUNNER_TEMP/**)"
               "Agent"
               "Skill($plugin_name:*)"
               "Bash(python3:*)"

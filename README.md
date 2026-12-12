@@ -195,7 +195,7 @@ The Claude-compatible variants are direct, self-contained reusables. They do not
 
 | Input                  | Default              | Description                                                                                                  |
 | ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `runner`               | `ubuntu-slim`        | Runner selection. Single label or JSON array string.                                                         |
+| `runner`               | `ubuntu-latest`      | Runner selection. Single label or JSON array string.                                                         |
 | `skill`                | `product-graph`      | Skill name to invoke, without a leading slash.                                                               |
 | `skill_command`        | `review run`         | Skill command the agent runs with the pull request's `<base>..<head>` scope. Empty = the scope alone.        |
 | `skill_repository`     | `outcomeeng/plugins` | GitHub repository containing the plugin source.                                                              |
