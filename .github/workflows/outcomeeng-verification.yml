@@ -651,9 +651,10 @@ jobs:
             plugin_name=$(jq -er '.name' "$SKILL_SOURCE_ROOT/$SKILL_PATH/.claude-plugin/plugin.json")
             # The skill command launches an isolated Role subagent, writes
             # payload files to the scratch directory, runs its bundled
-            # scripts, reads the changeset through git, and seals its run
-            # through `spx verification run`. The repository checkout stays
-            # read-only to every tool.
+            # scripts via python3, reads the changeset through git, and seals
+            # its run through `spx verification run`. The Write tool is
+            # confined to `$RUNNER_TEMP` (note that `Bash(python3:*)` is not
+            # path-sandboxed).
             allowed_tools=(
               "Read"
               "Grep"

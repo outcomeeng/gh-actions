@@ -1,19 +1,13 @@
 """Extract and classify review-gate findings from pull-request comments.
 
-The review gate posts each review as a pull-request comment in one of two formats:
+The review gate posts each review as a bot pull-request comment whose body holds
+zero or more `### SEVERITY [concern]: location` finding entries. This module
+fetches those comments, parses each finding into a record, and summarises the set
+by severity, concern, cited-path kind, and pull request.
 
-- the sealed Review run the verification host posts, a comment under the workflow
-  token's login that holds the run as a JSON block;
-- the retired format, a bot comment whose body holds zero or more
-  `### SEVERITY [concern]: location` finding entries.
-
-This module fetches those comments, parses each finding into a record, and
-summarises the set by severity, concern, cited-path kind, and pull request.
-
-It records whatever severity and concern labels a finding comment carries, and
-reports a label the comment does not carry as absent. The review the gate runs is
-governed where that review is defined, and this module neither restates it nor
-validates findings against it.
+It records whatever severity and concern labels a finding comment carries; the
+review the gate runs is governed where that review is defined, and this module
+neither restates it nor validates findings against it.
 """
 
 from __future__ import annotations
@@ -27,47 +21,18 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
-# The login that posts the retired format, as the REST API reports it.
-# `fetch_pr_comments` reads `repos/{repo}/issues/{pr}/comments`, and REST names a
-# GitHub App author in `user.login` *with* the `[bot]` suffix. GraphQL
-# (`gh pr view --json comments`) names the same actor `claude`, *without* the
-# suffix — so a login sampled from GraphQL does not match what this module filters
-# on, and substituting it here silently yields zero findings against real data.
+# The reviewer's login as the REST API reports it. `fetch_pr_comments` reads
+# `repos/{repo}/issues/{pr}/comments`, and REST names a GitHub App author in
+# `user.login` *with* the `[bot]` suffix. GraphQL (`gh pr view --json comments`)
+# names the same actor `claude`, *without* the suffix — so a login sampled from
+# GraphQL does not match what this module filters on, and substituting it here
+# silently yields zero findings against real data.
 # `gh_actions_testing/fixtures/rest_comment.json` is a real captured REST payload
 # carrying this suffixed login; the scenario lane runs `build()` over it with this
 # default, so the two cannot drift apart unnoticed.
 DEFAULT_REVIEWER: Final = "claude[bot]"
-
-# The login that posts a Review run: the verification host comments with the
-# workflow token, whose actor REST reports under this name. Every workflow of a
-# repository comments under it, so a comment counts as a Review run only in the
-# shape `REVIEW_RUN_RE` describes.
-DEFAULT_REVIEW_RUN_REVIEWER: Final = "github-actions[bot]"
-
-# The comment the verification host's `post-verdict` job writes: the run's status
-# and token, its scope, the workflow run that holds its journal, and the run
-# itself. The host serializes the run through `jq`, which escapes every line break
-# inside a string, so no value in the run can close the block early.
-REVIEW_RUN_RE: Final = re.compile(
-    r"\A## Outcome Engineering Verification\n"
-    r"\n"
-    r"- Review run: \*\*(?P<status>[a-z-]+)\*\*\n"
-    r"- Run token: `(?P<token>[0-9a-f_-]+)`\n"
-    r"- Scope: `[^`\n]+`\n"
-    r"- Journal: \S+\n"
-    r"\n"
-    r"```json\n(?P<run>\{.*\})\n```\s*\Z",
-    re.DOTALL,
-)
-
-# The status an approved Review run seals with.
-APPROVED_STATUS: Final = "approved"
-
-# What the summaries count a finding under when it carries no such label. The
-# parentheses keep it apart from every concern a finding header can carry.
-ABSENT_LABEL: Final = "(absent)"
 
 # A finding header: "### SEVERITY [concern]: location" (2-4 leading hashes seen in
 # the wild). The shape is read off the reviewer's emitted output; no contract is
@@ -76,13 +41,6 @@ ABSENT_LABEL: Final = "(absent)"
 # labels drift, a comment parses to no findings rather than raising.
 HEADER_RE: Final = re.compile(
     r"^#{2,4}\s+([A-Z][A-Z-]+)\s+\[([a-z][a-z-]*)\]\s*:\s*(.*)$"
-)
-
-# The same header opening the body of a Review run's finding, where the reviewer
-# may write it and leaves off the hashes. The run has no field for a concern, so
-# this line is where such a finding states one.
-BODY_HEADER_RE: Final = re.compile(
-    r"^(?:#{2,4}\s+)?[A-Z][A-Z-]+\s+\[(?P<concern>[a-z][a-z-]*)\]\s*:\s*(?P<location>.*)$"
 )
 
 # Labelled body fields a finding entry may carry. Which labels an entry uses
@@ -126,11 +84,9 @@ TEST_HOME_RE: Final = re.compile(
 # A trailing "path:line" or "path:line-range" on a location string. A reviewer
 # cites `path/to/file:42` — the only line-bearing shape the review format emits,
 # across every finding on outcomeeng/spx#366 and #137. A lint-tool `path:line:col`
-# location is not part of that format and is deliberately not parsed as one. A
-# reviewer who cites several locations separates them with a comma or a
-# semicolon, and the first one is the finding's.
+# location is not part of that format and is deliberately not parsed as one.
 LOC_LINE_RE: Final = re.compile(
-    r"^(?P<file>[^\s`]+?):(?P<line>\d+(?:[-,]\d+)*)[,;]?(?:\s|$)"
+    r"^(?P<file>[^\s`]+?):(?P<line>\d+(?:[-,]\d+)*)(?:\s|$)"
 )
 LOC_FILE_RE: Final = re.compile(r"^(?P<file>[^\s`]+)")
 
@@ -149,14 +105,11 @@ class PathKind(StrEnum):
 
 @dataclass(frozen=True)
 class Finding:
-    """One parsed finding entry, with the pull-request context build() fills in.
+    """One parsed finding entry, with the pull-request context build() fills in."""
 
-    A label or a location the comment does not carry is None.
-    """
-
-    severity: str | None
-    concern: str | None
-    location_raw: str | None
+    severity: str
+    concern: str
+    location_raw: str
     file: str | None
     line: str | None
     path_kind: PathKind | None
@@ -166,26 +119,6 @@ class Finding:
     comment_id: int | None = None
     url: str | None = None
     created_at: str | None = None
-
-
-@dataclass(frozen=True)
-class ReviewRun:
-    """One posted Review run, with the findings its comment lists.
-
-    The host leaves the findings out of a comment they would overflow, so the
-    run can count more findings than its comment lists.
-    """
-
-    run_token: str
-    terminal_status: str
-    finding_count: int
-    findings: list[Finding]
-    is_clean: bool
-
-    @property
-    def unlisted_findings(self) -> int:
-        """How many findings the run counts beyond the ones its comment lists."""
-        return max(self.finding_count - len(self.findings), 0)
 
 
 @dataclass(frozen=True)
@@ -294,122 +227,21 @@ def parse_comment(body: str) -> tuple[list[Finding], bool]:
     return findings, False
 
 
-def carried_text(value: Any) -> str | None:
-    """Return a JSON value that is a non-blank string, and None for any other."""
-    return value if isinstance(value, str) and value.strip() else None
-
-
-def build_run_finding(payload: dict[str, Any]) -> Finding:
-    """Assemble one finding record from one finding payload of a Review run.
-
-    The payload's own fields supply the severity, the path, and the line. A
-    finding header opening the body supplies the concern, and the location of a
-    finding whose payload names no path.
-    """
-    metadata = payload.get("finding")
-    if not isinstance(metadata, dict):
-        metadata = {}
-    body = carried_text(payload.get("body")) or ""
-    body_lines = body.replace("\r\n", "\n").split("\n")
-    header = BODY_HEADER_RE.match(body_lines[0])
-    severity = carried_text(metadata.get("disposition"))
-
-    location_raw: str | None = None
-    file_: str | None = None
-    line_: str | None = None
-    path = carried_text(payload.get("path"))
-    if path is not None:
-        line = payload.get("line")
-        file_ = path
-        line_ = None if line is None else str(line)
-        location_raw = path if line_ is None else f"{path}:{line_}"
-    elif header is not None:
-        location_raw = carried_text(header.group("location"))
-        file_, line_ = parse_location(header.group("location"))
-
-    fields = parse_fields(body_lines)
-    summary = carried_text(metadata.get("summary"))
-    if summary is not None:
-        fields["summary"] = summary
-    if body:
-        fields["body"] = body
-
-    return Finding(
-        severity=None if severity is None else severity.strip().lower(),
-        concern=None if header is None else header.group("concern"),
-        location_raw=location_raw,
-        file=file_,
-        line=line_,
-        path_kind=classify_path(file_) if file_ else None,
-        fields=fields,
-        raw=json.dumps(payload, ensure_ascii=False),
-    )
-
-
-def parse_review_run(body: str) -> ReviewRun | None:
-    """Parse the comment of a posted Review run; None for any other comment.
-
-    The run lists its findings in one group per disposition. Every group is read,
-    whatever its name. An approved run is clean only when its comment shows that
-    it found nothing, so a comment without its findings is not.
-    """
-    m = REVIEW_RUN_RE.match(body.replace("\r\n", "\n"))
-    if m is None:
-        return None
-    try:
-        run = json.loads(m.group("run"))
-    except json.JSONDecodeError:
-        return None
-    token, status = m.group("token"), m.group("status")
-    finding_count = run.get("findingCount")
-    if (run.get("runToken"), run.get("terminalStatus")) != (token, status):
-        return None
-    if not isinstance(finding_count, int):
-        return None
-
-    groups = run.get("findings")
-    findings = [
-        build_run_finding(entry["payload"])
-        for group in (groups.values() if isinstance(groups, dict) else ())
-        if isinstance(group, list)
-        for entry in group
-        if isinstance(entry, dict) and isinstance(entry.get("payload"), dict)
-    ]
-    return ReviewRun(
-        run_token=token,
-        terminal_status=status,
-        finding_count=finding_count,
-        findings=findings,
-        is_clean=status == APPROVED_STATUS
-        and isinstance(groups, dict)
-        and finding_count == 0
-        and not findings,
-    )
-
-
-def classify(
-    findings: list[Finding], clean_review_passes: int, unlisted_findings: int = 0
-) -> dict:
-    """Summarise findings by severity, concern, cited-path kind, and pull request.
-
-    `unlisted_findings` counts the findings posted Review runs report without
-    listing. They carry no label to summarise and stay out of the total.
-    """
-    by_sev = Counter(f.severity or ABSENT_LABEL for f in findings)
-    by_concern = Counter(f.concern or ABSENT_LABEL for f in findings)
+def classify(findings: list[Finding], clean_review_passes: int) -> dict:
+    """Summarise findings by severity, concern, cited-path kind, and pull request."""
+    by_sev = Counter(f.severity for f in findings)
+    by_concern = Counter(f.concern for f in findings)
     by_kind = Counter((f.path_kind or "unknown") for f in findings)
 
     by_sev_concern: dict[str, Counter] = defaultdict(Counter)
     by_pr: dict[int, Counter] = defaultdict(Counter)
     for f in findings:
-        severity = f.severity or ABSENT_LABEL
-        by_sev_concern[severity][f.concern or ABSENT_LABEL] += 1
+        by_sev_concern[f.severity][f.concern] += 1
         if f.pr is not None:
-            by_pr[f.pr][severity] += 1
+            by_pr[f.pr][f.severity] += 1
 
     return {
         "total_findings": len(findings),
-        "unlisted_findings": unlisted_findings,
         "clean_review_passes": clean_review_passes,
         "by_severity": dict(by_sev.most_common()),
         "by_concern": dict(by_concern.most_common()),
@@ -472,65 +304,31 @@ def fetch_pr_comments(repo: str, pr: int) -> list[Comment]:
 def build(
     repo: str,
     prs: list[int],
-    reviewer: str | None = None,
+    reviewer: str = DEFAULT_REVIEWER,
     fetch: Fetcher = fetch_pr_comments,
 ) -> dict:
-    """Extract and classify every finding the reviewer posted across `prs` in `repo`.
-
-    A `reviewer` names the one login whose comments count, in either format.
-    Without one, each format counts only under the login that posts it.
-    """
-    entry_reviewer = DEFAULT_REVIEWER if reviewer is None else reviewer
-    run_reviewer = DEFAULT_REVIEW_RUN_REVIEWER if reviewer is None else reviewer
+    """Extract and classify every `reviewer` finding across `prs` in `repo`."""
     findings: list[Finding] = []
     clean_reviews: list[dict] = []
-    review_runs: list[dict] = []
     for pr in prs:
         for comment in fetch(repo, pr):
+            if comment.login != reviewer:
+                continue
+            parsed, is_clean = parse_comment(comment.body)
             context = {
                 "pr": pr,
                 "comment_id": comment.id,
                 "url": comment.url,
                 "created_at": comment.created_at,
             }
-            run = (
-                parse_review_run(comment.body)
-                if comment.login == run_reviewer
-                else None
-            )
-            if run is not None:
-                parsed, is_clean = run.findings, run.is_clean
-                review_runs.append(
-                    {
-                        **context,
-                        "run_token": run.run_token,
-                        "terminal_status": run.terminal_status,
-                        "finding_count": run.finding_count,
-                        "unlisted_findings": run.unlisted_findings,
-                    }
-                )
-            elif comment.login == entry_reviewer:
-                parsed, is_clean = parse_comment(comment.body)
-            else:
-                continue
             if is_clean and not parsed:
                 clean_reviews.append(dict(context))
             findings.extend(replace(f, **context) for f in parsed)
     return {
-        "meta": {
-            "repo": repo,
-            "reviewer": entry_reviewer,
-            "review_run_reviewer": run_reviewer,
-            "prs": prs,
-        },
+        "meta": {"repo": repo, "reviewer": reviewer, "prs": prs},
         "findings": [asdict(f) for f in findings],
         "clean_reviews": clean_reviews,
-        "review_runs": review_runs,
-        "classification": classify(
-            findings,
-            len(clean_reviews),
-            sum(run["unlisted_findings"] for run in review_runs),
-        ),
+        "classification": classify(findings, len(clean_reviews)),
     }
 
 
@@ -540,10 +338,7 @@ def main(argv: list[str] | None = None, fetch: Fetcher = fetch_pr_comments) -> i
     parser.add_argument("prs", nargs="+", type=int, help="pull-request numbers")
     parser.add_argument("--repo", required=True, help="owner/name of the repository")
     parser.add_argument(
-        "--reviewer",
-        help="read only this login's comments, in either format (default: the "
-        f"Review runs of {DEFAULT_REVIEW_RUN_REVIEWER} and the retired-format "
-        f"comments of {DEFAULT_REVIEWER})",
+        "--reviewer", default=DEFAULT_REVIEWER, help="reviewer login to extract"
     )
     parser.add_argument("--out", type=Path, help="write JSON here instead of stdout")
     args = parser.parse_args(argv)
