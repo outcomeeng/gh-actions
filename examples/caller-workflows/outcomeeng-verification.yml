@@ -59,7 +59,7 @@ jobs:
       # Skill source repository and pinned source ref. Production callers
       # must keep `ref` as a full 40-character commit SHA.
       skill_repository: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REPOSITORY || 'outcomeeng/plugins' }}
-      ref: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REF || '13e38467a9566d4dc86523a77392d378d9a9498e' }}
+      ref: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REF || '6827a955cd3beb48b87e17cb1ae6c2419e33c444' }}
 
       # Plugin directory at `ref`. Empty resolves to claude/product-graph or
       # codex/product-graph for the selected agent while `skill` is
@@ -84,8 +84,8 @@ jobs:
       # outcomeeng/spx and the npm version of each agent CLI. Renovate updates
       # these fallbacks together with the reusable workflow's defaults.
       spx_commit: ${{ vars.OUTCOMEENG_VERIFICATION_SPX_COMMIT || 'acd7b19b243055f04a326b5e0c67f5d3818b42ed' }} # renovate: branch=main datasource=git-refs depName=outcomeeng/spx
-      claude_code_version: ${{ vars.OUTCOMEENG_VERIFICATION_CLAUDE_CODE_VERSION || '2.1.296' }} # renovate: datasource=npm depName=@anthropic-ai/claude-code
-      codex_version: ${{ vars.OUTCOMEENG_VERIFICATION_CODEX_VERSION || '0.162.1' }} # renovate: datasource=npm depName=@openai/codex
+      claude_code_version: ${{ vars.OUTCOMEENG_VERIFICATION_CLAUDE_CODE_VERSION || '2.1.337' }} # renovate: datasource=npm depName=@anthropic-ai/claude-code
+      codex_version: ${{ vars.OUTCOMEENG_VERIFICATION_CODEX_VERSION || '0.174.0' }} # renovate: datasource=npm depName=@openai/codex
 
       # Wall-clock budget (minutes) for the verification skill run.
       timeout_minutes: ${{ vars.OUTCOMEENG_VERIFICATION_TIMEOUT_MINUTES || '30' }}

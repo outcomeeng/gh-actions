@@ -73,7 +73,7 @@ jobs:
       CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
     with:
       # Production callers must pin the skill source ref as well.
-      ref: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REF || '13e38467a9566d4dc86523a77392d378d9a9498e' }}
+      ref: ${{ vars.OUTCOMEENG_VERIFICATION_SKILL_REF || '6827a955cd3beb48b87e17cb1ae6c2419e33c444' }}
       agent: ${{ vars.OUTCOMEENG_VERIFICATION_AGENT || 'claude-code' }}
 ```
 
