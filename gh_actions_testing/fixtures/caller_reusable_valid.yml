@@ -1,0 +1,11 @@
+on:
+  workflow_call:
+    inputs:
+      timeout_minutes:
+        required: false
+        type: string
+        default: "30"
+jobs:
+  invoke:
+    steps:
+      - timeout-minutes: ${{ fromJSON(inputs.timeout_minutes || '30') }}

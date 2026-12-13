@@ -1,0 +1,10 @@
+schema_version: 1
+repository: outcomeeng/gh-actions
+tracked_ref: main
+default_expected_sha: 0123456789abcdef0123456789abcdef01234567
+workflows:
+  - id: sample
+    example: examples/caller-workflows/sample.yml
+    reusable: .github/workflows/sample.yml
+    timeout_var: OUTCOMEENG_SAMPLE_TIMEOUT_MINUTES
+    timeout_default: "30"

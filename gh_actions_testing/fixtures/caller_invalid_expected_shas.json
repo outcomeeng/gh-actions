@@ -1,0 +1,10 @@
+[
+  {"case": "short-hex", "value": "deadbeef"},
+  {"case": "too-short-39", "value": "0123456789abcdef0123456789abcdef0123456"},
+  {"case": "too-long-41", "value": "0123456789abcdef0123456789abcdef012345678"},
+  {"case": "non-hex-40", "value": "0123456789abcdef0123456789abcdef0123456g"},
+  {"case": "prefixed-40", "value": "x0123456789abcdef0123456789abcdef01234567"},
+  {"case": "suffixed-newline", "value": "0123456789abcdef0123456789abcdef01234567\n"},
+  {"case": "branch-name", "value": "main"},
+  {"case": "whitespace-40", "value": "                                        "}
+]
