@@ -15,6 +15,9 @@
       "full-sha-uses-pinning": {
         "verdict": "not-run"
       },
+      "least-privilege-permissions": {
+        "verdict": "not-run"
+      },
       "no-run-interpolation": {
         "verdict": "not-run"
       },

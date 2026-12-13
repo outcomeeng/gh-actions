@@ -18,6 +18,10 @@ CAN invoke an AI coding agent through one configurable shape regardless of agent
 - [plugin-derivation-shell-parity](tests/test_plugin-derivation.compliance.l1.py): ALWAYS: the plugin-derivation step's inline shell agrees across every workflow file that carries it.
 - [retired-plugin-ids](tests/test_plugin-derivation.compliance.l1.py): NEVER: the plugin list a reusable workflow derives carries a retired plugin id, `spec-tree@outcomeeng` or `product-tree@outcomeeng` — an enabled `enabledPlugins` entry or an `extra_plugins` entry naming one installs `product-graph@outcomeeng` and `change-graph@outcomeeng` once each in its place, a disabled entry installs nothing in its place, and a plugin of the same name from another marketplace and every other enabled plugin stay in the list.
 
+### Audit: execution outcome boundary
+
+- outcome-completion-only: NEVER: the outcome check of an agent-invoking job reads the agent's findings or verdict — it resolves completion alone, so a completed run passes or fails the job the same whether it reports no findings or many and regardless of what verdict an invoked skill emits, leaving verdict delivery to the consuming surface.
+
 ### Audit: Codex subscription and provider axis
 
 - codex-subscription-entitlement: ALWAYS: selecting the Codex agent runs the selected marketplace skill through Codex using ChatGPT-workspace subscription entitlement supplied by a Codex access token.

@@ -11,12 +11,13 @@ CAN run only for authorized actors, against dependencies that cannot be redirect
 
 ## Assertions
 
-### Audit: authorization and caller validation
+### Audit: authorization, permissions, and containment
 
 - collaborator-permission-gate: ALWAYS: the `authorize` job resolves the actor's permission via `repos/{owner}/{repo}/collaborators/{actor}/permission` and the agent job runs only on `admin`, `maintain`, or `write`; other actors yield a skipped (not failed) job.
 - caller-workflow-validate-gate: ALWAYS: a pull-request surface whose behavior is driven by caller-supplied inputs — including judgment-code `skill` and `ref` inputs — runs a `validate-workflow` job that compares the caller workflow at the pull-request head to the default branch and skips with a notice when they differ outside an explicit same-repo preview exception, so a same-repo pull request cannot redirect those inputs.
+- least-privilege-permissions: ALWAYS: every workflow declares top-level `permissions: {}` with explicit per-job grants limited to the narrowest permissions each job requires — least privilege bounds the blast radius of a compromised step.
 - no-run-interpolation: NEVER: a secret or user-controlled input reaches a `run:` body via `${{ }}` interpolation — values flow through `with:` inputs or job-level `env:` only.
-- sanitized-subprocess-containment: ALWAYS: a substrate surface invoking a portable verdict skill directly via CLI launches its agent and skill subprocess with a process-level cleared environment admitting only OS minimums, diff coordinates, and the selected agent credential or job-scoped home while keeping `GITHUB_*`, `RUNNER_*`, sink variables, and preparatory tokens absent, and checks out the workspace without persisted credentials so environment and credentials match a local run.
+- sanitized-subprocess-containment: ALWAYS: when a workflow invokes an isolated agent CLI directly in a child process rather than via a wrapper action, it launches that subprocess with a process-level cleared environment admitting only OS minimums, explicit non-secret input parameters, and the selected agent credential or job-scoped agent home — keeping ambient CI/runner variables (`GITHUB_*`, `RUNNER_*`), host-side output-routing or write-credential variables, and raw preparatory tokens absent — and checks out the workspace without persisted repository credentials (`persist-credentials: false`), with host-side write persistence running in a separate job.
 
 ### Audit: supply-chain pinning and evidence
 

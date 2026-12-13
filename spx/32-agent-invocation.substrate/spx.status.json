@@ -32,6 +32,9 @@
       "no-surface-provider-bypass": {
         "verdict": "not-run"
       },
+      "outcome-completion-only": {
+        "verdict": "not-run"
+      },
       "plugin-and-tool-composition": {
         "verdict": "not-run"
       },
