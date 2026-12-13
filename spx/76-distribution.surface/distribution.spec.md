@@ -21,7 +21,7 @@ CAN adopt a reusable workflow by copying a SHA-pinned caller stub, setting one s
 
 ### Test.Property: caller manifest and SHA validation
 
-- caller-manifest-and-sha-error-paths: For any manifest YAML document whose root is not a mapping, whose `schema_version` is not integer `1` (including booleans), or whose `default_expected_sha` is not a 40-character hexadecimal string, `load_manifest` raises `ValueError`; and for any non-empty `--expected-sha` string that is not a 40-character hexadecimal string, the CLI exits with a non-zero `SystemExit` without mutating the manifest.
+- [caller-manifest-and-sha-error-paths](tests/test_caller-manifest-and-sha-error-paths.property.l2.py): For any manifest YAML document whose root is not a mapping, whose `schema_version` is not integer `1` (including booleans), or whose `default_expected_sha` is not a 40-character hexadecimal string, `load_manifest` raises `ValueError`; and for any non-empty `--expected-sha` string that is not a 40-character hexadecimal string, the CLI exits with a non-zero `SystemExit` without mutating the manifest.
 
 ### Audit: evidence model
 
