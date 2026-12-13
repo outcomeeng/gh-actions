@@ -54,3 +54,34 @@ Node.
 **Settled when** `gh_actions_testing/generators/cited_paths.py` defines
 independent specification-owned path fixtures without importing pattern
 constants from `gh_actions.review_findings`.
+
+## 5. Scenario test leaves `FIELD_LABELS` variants unexercised (`mutation-falsifiability`)
+
+`spx/43-review-findings.capability/tests/test_review-findings.scenario.l1.py:29-71`
+only asserts labelled body fields present in the captured fixture
+(`Reference`, `Evidence`, `Required`, `Issue`), leaving `Track under` and
+`Track` unexercised (pre-existing at `e4703d43`). Removing those labels from
+`FIELD_LABELS` leaves the scenario suite passing.
+
+Raised as a `mutation-falsifiability` finding by the test-evidence audit of
+this Node.
+
+**Settled when** scenario evidence exercises every supported `FIELD_LABELS`
+entry (including `Track under` and `Track`) and fails if any label is dropped
+from `FIELD_LABELS`.
+
+## 6. Path-kind mapping test lacks independent bucket-value and precedence checks (`mutation-falsifiability`)
+
+`spx/43-review-findings.capability/tests/test_review-findings.mapping.l1.py:17-22`
+parametrizes over `list(PathKind)` without asserting exact specification
+bucket string values (`decision-adr`, `decision-pdr`, `test`, `spec`, `code`,
+`product-tree-other`, `other`) or cross-bucket precedence (for example, an
+`.adr.md` or `.pdr.md` under `spx/` or `/tests/`, or a test path under `spx/`,
+pre-existing at `e4703d43`).
+
+Raised as a `mutation-falsifiability` finding by the test-evidence audit of
+this Node.
+
+**Settled when** the mapping test asserts every declared bucket string value
+independently of `PathKind` enumeration and verifies precedence ordering on
+overlapping path shapes.
