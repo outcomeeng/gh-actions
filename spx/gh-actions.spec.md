@@ -5,46 +5,25 @@ kind: product
 
 # Outcome Engineering GitHub Actions
 
-## Why this product exists
+Outcome Engineering GitHub Actions provides security-hardened, SHA-pinned
+reusable GitHub Actions workflows and supporting maintainer tooling for
+consuming repositories and teams integrating AI coding agents into CI, so
+repositories consume one provider-configurable implementation by commit SHA
+instead of maintaining workflow logic per repository.
 
-Bringing an AI coding agent into a repository's CI — reviewing every pull
-request, answering mentions, running the verification gates a team relies on —
-takes workflow logic that is security-sensitive (token handling, supply-chain
-pinning, authorization) and provider-specific. This product provides that
-integration as reusable workflows a repository consumes by reference and pins
-by commit SHA, so one hardened implementation serves every consuming
-repository.
+## Product boundaries
 
-## Product hypothesis
+**Exposes:** SHA-pinned reusable GitHub Actions workflows for consuming
+repositories, alongside caller onboarding templates, configuration
+documentation, and maintainer CLI utilities.
 
-WE BELIEVE THAT reusable, SHA-pinned GitHub Actions workflows that bring AI coding agents into a repository's CI
-WILL let teams adopt and evolve agentic automation by pinning a reusable rather than authoring and maintaining workflow logic per repo
-CONTRIBUTING TO lower CI-maintenance and security-regression cost and consistent agent automation across the organization
+**Consumes:** GitHub Actions runtime and GitHub repository APIs, pinned
+upstream coding-agent actions and CLIs (`anthropics/claude-code-action`, Claude
+Code CLI, Codex CLI), external AI model providers and cloud runtimes, the `spx`
+CLI (`outcomeeng/spx`), and marketplace agent skills and plugins
+(`outcomeeng/plugins` / `outcomeeng/plugins-src`).
 
-### Evidence of success
-
-| Metric                          | Current           | Target                                  | Measurement approach                                            |
-| ------------------------------- | ----------------- | --------------------------------------- | --------------------------------------------------------------- |
-| Consumer repos on the reusables | existing installs | org-wide adoption                       | callers referencing `outcomeeng/gh-actions/.github/workflows/*` |
-| Workflow logic per consumer     | duplicated inline | one pinned `uses:` stub plus a secret   | logic lines in each consumer's `.github/workflows/`             |
-| Supply-chain pin currency       | manual            | Renovate-managed SHA pins, no bare refs | actionlint + Renovate status                                    |
-
-## Scope
-
-### What's included
-
-- Agent-automation surfaces: mention-triggered assistance, automated PR review, and the verification gates (validation, test, audit, review)
-- Coding-agent integration: agent selection (Claude Code first, then Codex and Gemini) as a configuration axis over one invocation shape, defaulting to Claude Code
-- Provider and runtime integration: Anthropic (API, Bedrock, Vertex), OpenAI / cloud review, and further providers behind a common invocation shape
-- Supply-chain security and least privilege: full-SHA pinning, Renovate-managed updates, top-level `permissions: {}` with explicit per-job grants, secrets that never cross a `run:` body
-- Authorization and workflow-validation gating: collaborator-permission gate, caller-workflow byte-match validation
-- Agent and plugin provisioning: authentication including subscription-backed Codex authentication, plugin and marketplace install, tool-boundary composition
-- Consumer onboarding and configuration: copy-paste caller templates, repo-variable overrides, documentation
-- Self-test harness: in-repo callers exercising the reusables against this repository
-- Secret and credential provisioning tooling
-- Review-findings tooling: extraction and classification of the review gate's findings from a pull request for maintainer assessment
-
-### What's excluded
+**Excludes:**
 
 | Excluded                                                               | Rationale                                                                                                                                                                                                                                                                                                                     |
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
