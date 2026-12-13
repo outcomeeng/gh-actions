@@ -74,3 +74,32 @@ at `e4703d43`).
 **Settled when** a follow-up Change adds pytest unit tests for
 `parse_github_remote` and `has_claude_workflow` under
 `spx/76-distribution.surface/tests/`.
+
+## 6. Caller-workflow compliance test mutation-falsifiability and oracle-independence gaps
+
+`spx/76-distribution.surface/tests/test_caller-workflows.compliance.l1.py`
+carries four pre-existing test-evidence defects inherited unchanged from
+`e4703d43:spx/76-distribution.enabler/tests/test_caller_workflows.compliance.l1.py`:
+- Lines 111-143 and 387-406 (`mutation-falsifiability`): `test_drift_rejects_tracked_ref_comment_prefix_match`
+  and `test_readme_drift_rejects_tracked_ref_comment_prefix_match` set
+  `tracked_ref="release"` against `# main` (a disjoint branch name rather than
+  a prefix extension such as `# release-next` or `# main-next`), so removing
+  the end-of-line anchor in `_uses_pattern` leaves both tests passing.
+- Lines 49-73 (`mutation-falsifiability`): `test_drift_ignores_commented_uses_lines`
+  places `EXPECTED_SHA` on the commented `# uses:` line and `OTHER_SHA` on the
+  executable `uses:` line, so matching commented lines yields the same single
+  `Drift`; `check_readme_snippets` has no commented-out `uses:` coverage.
+- Lines 262-290 (`mutation-falsifiability`): `test_main_rejects_conflicting_expected_sha_and_ref`
+  and `test_main_rejects_empty_expected_sha` use bare `pytest.raises(SystemExit)`
+  without asserting `exc_info.value.code not in (None, 0)`.
+- Lines 232-237 (`oracle-independence`): `test_resolve_git_sha_returns_full_sha`
+  uses `caller_workflows.FULL_SHA_RE.fullmatch(sha)` (the production regex) as
+  its own oracle.
+
+Raised by the test-evidence audit of this Node.
+
+**Settled when** a follow-up Change replaces the disjoint tracked-ref inputs
+with prefix extensions, tests commented-out `uses:` lines carrying mismatched
+SHAs across both caller examples and README snippets, asserts non-zero
+`SystemExit.code`, and validates `resolve_git_sha` against the commit SHA
+independently recorded when initializing the test repository.
