@@ -2,13 +2,11 @@
 
 ## Top-level composition (done)
 
-The top-level enablers sit in four dependency tiers. The product is
-infrastructure, so the behavior-change bet stays in the product hypothesis and
-every top-level node is an enabler.
+The top-level Nodes sit in dependency tiers from foundational substrates through capabilities to consumer-facing surfaces.
 
 - `spx/21-self-test-harness.substrate` — foundational testability; every other node is exercised against it.
 - `spx/32-security.enabler`, `spx/32-agent-invocation.enabler` — shared substrate (independent peers).
-- `spx/43-review-findings.capability` — extracts and classifies review-gate findings for maintainer assessment (Methodology 4.0 Kind Order before `54-*.surface`).
+- `spx/43-review-findings.capability` — extracts and classifies review-gate findings for maintainer assessment.
 - `spx/54-agent-trigger.enabler`, `spx/54-verification-gates.enabler` — surfaces that consume the substrate (independent peers).
 - `spx/76-distribution.surface` — consumes the surface contracts (templates, repo-variable overrides, docs, secret provisioning).
 
@@ -17,7 +15,7 @@ Reserved index gaps `65` and `87` hold space for future top-level insertion.
 ## Deferred / open
 
 - **Evidence model — governed by [`spx/21-self-test-harness.substrate/15-evidence-model.adr.md`](spx/21-self-test-harness.substrate/15-evidence-model.adr.md).** Audit + `actionlint`/`shellcheck` workflow validation + the self-test harness for end-to-end reusable execution, with a `gh_actions`-package-scoped pytest lane (whose test infrastructure lives at `gh_actions_testing/`, outside `spx/` and outside any `tests/` directory, with no fabricated testing-infrastructure spec subtree).
-- **Declared, not built.** In `spx/54-verification-gates.enabler`, the review gate is implemented; validation, test, and audit are declared and belong in `spx/EXCLUDE` once they carry specs and tests.
+- **Declared, not built.** In `spx/54-verification-gates.enabler`, the review gate is implemented; validation, test, and audit remain declared until built and tracked via `spx.status.json`.
 - **Per-node decomposition.** Each top-level enabler is a candidate for `/decompose <node>` as its concerns grow — e.g. `spx/32-security.enabler` into supply-chain / authorization / validation, and `spx/54-verification-gates.enabler` into the four gates. `/author` deepens each node's assertions beyond the placeholder compliance rules.
 - **Review governance cross-reference.** The review (`spx/61-verification.domain/41-review.capability`), its sealed verdict (`spx/61-verification.domain/15-verification-runs.adr.md`), and the merge gates (`spx/71-application.domain/15-merging.pdr.md`) are cross-referenced at those paths in `outcomeeng/plugins-src`, never restated.
 - **Verification host — governed by [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md).** The `outcomeeng-verification` workflow realizes the Claude Code and subscription-backed Codex adapters of the ADR: a thin host taking `skill`, the skill's source `ref`, `agent`, and `model` inputs; the `spx` CLI as the deterministic backend; and a pre-agent changed-file filter. The host is the one review surface: it publishes the review journal to the job summary and posts the sealed Review run's rendered verdict to the pull request from a job of its own.
