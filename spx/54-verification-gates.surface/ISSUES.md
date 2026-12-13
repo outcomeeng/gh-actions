@@ -2,7 +2,7 @@
 
 ## 1. `SPX_VERDICT_*` sink contract is not canonically declared across both repos
 
-[`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) declares the host's side of the `SPX_VERDICT_*`
+[`spx/54-verification-gates.surface/18-verification-host.adr.md`](spx/54-verification-gates.surface/18-verification-host.adr.md) declares the host's side of the `SPX_VERDICT_*`
 sink contract — the variable names and the write credential. The same names are
 read by the `spx` CLI (`outcomeeng/spx`), whose hosted-pull-request verdict-delivery
 command — the command that posts a rendered verdict back to the pull request — does
@@ -12,7 +12,7 @@ pull-request mutation to a separate, not-yet-built command.
 
 Resolve when the `spx` CLI gains that hosted-PR verdict-delivery command: declare the
 `SPX_VERDICT_*` contract canonically in that command's spec node in `outcomeeng/spx`,
-then cite that path from [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) so the host and the CLI
+then cite that path from [`spx/54-verification-gates.surface/18-verification-host.adr.md`](spx/54-verification-gates.surface/18-verification-host.adr.md) so the host and the CLI
 cannot drift on the names. This entry tracks that gap; it is not itself the contract.
 
 ## 2. The invoking action reports success for an agent run that errored
@@ -57,6 +57,6 @@ re-confirmed.
 **Resolution path.** The local check is a defence against a specific upstream
 defect, not product truth of its own. Retire it if the action gains an outcome
 that reflects `is_error`, or if the verification host of
-[`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) supersedes these action-based surfaces —
+[`spx/54-verification-gates.surface/18-verification-host.adr.md`](spx/54-verification-gates.surface/18-verification-host.adr.md) supersedes these action-based surfaces —
 that host invokes the agent CLI directly and resolves its outcome from the
 sealed review run, so it never inherits this defect.
