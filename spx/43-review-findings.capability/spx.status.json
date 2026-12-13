@@ -3,6 +3,12 @@
   "malleability": "implementation",
   "verification": {
     "test": {
+      "tests/test_crlf-and-non-review-comments.scenario.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_location-edge-parsing.scenario.l1.py": {
+        "verdict": "not-run"
+      },
       "tests/test_review-findings.compliance.l1.py": {
         "verdict": "not-run"
       },
