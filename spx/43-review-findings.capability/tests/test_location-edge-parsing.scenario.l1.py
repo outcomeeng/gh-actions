@@ -93,7 +93,7 @@ def test_build_buckets_empty_location_as_unknown_alongside_classified_paths() ->
 
     assert result["classification"]["total_findings"] == 7
     assert result["classification"]["by_path_kind"] == {
-        "spec": 4,
-        "code": 2,
+        PathKind.SPEC: 4,
+        PathKind.CODE: 2,
         "unknown": 1,
     }

@@ -63,4 +63,4 @@ A finding's cited path maps by Product Tree path convention to one `PathKind` ar
 ### Audit: external boundary and cross-reference
 
 - gh-cli-fetch-boundary: ALWAYS: the extractor reads a pull request's comments through `gh api repos/{repo}/issues/{pr}/comments --paginate` with `check=True` so `gh` CLI failures propagate rather than silently yielding empty findings, while deterministic parsing and classification run through an injected fetcher under the pytest lane of [`spx/21-self-test-harness.substrate/15-evidence-model.adr.md`](spx/21-self-test-harness.substrate/15-evidence-model.adr.md).
-- review-taxonomy-cross-reference: NEVER: this Node restates or judges findings against the review the review gate runs — that review is governed in `outcomeeng/plugins-src` by `spx/61-verification.domain/41-review.capability` and cross-referenced, never copied.
+- review-taxonomy-cross-reference: NEVER: this Node restates or judges findings against the review that the review gate runs — that review is governed in `outcomeeng/plugins-src` by `spx/61-verification.domain/41-review.capability` and cross-referenced, never copied.
