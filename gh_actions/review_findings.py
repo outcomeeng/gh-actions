@@ -18,10 +18,10 @@ import re
 import subprocess
 from collections import Counter, defaultdict
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
-from typing import Final
+from typing import Final, TypedDict
 
 # The reviewer's login as the REST API reports it. `fetch_pr_comments` reads
 # `repos/{repo}/issues/{pr}/comments`, and REST names a GitHub App author in
@@ -58,7 +58,7 @@ FIELD_LABELS: Final = (
     "Track",
 )
 FIELD_RE: Final = re.compile(
-    r"^(%s)\s*:\s*(.*)$" % "|".join(re.escape(x) for x in FIELD_LABELS)
+    r"^({})\s*:\s*(.*)$".format("|".join(re.escape(x) for x in FIELD_LABELS))
 )
 
 NO_FINDINGS_RE: Final = re.compile(r"^\s*no findings\b", re.IGNORECASE)
@@ -86,9 +86,8 @@ TEST_HOME_RE: Final = re.compile(
 # across every finding on outcomeeng/spx#366 and #137. A lint-tool `path:line:col`
 # location is not part of that format and is deliberately not parsed as one.
 LOC_LINE_RE: Final = re.compile(
-    r"^(?P<file>[^\s`]+?):(?P<line>\d+(?:[-,]\d+)*)(?:\s|$)"
+    r"^(?P<file>[^\s`:]+):(?P<line>\d+(?:[-,]\d+)*)(?:\s|$)"
 )
-LOC_FILE_RE: Final = re.compile(r"^(?P<file>[^\s`]+)")
 
 
 class PathKind(StrEnum):
@@ -132,6 +131,94 @@ class Comment:
     body: str
 
 
+class ClassificationSummary(TypedDict):
+    """Aggregated finding counts by severity, concern, path kind, and PR."""
+
+    total_findings: int
+    clean_review_passes: int
+    by_severity: dict[str, int]
+    by_concern: dict[str, int]
+    by_severity_and_concern: dict[str, dict[str, int]]
+    by_path_kind: dict[str, int]
+    by_pr: dict[str, dict[str, int]]
+
+
+class CleanReviewEntry(TypedDict):
+    """Metadata for one clean review-pass comment."""
+
+    pr: int
+    comment_id: int
+    url: str
+    created_at: str
+
+
+class FindingRecord(TypedDict):
+    """Serialized finding record emitted by `build()`."""
+
+    severity: str
+    concern: str
+    location_raw: str
+    file: str | None
+    line: str | None
+    path_kind: PathKind | None
+    fields: dict[str, str]
+    raw: str
+    pr: int | None
+    comment_id: int | None
+    url: str | None
+    created_at: str | None
+
+
+class ReportMeta(TypedDict):
+    """Query metadata emitted by `build()`."""
+
+    repo: str
+    reviewer: str
+    prs: list[int]
+
+
+class ReviewReport(TypedDict):
+    """Complete JSON report structure produced by `build()`."""
+
+    meta: ReportMeta
+    findings: list[FindingRecord]
+    clean_reviews: list[CleanReviewEntry]
+    classification: ClassificationSummary
+
+
+class ApiCommentAuthor(TypedDict):
+    """Minimal author shape on a GitHub REST issue-comment object."""
+
+    login: str
+
+
+class ApiIssueComment(TypedDict):
+    """Minimal GitHub REST issue-comment payload read by `comment_from_api`."""
+
+    id: int
+    created_at: str
+    html_url: str
+    user: ApiCommentAuthor
+    body: str | None
+
+
+def _finding_to_record(finding: Finding) -> FindingRecord:
+    return {
+        "severity": finding.severity,
+        "concern": finding.concern,
+        "location_raw": finding.location_raw,
+        "file": finding.file,
+        "line": finding.line,
+        "path_kind": finding.path_kind,
+        "fields": dict(finding.fields),
+        "raw": finding.raw,
+        "pr": finding.pr,
+        "comment_id": finding.comment_id,
+        "url": finding.url,
+        "created_at": finding.created_at,
+    }
+
+
 def classify_path(path: str) -> PathKind:
     """Bucket a cited path by artifact kind, heuristically, from product-tree path
     conventions: `ADR_SUFFIX`/`PDR_SUFFIX` decisions, `TREE_ROOT` specs and tree
@@ -163,9 +250,8 @@ def parse_location(raw: str) -> tuple[str | None, str | None]:
     m = LOC_LINE_RE.match(loc)
     if m:
         return m.group("file").rstrip("`,;."), m.group("line")
-    m = LOC_FILE_RE.match(loc)
-    assert m is not None  # loc is non-empty and opens with neither space nor backtick
-    return m.group("file").rstrip("`,;."), None
+    file_ = loc.split(maxsplit=1)[0].split("`", 1)[0].rstrip("`,;.")
+    return (file_ or None), None
 
 
 def parse_fields(block_lines: list[str]) -> dict[str, str]:
@@ -205,21 +291,24 @@ def parse_comment(body: str) -> tuple[list[Finding], bool]:
     A comment with no finding headers is a clean review only when it opens with
     "No findings"; otherwise it carries no review findings at all.
     """
-    lines = body.replace("\r\n", "\n").split("\n")
-    header_idx = [i for i, ln in enumerate(lines) if HEADER_RE.match(ln)]
-    if not header_idx:
-        return [], bool(NO_FINDINGS_RE.match(body))
+    normalized = body.replace("\r\n", "\n")
+    lines = normalized.split("\n")
+    headers = [
+        (i, match)
+        for i, ln in enumerate(lines)
+        if (match := HEADER_RE.match(ln)) is not None
+    ]
+    if not headers:
+        return [], bool(NO_FINDINGS_RE.match(normalized))
 
     findings: list[Finding] = []
-    for n, start in enumerate(header_idx):
-        end = header_idx[n + 1] if n + 1 < len(header_idx) else len(lines)
-        m = HEADER_RE.match(lines[start])
-        assert m is not None  # start came from HEADER_RE above
+    for n, (start, match) in enumerate(headers):
+        end = headers[n + 1][0] if n + 1 < len(headers) else len(lines)
         findings.append(
             build_finding(
-                m.group(1),
-                m.group(2),
-                m.group(3),
+                match.group(1),
+                match.group(2),
+                match.group(3),
                 lines[start + 1 : end],
                 raw="\n".join(lines[start:end]).strip(),
             )
@@ -227,14 +316,16 @@ def parse_comment(body: str) -> tuple[list[Finding], bool]:
     return findings, False
 
 
-def classify(findings: list[Finding], clean_review_passes: int) -> dict:
+def classify(
+    findings: list[Finding], clean_review_passes: int
+) -> ClassificationSummary:
     """Summarise findings by severity, concern, cited-path kind, and pull request."""
     by_sev = Counter(f.severity for f in findings)
     by_concern = Counter(f.concern for f in findings)
     by_kind = Counter((f.path_kind or "unknown") for f in findings)
 
-    by_sev_concern: dict[str, Counter] = defaultdict(Counter)
-    by_pr: dict[int, Counter] = defaultdict(Counter)
+    by_sev_concern: dict[str, Counter[str]] = defaultdict(Counter)
+    by_pr: dict[int, Counter[str]] = defaultdict(Counter)
     for f in findings:
         by_sev_concern[f.severity][f.concern] += 1
         if f.pr is not None:
@@ -257,7 +348,7 @@ def classify(findings: list[Finding], clean_review_passes: int) -> dict:
 Fetcher = Callable[[str, int], list[Comment]]
 
 
-def comment_from_api(raw: dict) -> Comment:
+def comment_from_api(raw: ApiIssueComment) -> Comment:
     """Map one REST issue-comment object onto a `Comment`.
 
     `login` comes from `user.login`, which REST reports with the `[bot]` suffix for
@@ -291,8 +382,7 @@ def fetch_pr_comments(repo: str, pr: int) -> list[Comment]:
         ],
         check=True,
         text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
     )
     return [
         comment_from_api(json.loads(line))
@@ -306,27 +396,37 @@ def build(
     prs: list[int],
     reviewer: str = DEFAULT_REVIEWER,
     fetch: Fetcher = fetch_pr_comments,
-) -> dict:
+) -> ReviewReport:
     """Extract and classify every `reviewer` finding across `prs` in `repo`."""
     findings: list[Finding] = []
-    clean_reviews: list[dict] = []
+    clean_reviews: list[CleanReviewEntry] = []
     for pr in prs:
         for comment in fetch(repo, pr):
             if comment.login != reviewer:
                 continue
             parsed, is_clean = parse_comment(comment.body)
-            context = {
-                "pr": pr,
-                "comment_id": comment.id,
-                "url": comment.url,
-                "created_at": comment.created_at,
-            }
             if is_clean and not parsed:
-                clean_reviews.append(dict(context))
-            findings.extend(replace(f, **context) for f in parsed)
+                clean_reviews.append(
+                    {
+                        "pr": pr,
+                        "comment_id": comment.id,
+                        "url": comment.url,
+                        "created_at": comment.created_at,
+                    }
+                )
+            findings.extend(
+                replace(
+                    f,
+                    pr=pr,
+                    comment_id=comment.id,
+                    url=comment.url,
+                    created_at=comment.created_at,
+                )
+                for f in parsed
+            )
     return {
         "meta": {"repo": repo, "reviewer": reviewer, "prs": prs},
-        "findings": [asdict(f) for f in findings],
+        "findings": [_finding_to_record(f) for f in findings],
         "clean_reviews": clean_reviews,
         "classification": classify(findings, len(clean_reviews)),
     }
