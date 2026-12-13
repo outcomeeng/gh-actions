@@ -25,11 +25,11 @@ CAN preserve and assess what the review gate catches across pull requests
   - Given a reviewer comment that opens with "No findings"
   - When the extractor parses it
   - Then the comment is recorded as a clean review pass carrying no findings.
-- crlf-and-non-review-comments:
+- [crlf-and-non-review-comments](tests/test_crlf-and-non-review-comments.scenario.l1.py):
   - Given a comment with CRLF line endings or a comment carrying neither finding headers nor a leading "No findings" marker
   - When the extractor parses it
   - Then CRLF lines normalize before header matching and non-review comments return `([], False)` without incrementing `clean_review_passes`.
-- location-edge-parsing:
+- [location-edge-parsing](tests/test_location-edge-parsing.scenario.l1.py):
   - Given finding headers citing a `path:line-range`, a lint-style `path:line:col`, an empty location, or a path trailed by backtick, comma, semicolon, or period punctuation
   - When location parsing and classification run
   - Then `path:line-range` keeps the range as `line`, `path:line:col` is not split as a line number, trailing punctuation is stripped from cited paths, and an empty location yields `file=None`, `line=None`, and `path_kind=None` bucketed as `unknown` by `classify`.

@@ -1,0 +1,27 @@
+### DEBT [consistency]: src/domains/release/release-notes.ts:65-67
+Evidence: Line range citation keeps start and end lines together.
+Required: Preserve the line range string on the parsed record.
+
+### DEBT [standards]: src/domains/verify/verify.ts:351:12
+Evidence: Lint-style path:line:col citation is not a review line citation.
+Required: Keep the cited location unsplit with no extracted line number.
+
+### BLOCKING [evidence]:
+Evidence: Finding header carries no location after the colon.
+Required: Record absent file, line, and path kind for unknown bucketing.
+
+### DEBT [consistency]: `spx/21-example.enabler/example.md`
+Evidence: Cited spec path is wrapped in backticks.
+Required: Strip surrounding backticks before path classification.
+
+### DEBT [consistency]: spx/21-example.enabler/example.md,
+Evidence: Cited spec path ends with a comma.
+Required: Strip the trailing comma before path classification.
+
+### DEBT [consistency]: spx/21-example.enabler/example.md;
+Evidence: Cited spec path ends with a semicolon.
+Required: Strip the trailing semicolon before path classification.
+
+### DEBT [consistency]: spx/21-example.enabler/example.md.
+Evidence: Cited spec path ends with a period.
+Required: Strip the trailing period before path classification.
