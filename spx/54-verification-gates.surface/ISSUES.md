@@ -37,7 +37,8 @@ runs reported a passing review check while posting no review.
 The action is an upstream dependency this product consumes and does not build
 (`spx/gh-actions.spec.md`, excluded scope), so the root cause is not fixable
 here. Each agent-invoking workflow instead resolves its own outcome from the
-run's execution record, per the product-level assertions on outcome resolution.
+run's execution record, per [`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md)
+(`execution-record-outcome-resolution` and `outcome-completion-only`).
 
 **The output the check reads.** `execution_file` is a declared output of the
 pinned action, not an internal detail: `action.yml` at
