@@ -1,0 +1,3 @@
+### BLOCKING [evidence]:
+Evidence: Finding header carries an empty location after the colon.
+Required: Classify the finding under the unknown path-kind bucket.

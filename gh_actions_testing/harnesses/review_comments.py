@@ -24,6 +24,11 @@ def fixture_body(name: str) -> str:
     return (FIXTURES_DIR / name).read_text(encoding="utf-8")
 
 
+def crlf_fixture_body(name: str) -> str:
+    """Read one fixture body and normalize line endings to CRLF."""
+    return fixture_body(name).replace("\r\n", "\n").replace("\n", "\r\n")
+
+
 def api_comment(name: str = "rest_comment.json") -> Comment:
     """Load a captured REST issue-comment payload and map it through the source.
 
@@ -54,4 +59,22 @@ def comment_from_fixture(
         url=url,
         login=login,
         body=fixture_body(fixture),
+    )
+
+
+def crlf_comment_from_fixture(
+    fixture: str,
+    *,
+    id: int,
+    login: str,
+    url: str = "u",
+    created_at: str = "t",
+) -> Comment:
+    """Build one ``Comment`` carrying CRLF line endings from a fixture."""
+    return Comment(
+        id=id,
+        created_at=created_at,
+        url=url,
+        login=login,
+        body=crlf_fixture_body(fixture),
     )
