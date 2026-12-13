@@ -2,7 +2,7 @@
 
 ## 1. Aggregation scenario restates `PathKind` values as string literals
 
-`spx/43-review-findings.capability/tests/test_review_findings.scenario.l1.py`
+`spx/43-review-findings.capability/tests/test_review-findings.scenario.l1.py`
 asserts `classification["by_path_kind"] == {"spec": 2, "code": 1, "test": 1}`
 in `test_build_aggregates_counting_only_the_configured_reviewer`. The keys are
 `PathKind` values copied as literals, while `PathKind` in
@@ -28,7 +28,7 @@ verification host posts.
 
 ## 3. L1 scenario test performs `tmp_path` filesystem I/O
 
-`spx/43-review-findings.capability/tests/test_review_findings.scenario.l1.py`
+`spx/43-review-findings.capability/tests/test_review-findings.scenario.l1.py`
 writes a JSON file to `tmp_path` in `test_main_writes_a_json_report`, crossing
 the L1 pure-unit boundary into filesystem I/O (pre-existing at `e4703d43`).
 
@@ -36,7 +36,7 @@ Raised as a standing `level-boundary` finding by the test-evidence audit of
 this Node.
 
 **Settled when** the `--out` file-writing scenario is moved to an L2 test file
-(`test_review_findings.scenario.l2.py`) or exercises an injected in-memory
+(`test_review-findings.scenario.l2.py`) or exercises an injected in-memory
 writer in the L1 test.
 
 ## 4. Cited-path generator imports implementation path constants (`oracle-independence`)
@@ -44,7 +44,7 @@ writer in the L1 test.
 `gh_actions_testing/generators/cited_paths.py:12-91` imports `ADR_SUFFIX`,
 `CODE_ROOTS`, `PDR_SUFFIX`, `SPEC_SUFFIX`, `TEST_HOME_DIR`, `TEST_MARKERS`,
 and `TREE_ROOT` directly from `gh_actions.review_findings` to build mapping
-inputs for `tests/test_review_findings.mapping.l1.py` (pre-existing at
+inputs for `tests/test_review-findings.mapping.l1.py` (pre-existing at
 `e4703d43`). Sharing the implementation's own constants weakens oracle
 independence against constant-drift mutations.
 

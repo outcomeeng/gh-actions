@@ -1,7 +1,12 @@
 {
-  "state": "declared",
+  "state": "specified",
   "malleability": "implementation",
   "verification": {
+    "test": {
+      "tests/test_caller-workflows.compliance.l1.py": {
+        "verdict": "not-run"
+      }
+    },
     "audit": {
       "beta-and-release-lanes": {
         "verdict": "not-run"
@@ -31,6 +36,11 @@
         "verdict": "not-run"
       },
       "shareable-renovate-preset": {
+        "verdict": "not-run"
+      }
+    },
+    "evidence": {
+      "test": {
         "verdict": "not-run"
       }
     }

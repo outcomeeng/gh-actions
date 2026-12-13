@@ -13,28 +13,28 @@ CAN preserve and assess what the review gate catches across pull requests
 
 ### Test.Scenario: comment extraction and aggregation
 
-- [parse-finding-entries](tests/test_review_findings.scenario.l1.py):
+- [parse-finding-entries](tests/test_review-findings.scenario.l1.py):
   - Given a reviewer comment whose body carries finding entries
   - When the extractor parses it
   - Then each entry becomes a record holding its severity, concern, cited location, file, line, path kind, and labelled body fields.
-- [backticked-location-parsing](tests/test_review_findings.scenario.l1.py):
+- [backticked-location-parsing](tests/test_review-findings.scenario.l1.py):
   - Given a finding entry citing a backtick-wrapped file location with no line number
   - When the extractor parses it
   - Then surrounding backticks are stripped to yield the file path, `None` line, and matching path kind.
-- [clean-review-pass](tests/test_review_findings.scenario.l1.py):
+- [clean-review-pass](tests/test_review-findings.scenario.l1.py):
   - Given a reviewer comment that opens with "No findings"
   - When the extractor parses it
   - Then the comment is recorded as a clean review pass carrying no findings.
-- [aggregate-by-configured-reviewer](tests/test_review_findings.scenario.l1.py):
+- [aggregate-by-configured-reviewer](tests/test_review-findings.scenario.l1.py):
   - Given comments across a set of pull requests using either the default REST login `claude[bot]` or an explicit `--reviewer` override
   - When the extractor builds its result
   - Then it counts only comments authored by that reviewer and reports counts by severity, concern, cited-path kind, and pull request.
-- [cli-json-report](tests/test_review_findings.scenario.l1.py):
+- [cli-json-report](tests/test_review-findings.scenario.l1.py):
   - Given pull-request numbers and a repository at the command-line entrypoint
   - When invoked with `--out <path>` or without `--out`
   - Then it writes the formatted JSON report to `--out <path>` when given and prints the same JSON report to stdout otherwise.
 
-### Test.Mapping: [path-kind-mapping](tests/test_review_findings.mapping.l1.py)
+### Test.Mapping: [path-kind-mapping](tests/test_review-findings.mapping.l1.py)
 
 A finding's cited path maps by Product Tree path convention to one `PathKind` artifact-kind bucket in precedence order.
 
@@ -50,7 +50,7 @@ A finding's cited path maps by Product Tree path convention to one `PathKind` ar
 
 ### Test.Compliance: label vocabulary
 
-- [preserve-reviewer-labels](tests/test_review_findings.compliance.l1.py): ALWAYS: the extractor records whatever severity and concern labels a finding comment carries, without validating them against a fixed set — the label vocabulary it reads is the reviewer's output, not a contract this Node owns.
+- [preserve-reviewer-labels](tests/test_review-findings.compliance.l1.py): ALWAYS: the extractor records whatever severity and concern labels a finding comment carries, without validating them against a fixed set — the label vocabulary it reads is the reviewer's output, not a contract this Node owns.
 
 ### Audit: external boundary and cross-reference
 

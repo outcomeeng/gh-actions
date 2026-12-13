@@ -2,7 +2,7 @@
 
 ## 1. Caller-workflow compliance test owns its fixtures and setup inline
 
-`spx/76-distribution.surface/tests/test_caller_workflows.compliance.l1.py`
+`spx/76-distribution.surface/tests/test_caller-workflows.compliance.l1.py`
 builds its violating payloads, manifest text, reusable-workflow text, README
 text, and shared values (`EXPECTED_SHA`, `OTHER_SHA`, the `'15'` timeout) in
 test-file helpers (`_example_text`, `_manifest_text`, `_write_reusable`,
@@ -36,7 +36,7 @@ re-renders the caller templates and README release-lane snippets.
 
 ## 3. L1 compliance test performs `tmp_path` filesystem I/O and `git` subprocesses
 
-`spx/76-distribution.surface/tests/test_caller_workflows.compliance.l1.py`
+`spx/76-distribution.surface/tests/test_caller-workflows.compliance.l1.py`
 writes temporary workspace files to `tmp_path` across 22 tests and spawns real
 `git` subprocesses via `_init_git_repo` across 5 tests, crossing the L1
 pure-unit boundary into filesystem and subprocess I/O (pre-existing at
@@ -46,12 +46,12 @@ Raised as a standing `level-boundary` finding by the test-evidence audit of
 this Node.
 
 **Settled when** the filesystem and `git`-subprocess tests live in an L2
-compliance test file (`test_caller_workflows.compliance.l2.py`) while the L1
+compliance test file (`test_caller-workflows.compliance.l2.py`) while the L1
 file covers only pure in-memory parsing and validation logic.
 
 ## 4. Caller-workflow test coupling, private seam, and edge-case gaps
 
-`spx/76-distribution.surface/tests/test_caller_workflows.compliance.l1.py`
+`spx/76-distribution.surface/tests/test_caller-workflows.compliance.l1.py`
 carries pre-existing test-evidence defects at `e4703d43`:
 - `test_write_workspace_updates_examples_and_manifest` calls `write_workspace`
   directly rather than invoking `main(["--write", ...])` (`partial-coupling`).
