@@ -5,7 +5,7 @@
 `spx/PLAN.md` references `spx/EXCLUDE` as the registry for nodes with specs
 and tests but no implementation. The file does not exist on this branch. Per
 `spx/PLAN.md`, `spx/EXCLUDE` entries are created during `/test` and
-implementation per [`spx/15-evidence-model.adr.md`](spx/15-evidence-model.adr.md), specifically for the three
+implementation per [`spx/21-self-test-harness.enabler/15-evidence-model.adr.md`](spx/21-self-test-harness.enabler/15-evidence-model.adr.md), specifically for the three
 declared-but-not-built verification gates (`validation`, `test`, `audit`) once
 they carry specs and tests.
 
@@ -26,7 +26,7 @@ land.
 
 The root managed instruction blocks are rendered from the product-tree template
 (`v0.42.0`) and include eval-evidence auditor routing. The
-product's [`spx/15-evidence-model.adr.md`](spx/15-evidence-model.adr.md) rules `[eval]` out for this product
+product's [`spx/21-self-test-harness.enabler/15-evidence-model.adr.md`](spx/21-self-test-harness.enabler/15-evidence-model.adr.md) rules `[eval]` out for this product
 (`NEVER: an assertion carries [eval] — this product ships no LLM-graded output
 of its own`). The ADR governs spec assertions; it does not prohibit the
 product-tree template from listing the generic eval-evidence auditor role.
