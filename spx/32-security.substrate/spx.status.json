@@ -1,0 +1,32 @@
+{
+  "state": "declared",
+  "malleability": "spec",
+  "verification": {
+    "audit": {
+      "caller-workflow-validate-gate": {
+        "verdict": "not-run"
+      },
+      "claude-action-renovate-cadence": {
+        "verdict": "not-run"
+      },
+      "collaborator-permission-gate": {
+        "verdict": "not-run"
+      },
+      "full-sha-uses-pinning": {
+        "verdict": "not-run"
+      },
+      "no-run-interpolation": {
+        "verdict": "not-run"
+      },
+      "sanitized-subprocess-containment": {
+        "verdict": "not-run"
+      },
+      "security-evidence-model": {
+        "verdict": "not-run"
+      },
+      "skill-ref-sha-pinning": {
+        "verdict": "not-run"
+      }
+    }
+  }
+}

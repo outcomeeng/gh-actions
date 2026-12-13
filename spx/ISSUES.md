@@ -2,7 +2,7 @@
 
 ## 1. OpenAI / cloud-review provider routing remains incomplete
 
-`spx/32-agent-invocation.enabler` PROVIDES "Anthropic API, Bedrock, Vertex,
+`spx/32-agent-invocation.substrate` SUPPLIES "Anthropic API, Bedrock, Vertex,
 OpenAI / cloud review, and further providers" and subscription-backed Codex
 authentication — declaring the full provider and agent scope from the product
 hypothesis. The verification host implements its Claude Code and

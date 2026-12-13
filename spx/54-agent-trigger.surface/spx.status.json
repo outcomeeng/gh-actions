@@ -1,0 +1,23 @@
+{
+  "state": "declared",
+  "malleability": "spec",
+  "verification": {
+    "audit": {
+      "mention-event-shapes": {
+        "verdict": "not-run"
+      },
+      "no-unauthorized-mention-execution": {
+        "verdict": "not-run"
+      },
+      "outcomeeng-trigger": {
+        "verdict": "not-run"
+      },
+      "substrate-gated-and-invoked": {
+        "verdict": "not-run"
+      },
+      "trigger-evidence-model": {
+        "verdict": "not-run"
+      }
+    }
+  }
+}
