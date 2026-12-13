@@ -1,0 +1,9 @@
+### BLOCKING [evidence]: src/domains/verify/verify.ts:351
+Reference: Multi-line field normalization check.
+Evidence: First line of evidence
+continues on a second line.
+Required: Normalize CRLF line endings before matching headers and fields.
+
+### DEBT [consistency]: spx/21-example.enabler/example.md:12
+Evidence: Second finding block after CRLF blank line.
+Required: Keep raw and field values free of carriage returns.

@@ -1,15 +1,6 @@
 # ISSUES — gh-actions product tree
 
-## 1. `spx/EXCLUDE` is referenced but does not yet exist
-
-`spx/PLAN.md` references `spx/EXCLUDE` as the registry for nodes with specs
-and tests but no implementation. The file does not exist on this branch. Per
-`spx/PLAN.md`, `spx/EXCLUDE` entries are created during `/test` and
-implementation per [`spx/15-evidence-model.adr.md`](spx/15-evidence-model.adr.md), specifically for the three
-declared-but-not-built verification gates (`validation`, `test`, `audit`) once
-they carry specs and tests.
-
-## 2. OpenAI / cloud-review provider routing remains incomplete
+## 1. OpenAI / cloud-review provider routing remains incomplete
 
 `spx/32-agent-invocation.enabler` PROVIDES "Anthropic API, Bedrock, Vertex,
 OpenAI / cloud review, and further providers" and subscription-backed Codex
@@ -22,13 +13,12 @@ routing input. The remaining
 code-in-violation gap closes when the other applicable OpenAI invocation paths
 land.
 
-## 3. Managed instruction blocks blur eval-evidence routing against this product's evidence model
+## 2. Managed instruction blocks blur eval-evidence routing against this product's evidence model
 
 The root managed instruction blocks are rendered from the product-tree template
 (`v0.42.0`) and include eval-evidence auditor routing. The
-product's [`spx/15-evidence-model.adr.md`](spx/15-evidence-model.adr.md) rules `[eval]` out for this product
-(`NEVER: an assertion carries [eval] — this product ships no LLM-graded output
-of its own`). The ADR governs spec assertions; it does not prohibit the
+product's [`spx/21-self-test-harness.substrate/15-evidence-model.adr.md`](spx/21-self-test-harness.substrate/15-evidence-model.adr.md) rules eval assertions out for this product
+(`no-eval-assertions`: `NEVER: an assertion in this product takes eval evidence, because this product ships no LLM-graded output of its own`). The ADR governs spec assertions; it does not prohibit the
 product-tree template from listing the generic eval-evidence auditor role.
 
 The product is already protected: the ADR's NEVER rule governs by the truth

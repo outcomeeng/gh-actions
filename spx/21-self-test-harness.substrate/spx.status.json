@@ -1,0 +1,17 @@
+{
+  "state": "declared",
+  "malleability": "spec",
+  "verification": {
+    "audit": {
+      "in-repo-caller-per-reusable": {
+        "verdict": "not-run"
+      },
+      "no-unexercised-reusable": {
+        "verdict": "not-run"
+      },
+      "real-event-trigger-shapes": {
+        "verdict": "not-run"
+      }
+    }
+  }
+}

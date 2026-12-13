@@ -1,0 +1,36 @@
+{
+  "state": "specified",
+  "malleability": "implementation",
+  "verification": {
+    "test": {
+      "tests/test_crlf-and-non-review-comments.scenario.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_location-edge-parsing.scenario.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_review-findings.compliance.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_review-findings.mapping.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_review-findings.scenario.l1.py": {
+        "verdict": "not-run"
+      }
+    },
+    "audit": {
+      "gh-cli-fetch-boundary": {
+        "verdict": "not-run"
+      },
+      "review-taxonomy-cross-reference": {
+        "verdict": "not-run"
+      }
+    },
+    "evidence": {
+      "test": {
+        "verdict": "not-run"
+      }
+    }
+  }
+}
