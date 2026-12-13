@@ -3,6 +3,9 @@
   "malleability": "implementation",
   "verification": {
     "test": {
+      "tests/test_caller-manifest-and-sha-error-paths.property.l2.py": {
+        "verdict": "not-run"
+      },
       "tests/test_caller-workflows.compliance.l1.py": {
         "verdict": "not-run"
       }
