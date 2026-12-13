@@ -2,7 +2,7 @@
 
 ## 1. Caller-workflow compliance test owns its fixtures and setup inline
 
-`spx/76-distribution.enabler/tests/test_caller_workflows.compliance.l1.py`
+`spx/76-distribution.surface/tests/test_caller_workflows.compliance.l1.py`
 builds its violating payloads, manifest text, reusable-workflow text, README
 text, and shared values (`EXPECTED_SHA`, `OTHER_SHA`, the `'15'` timeout) in
 test-file helpers (`_example_text`, `_manifest_text`, `_write_reusable`,

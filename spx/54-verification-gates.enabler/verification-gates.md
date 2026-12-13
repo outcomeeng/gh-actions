@@ -1,23 +1,17 @@
----
-id: 01a26d1d-12ad-7a76-9725-444b83bfad0c
-malleability: spec
----
-
 # Verification Gates
 
-EXPOSES the four agentic verification gates — validation, test, audit, and review — as reusable pull-request workflows backed by [`spx/21-self-test-harness.substrate/15-evidence-model.adr.md`](spx/21-self-test-harness.substrate/15-evidence-model.adr.md), `spx/32-security.substrate`, and `spx/32-agent-invocation.substrate`
-TO consuming repositories' pull-request pipelines
+PROVIDES the four verification gates as CI surfaces — validation, test, audit, and review — each running an AI coding agent over a pull request and reporting findings
 SO THAT a repository's pull-request flow
 CAN obtain agent-run verification across the four layers, gated and invoked through the shared substrate
 
 ## Assertions
 
-### Audit: gate invocation
+### Compliance
 
-- gate-pull-request-substrate: ALWAYS: each gate runs on `pull_request` events, is authorized via `spx/32-security.substrate`, and is invoked via `spx/32-agent-invocation.substrate`.
-- gate-verification-host-realization: ALWAYS: the realization of a verification gate is governed by [`spx/54-verification-gates.surface/18-verification-host.adr.md`](spx/54-verification-gates.surface/18-verification-host.adr.md) — verdict logic lives in the installed skill, not the gate workflow.
-- changed-file-scope-filter: ALWAYS: a changed-file filter scopes the run before the agent starts, so a change outside a gate's declared paths starts no agent for that gate.
-- unforgeable-security-filter: NEVER: a gate's changed-file filter decides from the push event's file list alone when the gate makes a security-relevant decision — it resolves the changed set through an unforgeable source per [`spx/54-verification-gates.surface/15-verification-host.pdr.md`](spx/54-verification-gates.surface/15-verification-host.pdr.md).
+- ALWAYS: each gate runs on `pull_request` events, is authorized via `spx/32-security.enabler`, and is invoked via `spx/32-agent-invocation.enabler` ([audit])
+- ALWAYS: the realization of a verification gate is governed by [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) — verdict logic lives in the installed skill, not the gate workflow ([audit])
+- ALWAYS: a changed-file filter scopes the run before the agent starts, so a change outside a gate's declared paths starts no agent for that gate ([audit])
+- NEVER: a gate's changed-file filter decides from the push event's file list alone when the gate makes a security-relevant decision — it resolves the changed set through a checkout- or API-based source the PR head cannot forge, per [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) ([audit])
 
 ### Audit: review gate
 

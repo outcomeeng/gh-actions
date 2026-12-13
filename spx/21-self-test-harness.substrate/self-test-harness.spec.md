@@ -6,7 +6,6 @@ malleability: spec
 # Self-Test Harness
 
 SUPPLIES in-repo caller workflows (`*-repo.yml`) that invoke this repository's reusable workflows via `uses: ./.github/workflows/<name>.yml` against its own issues, comments, and pull requests
-TO all higher-index `gh-actions` Nodes and maintainers
 SO THAT maintainers
 CAN observe each reusable workflow's end-to-end runtime behavior on real GitHub events before it reaches an external consumer
 

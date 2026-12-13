@@ -2,7 +2,7 @@
 
 ## 1. Aggregation scenario restates `PathKind` values as string literals
 
-`spx/65-review-findings.enabler/tests/test_review_findings.scenario.l1.py`
+`spx/43-review-findings.capability/tests/test_review_findings.scenario.l1.py`
 asserts `classification["by_path_kind"] == {"spec": 2, "code": 1, "test": 1}`
 in `test_build_aggregates_counting_only_the_configured_reviewer`. The keys are
 `PathKind` values copied as literals, while `PathKind` in
