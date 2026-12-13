@@ -9,9 +9,9 @@ CAN obtain agent-run verification across the four layers, gated and invoked thro
 ### Compliance
 
 - ALWAYS: each gate runs on `pull_request` events, is authorized via `spx/32-security.enabler`, and is invoked via `spx/32-agent-invocation.enabler` ([audit])
-- ALWAYS: the realization of a verification gate is governed by [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) — verdict logic lives in the installed skill, not the gate workflow ([audit])
+- ALWAYS: the realization of a verification gate is governed by [`spx/54-verification-gates.enabler/18-verification-host.adr.md`](spx/54-verification-gates.enabler/18-verification-host.adr.md) — verdict logic lives in the installed skill, not the gate workflow ([audit])
 - ALWAYS: a changed-file filter scopes the run before the agent starts, so a change outside a gate's declared paths starts no agent for that gate ([audit])
-- NEVER: a gate's changed-file filter decides from the push event's file list alone when the gate makes a security-relevant decision — it resolves the changed set through a checkout- or API-based source the PR head cannot forge, per [`spx/18-verification-host.adr.md`](spx/18-verification-host.adr.md) ([audit])
+- NEVER: a gate's changed-file filter decides from the push event's file list alone when the gate makes a security-relevant decision — it resolves the changed set through a checkout- or API-based source the PR head cannot forge, per [`spx/54-verification-gates.enabler/15-verification-host.pdr.md`](spx/54-verification-gates.enabler/15-verification-host.pdr.md) ([audit])
 
 ### Audit: review gate
 
