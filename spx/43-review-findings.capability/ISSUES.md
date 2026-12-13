@@ -54,14 +54,3 @@ Node.
 **Settled when** `gh_actions_testing/generators/cited_paths.py` defines
 independent specification-owned path fixtures without importing pattern
 constants from `gh_actions.review_findings`.
-
-## 5. Edge-case parsing paths lack dedicated pytest unit coverage
-
-`gh_actions/review_findings.py` implements CRLF normalization, non-review
-comment `([], False)` returns, trailing punctuation stripping in
-`parse_location()`, empty location `(None, None)` / `path_kind=None`, and
-`path:line:col` exclusion, none of which carry dedicated unit tests yet
-(pre-existing at `e4703d43`).
-
-**Settled when** a follow-up Change adds unit test cases covering each of
-those edge-case parsing behaviors under `spx/43-review-findings.capability/tests/`.

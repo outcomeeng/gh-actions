@@ -25,8 +25,16 @@ CAN preserve and assess what the review gate catches across pull requests
   - Given a reviewer comment that opens with "No findings"
   - When the extractor parses it
   - Then the comment is recorded as a clean review pass carrying no findings.
+- crlf-and-non-review-comments:
+  - Given a comment with CRLF line endings or a comment carrying neither finding headers nor a leading "No findings" marker
+  - When the extractor parses it
+  - Then CRLF lines normalize before header matching and non-review comments return `([], False)` without incrementing `clean_review_passes`.
+- location-edge-parsing:
+  - Given finding headers citing a `path:line-range`, a lint-style `path:line:col`, an empty location, or a path trailed by backtick, comma, semicolon, or period punctuation
+  - When location parsing and classification run
+  - Then `path:line-range` keeps the range as `line`, `path:line:col` is not split as a line number, trailing punctuation is stripped from cited paths, and an empty location yields `file=None`, `line=None`, and `path_kind=None` bucketed as `unknown` by `classify`.
 - [aggregate-by-configured-reviewer](tests/test_review-findings.scenario.l1.py):
-  - Given comments across a set of pull requests using either the default REST login `claude[bot]` or an explicit `--reviewer` override
+  - Given comments across a set of pull requests using either the default REST login `claude[bot]` or an explicit `reviewer` argument
   - When the extractor builds its result
   - Then it counts only comments authored by that reviewer and reports counts by severity, concern, cited-path kind, and pull request.
 - [cli-json-report](tests/test_review-findings.scenario.l1.py):
@@ -40,13 +48,13 @@ A finding's cited path maps by Product Tree path convention to one `PathKind` ar
 
 | Case | Cited path convention | Artifact-kind bucket |
 | --- | --- | --- |
-| adr-path | Ends with `.adr.md` | `decision-adr` |
-| pdr-path | Ends with `.pdr.md` | `decision-pdr` |
-| test-path | Contains `.test.` or `/tests/`, or starts with `testing/` or `<package>_testing/` | `test` |
-| spec-path | Starts with `spx/` and ends with `.md` (excluding ADR, PDR, and test paths) | `spec` |
-| code-path | Starts with `src/` or `gh_actions/` (excluding ADR, PDR, and test paths) | `code` |
-| tree-other-path | Starts with `spx/` (excluding ADR, PDR, test, and `.md` spec paths) | `product-tree-other` |
-| unrecognized-path | Any other unrecognized path | `other` |
+| decision-adr | Ends with `.adr.md` | `decision-adr` |
+| decision-pdr | Ends with `.pdr.md` | `decision-pdr` |
+| test | Contains `.test.` or `/tests/`, or starts with `testing/` or `<package>_testing/` | `test` |
+| spec | Starts with `spx/` and ends with `.md` (excluding ADR, PDR, and test paths) | `spec` |
+| code | Starts with `src/` or `gh_actions/` (excluding ADR, PDR, and test paths) | `code` |
+| product-tree-other | Starts with `spx/` (excluding ADR, PDR, test, and `.md` spec paths) | `product-tree-other` |
+| other | Any other unrecognized path | `other` |
 
 ### Test.Compliance: label vocabulary
 

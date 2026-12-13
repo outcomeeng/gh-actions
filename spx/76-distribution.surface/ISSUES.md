@@ -49,25 +49,21 @@ this Node.
 compliance test file (`test_caller-workflows.compliance.l2.py`) while the L1
 file covers only pure in-memory parsing and validation logic.
 
-## 4. Caller-workflow test coupling, private seam, and edge-case gaps
+## 4. Caller-workflow test coupling and private-seam gaps
 
 `spx/76-distribution.surface/tests/test_caller-workflows.compliance.l1.py`
 carries pre-existing test-evidence defects at `e4703d43`:
 - `test_write_workspace_updates_examples_and_manifest` calls `write_workspace`
   directly rather than invoking `main(["--write", ...])` (`partial-coupling`).
 - `test_manifest_parser_rejects_invalid_yaml` calls private `_parse_manifest`,
-  and 14 drift tests assert exact unexported English `Drift.message` strings
+  and 16 drift tests assert exact unexported English `Drift.message` strings
   (`predicate-seam-and-oracle-coupling`).
-- Validation paths for `schema_version != 1`, non-mapping manifest YAML,
-  non-empty non-SHA `--expected-sha`, and non-40-hex `default_expected_sha`
-  have no unit tests yet.
 
 Raised by the test-evidence audit of this Node.
 
 **Settled when** a follow-up Change routes `--write` and manifest-parsing
-checks through the public CLI/API, asserts structured drift fields rather than
-raw English prose, and adds unit tests for the remaining SHA and manifest
-validation error paths.
+checks through the public CLI/API and asserts structured drift fields rather
+than raw English prose.
 
 ## 5. Pure helpers in `gh_actions/push_secrets.py` lack pytest unit tests
 

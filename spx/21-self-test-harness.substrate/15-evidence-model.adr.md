@@ -1,6 +1,6 @@
 # Evidence Model
 
-CONSTRAINS how assertions across the `gh-actions` Product Tree are verified and where test infrastructure lives
+CONSTRAINS how assertions in the containing and citing `gh-actions` Nodes are verified and where test infrastructure lives
 TO `actionlint` plus `shellcheck` workflow validation for YAML syntax, expression types, and inline shell safety, the self-test harness for end-to-end reusable execution, pytest over deterministic `gh_actions` Python and extracted inline workflow shell with test infrastructure under `gh_actions_testing/`, and audit for non-falsifiable workflow governance
 SO THAT every assertion carries honest evidence matched to its artifact without YAML-string assertions, eval lanes, or fabricated test-infrastructure spec subtrees
 
