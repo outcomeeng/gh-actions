@@ -1,0 +1,14 @@
+{
+  "state": "declared",
+  "malleability": "implementation",
+  "verification": {
+    "audit": {
+      "gh-cli-fetch-boundary": {
+        "verdict": "not-run"
+      },
+      "review-taxonomy-cross-reference": {
+        "verdict": "not-run"
+      }
+    }
+  }
+}

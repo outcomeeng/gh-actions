@@ -1,0 +1,38 @@
+{
+  "state": "declared",
+  "malleability": "implementation",
+  "verification": {
+    "audit": {
+      "beta-and-release-lanes": {
+        "verdict": "not-run"
+      },
+      "claude-workflow-presence-guard": {
+        "verdict": "not-run"
+      },
+      "evidence-model-conformance": {
+        "verdict": "not-run"
+      },
+      "github-remote-parsing": {
+        "verdict": "not-run"
+      },
+      "keystore-secret-retrieval": {
+        "verdict": "not-run"
+      },
+      "no-unmarked-mutable-caller-pin": {
+        "verdict": "not-run"
+      },
+      "outcomeeng-names": {
+        "verdict": "not-run"
+      },
+      "readme-template-parity": {
+        "verdict": "not-run"
+      },
+      "secret-provisioning-cli-modes": {
+        "verdict": "not-run"
+      },
+      "shareable-renovate-preset": {
+        "verdict": "not-run"
+      }
+    }
+  }
+}

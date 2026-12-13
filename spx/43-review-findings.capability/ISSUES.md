@@ -38,3 +38,30 @@ this Node.
 **Settled when** the `--out` file-writing scenario is moved to an L2 test file
 (`test_review_findings.scenario.l2.py`) or exercises an injected in-memory
 writer in the L1 test.
+
+## 4. Cited-path generator imports implementation path constants (`oracle-independence`)
+
+`gh_actions_testing/generators/cited_paths.py:12-91` imports `ADR_SUFFIX`,
+`CODE_ROOTS`, `PDR_SUFFIX`, `SPEC_SUFFIX`, `TEST_HOME_DIR`, `TEST_MARKERS`,
+and `TREE_ROOT` directly from `gh_actions.review_findings` to build mapping
+inputs for `tests/test_review_findings.mapping.l1.py` (pre-existing at
+`e4703d43`). Sharing the implementation's own constants weakens oracle
+independence against constant-drift mutations.
+
+Raised as an `oracle-independence` finding by the test-evidence audit of this
+Node.
+
+**Settled when** `gh_actions_testing/generators/cited_paths.py` defines
+independent specification-owned path fixtures without importing pattern
+constants from `gh_actions.review_findings`.
+
+## 5. Edge-case parsing paths lack dedicated pytest unit coverage
+
+`gh_actions/review_findings.py` implements CRLF normalization, non-review
+comment `([], False)` returns, trailing punctuation stripping in
+`parse_location()`, empty location `(None, None)` / `path_kind=None`, and
+`path:line:col` exclusion, none of which carry dedicated unit tests yet
+(pre-existing at `e4703d43`).
+
+**Settled when** a follow-up Change adds unit test cases covering each of
+those edge-case parsing behaviors under `spx/43-review-findings.capability/tests/`.

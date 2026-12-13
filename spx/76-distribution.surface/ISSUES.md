@@ -48,3 +48,33 @@ this Node.
 **Settled when** the filesystem and `git`-subprocess tests live in an L2
 compliance test file (`test_caller_workflows.compliance.l2.py`) while the L1
 file covers only pure in-memory parsing and validation logic.
+
+## 4. Caller-workflow test coupling, private seam, and edge-case gaps
+
+`spx/76-distribution.surface/tests/test_caller_workflows.compliance.l1.py`
+carries pre-existing test-evidence defects at `e4703d43`:
+- `test_write_workspace_updates_examples_and_manifest` calls `write_workspace`
+  directly rather than invoking `main(["--write", ...])` (`partial-coupling`).
+- `test_manifest_parser_rejects_invalid_yaml` calls private `_parse_manifest`,
+  and 14 drift tests assert exact unexported English `Drift.message` strings
+  (`predicate-seam-and-oracle-coupling`).
+- Validation paths for `schema_version != 1`, non-mapping manifest YAML,
+  non-empty non-SHA `--expected-sha`, and non-40-hex `default_expected_sha`
+  have no unit tests yet.
+
+Raised by the test-evidence audit of this Node.
+
+**Settled when** a follow-up Change routes `--write` and manifest-parsing
+checks through the public CLI/API, asserts structured drift fields rather than
+raw English prose, and adds unit tests for the remaining SHA and manifest
+validation error paths.
+
+## 5. Pure helpers in `gh_actions/push_secrets.py` lack pytest unit tests
+
+`parse_github_remote` and `has_claude_workflow` in `gh_actions/push_secrets.py`
+are deterministic Python guards currently evidenced only by audit (pre-existing
+at `e4703d43`).
+
+**Settled when** a follow-up Change adds pytest unit tests for
+`parse_github_remote` and `has_claude_workflow` under
+`spx/76-distribution.surface/tests/`.
