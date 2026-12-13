@@ -14,7 +14,7 @@ CAN ask an AI coding agent to act on a thread by mentioning the trigger phrase, 
 
 ### Test.Compliance: trigger phrase validation
 
-- trigger-phrase-validation-agreement: ALWAYS: extracted-shell execution of `Validate trigger phrase` across `.github/workflows/{claude,outcomeeng,claude-code-review}.yml` proves all three copies enforce identical validation logic (differing only in comments and suggested repository variable or default wording), rejecting empty and whitespace-only `TRIGGER_PHRASE` values (spaces, tabs, newlines) with a `::error::` annotation and exit `1` while accepting any phrase containing at least one non-whitespace character with exit `0` and no `::error::` annotation.
+- [trigger-phrase-validation-agreement](tests/test_trigger-phrase-validation-agreement.compliance.l1.py): ALWAYS: extracted-shell execution of `Validate trigger phrase` across `.github/workflows/{claude,outcomeeng,claude-code-review}.yml` proves all three copies enforce identical validation logic (differing only in comments and suggested repository variable or default wording), rejecting empty and whitespace-only `TRIGGER_PHRASE` values (spaces, tabs, newlines) with a `::error::` annotation and exit `1` while accepting any phrase containing at least one non-whitespace character with exit `0` and no `::error::` annotation.
 
 ### Audit: mention trigger surface
 

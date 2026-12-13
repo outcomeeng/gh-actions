@@ -3,6 +3,12 @@
   "malleability": "implementation",
   "verification": {
     "test": {
+      "tests/test_additional-env-agreement.compliance.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_claude-args-composition-agreement.compliance.l1.py": {
+        "verdict": "not-run"
+      },
       "tests/test_outcome-resolution.compliance.l1.py": {
         "verdict": "not-run"
       },

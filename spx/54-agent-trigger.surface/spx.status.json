@@ -1,7 +1,12 @@
 {
-  "state": "declared",
+  "state": "specified",
   "malleability": "implementation",
   "verification": {
+    "test": {
+      "tests/test_trigger-phrase-validation-agreement.compliance.l1.py": {
+        "verdict": "not-run"
+      }
+    },
     "audit": {
       "mention-event-shapes": {
         "verdict": "not-run"
@@ -16,6 +21,11 @@
         "verdict": "not-run"
       },
       "trigger-evidence-model": {
+        "verdict": "not-run"
+      }
+    },
+    "evidence": {
+      "test": {
         "verdict": "not-run"
       }
     }
