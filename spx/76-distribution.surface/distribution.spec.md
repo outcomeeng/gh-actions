@@ -15,7 +15,7 @@ CAN adopt a reusable workflow by copying a SHA-pinned caller stub, setting one s
 ### Test.Compliance: caller workflow templates
 
 - [caller-template-manifest-sync](tests/test_caller_workflows.compliance.l1.py): ALWAYS: each `workflow_call` reusable workflow has a manifest entry and matching drop-in caller template under `examples/caller-workflows/` with zero missing or extra example templates or unmanaged reusables, and `--write` regenerates templates and manifest SHA consistently.
-- [caller-sha-and-ref-validation](tests/test_caller_workflows.compliance.l1.py): ALWAYS: caller-workflow validation enforces full 40-hex commit SHA values, rejects conflicting `--expected-sha` and `--expected-ref` flags or empty/non-SHA inputs, and rejects malformed manifest YAML or unsupported manifest `schema_version` (`!= 1`).
+- caller-sha-and-ref-validation: ALWAYS: caller-workflow validation enforces full 40-hex commit SHA values, rejects conflicting `--expected-sha` and `--expected-ref` flags or empty/non-SHA inputs, and rejects malformed manifest YAML or unsupported manifest `schema_version` (`!= 1`).
 - [caller-uses-comment-exact-match](tests/test_caller_workflows.compliance.l1.py): ALWAYS: drift detection checks every executable `uses:` line against the expected full SHA and exact trailing `# <tracked_ref>` comment (rejecting prefix matches) while ignoring commented-out `uses:` lines, across both caller templates and README release-lane snippets.
 - [caller-timeout-default-parity](tests/test_caller_workflows.compliance.l1.py): ALWAYS: each caller template's `timeout_minutes` fallback matches its reusable workflow's declared `timeout_minutes` default, failing when either default or fallback drifts or is missing.
 

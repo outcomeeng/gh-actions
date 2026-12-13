@@ -33,3 +33,18 @@ the merge commit SHA does not exist before merge.
 **Settled when** a post-merge follow-up updates `default_expected_sha` in
 `examples/caller-workflows/manifest.yaml` to the merged `main` commit and
 re-renders the caller templates and README release-lane snippets.
+
+## 3. L1 compliance test performs `tmp_path` filesystem I/O and `git` subprocesses
+
+`spx/76-distribution.surface/tests/test_caller_workflows.compliance.l1.py`
+writes temporary workspace files to `tmp_path` across 22 tests and spawns real
+`git` subprocesses via `_init_git_repo` across 5 tests, crossing the L1
+pure-unit boundary into filesystem and subprocess I/O (pre-existing at
+`e4703d43`).
+
+Raised as a standing `level-boundary` finding by the test-evidence audit of
+this Node.
+
+**Settled when** the filesystem and `git`-subprocess tests live in an L2
+compliance test file (`test_caller_workflows.compliance.l2.py`) while the L1
+file covers only pure in-memory parsing and validation logic.
