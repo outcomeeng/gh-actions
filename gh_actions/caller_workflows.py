@@ -71,14 +71,20 @@ def load_manifest(repo_root: Path) -> CallerManifest:
     manifest_path = repo_root / MANIFEST_PATH
     with manifest_path.open(encoding="utf-8") as manifest_file:
         raw = _parse_manifest(manifest_file.read())
-    if raw.get("schema_version") != 1:
+    schema_version = raw.get("schema_version")
+    if (
+        isinstance(schema_version, bool)
+        or not isinstance(schema_version, int)
+        or schema_version != 1
+    ):
         msg = f"{MANIFEST_PATH} schema_version must be 1"
         raise ValueError(msg)
+    default_expected_sha = _load_expected_sha(raw)
     workflows = tuple(_load_workflow(item) for item in raw["workflows"])
     return CallerManifest(
         repository=str(raw["repository"]),
         tracked_ref=str(raw["tracked_ref"]),
-        default_expected_sha=_load_expected_sha(raw),
+        default_expected_sha=default_expected_sha,
         workflows=workflows,
     )
 
@@ -106,8 +112,8 @@ def _load_workflow(raw: dict[str, Any]) -> CallerWorkflow:
 
 
 def _load_expected_sha(raw: dict[str, Any]) -> str:
-    expected_sha = str(raw["default_expected_sha"])
-    if not FULL_SHA_RE.fullmatch(expected_sha):
+    expected_sha = raw.get("default_expected_sha")
+    if not isinstance(expected_sha, str) or not FULL_SHA_RE.fullmatch(expected_sha):
         msg = f"{MANIFEST_PATH} default_expected_sha must be a full 40-character commit SHA"
         raise ValueError(msg)
     return expected_sha
@@ -459,6 +465,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     repo_root = args.repo_root or find_repo_root(Path.cwd())
+    if args.expected_sha is not None and not FULL_SHA_RE.fullmatch(args.expected_sha):
+        parser.error("--expected-sha must be a full 40-character commit SHA")
     manifest = load_manifest(repo_root)
     expected_sha = (
         args.expected_sha
