@@ -1,6 +1,6 @@
 {
   "state": "declared",
-  "malleability": "spec",
+  "malleability": "implementation",
   "verification": {
     "audit": {
       "mention-event-shapes": {
