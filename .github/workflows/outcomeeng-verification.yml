@@ -627,13 +627,22 @@ jobs:
           if [[ "$AGENT" == "codex" ]]; then
             plugin_name=$(jq -er '.name' "$SKILL_SOURCE_ROOT/$SKILL_PATH/.codex-plugin/plugin.json")
             skill_invocation="\$${plugin_name}:${SKILL}"
+            codex_tmpdir="$GITHUB_WORKSPACE/.spx/tmp"
+            mkdir -p "$codex_tmpdir"
+            query_output_file="$codex_tmpdir/outcomeeng-query-context.txt"
           else
             skill_invocation="/$SKILL"
+            query_output_file="$RUNNER_TEMP/outcomeeng-query-context.txt"
           fi
           if [[ -n "$SKILL_COMMAND" ]]; then
             skill_invocation="$skill_invocation $SKILL_COMMAND"
           fi
           skill_invocation="$skill_invocation $BASE_REF..$HEAD_REF"
+          printf '%s\n' \
+            "Base ref: $BASE_REF" \
+            "Head ref: $HEAD_REF" \
+            "Changed files:" \
+            "$CHANGED_FILES" > "$query_output_file"
           prompt=$(printf '%s\n' \
             "Run \`$skill_invocation\` against this checked out pull request." \
             "" \
@@ -644,6 +653,7 @@ jobs:
             '```text' \
             "$CHANGED_FILES" \
             '```' \
+            "- Query context file (pass to \`--query-output-file\` if the skill's dispatch command requires pre-fetched query context): $query_output_file" \
             "" \
             "Follow the skill's workflow for that command. Print the run token the command reports alone on the final line of your output.")
           cd "$GITHUB_WORKSPACE"
