@@ -652,8 +652,11 @@ jobs:
             # The skill command launches an isolated Role subagent, writes
             # payload files to the scratch directory, runs its bundled
             # scripts via python3, reads the changeset through git, and seals
-            # its run through `spx verification run`. File-editing tools are
-            # confined to `$RUNNER_TEMP` via `Edit(...)` (note that
+            # its run through `spx verification run`. Both `Write` and `Edit`
+            # are enabled in `--tools` and confined to `$RUNNER_TEMP` via
+            # Claude Code's `Edit(...)` rule (Claude Code applies `Edit(path)`
+            # to all file-editing tools including `Write` and warns that
+            # `Write(path)` is not matched by file permission checks; note
             # `Bash(python3:*)` is not path-sandboxed).
             allowed_tools=(
               "Read"
@@ -680,7 +683,7 @@ jobs:
               --no-session-persistence
               --plugin-dir "$SKILL_SOURCE_ROOT/$SKILL_PATH"
               --add-dir "$RUNNER_TEMP"
-              --tools "Read,Grep,Glob,Write,Bash,Agent,Skill"
+              --tools "Read,Grep,Glob,Write,Edit,Bash,Agent,Skill"
               --allowedTools "$allowed_tools_csv"
             )
             auth_env=()
