@@ -31,6 +31,7 @@ CAN invoke an AI coding agent through one configurable shape regardless of agent
 - no-openai-platform-api-key: NEVER: the subscription-backed Codex adapter accepts or requires an OpenAI Platform API key or routes through the API-key proxy in `openai/codex-action` — API-billed execution is a different authentication contract.
 - provider-configuration-axis: ALWAYS: provider and runtime selection is a configuration axis (inputs such as `use_bedrock`, `use_vertex`, `model`) over a single invocation shape, never a separate workflow per provider.
 - agent-configuration-axis: ALWAYS: the coding agent (Claude Code, Codex, Gemini) is a configuration axis over the same single invocation shape, defaulting to the Claude Code agent.
+- no-stale-model-examples: NEVER: a reusable workflow input description in `.github/workflows/{claude,outcomeeng,claude-code-review}.yml` cites the retired `claude-opus-4-7` model identifier — model input descriptions cite a current Claude model alias or identifier (such as `sonnet` or `claude-sonnet-5-5`).
 
 ### Audit: plugin composition, boundaries, and evidence
 
