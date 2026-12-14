@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           paths="$CHANGED_FILES"
-          if [[ -z "$paths" ]]; then
+          if [[ -z "$paths" ]] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
             paths=$(git ls-files)
           fi
           offending=()

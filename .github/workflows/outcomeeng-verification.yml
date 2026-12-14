@@ -284,11 +284,16 @@ jobs:
           PATH_FILTERS: ${{ inputs.paths }}
         run: |
           set -euo pipefail
-          changed_files=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[].filename')
+          pr_files_json=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files")
+          changed_files=$(jq -r '.[].filename' <<< "$pr_files_json")
+          non_removed_files=$(jq -r '.[] | select(.status != "removed") | .filename' <<< "$pr_files_json")
           if [[ -z "$changed_files" ]]; then
             echo "::notice::Pull request has no changed files; skipping verification"
-            echo "should_run=false" >> "$GITHUB_OUTPUT"
-            echo "changed_files=" >> "$GITHUB_OUTPUT"
+            {
+              echo "should_run=false"
+              echo "changed_files="
+              echo "non_removed_files="
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           file_count=$(wc -l <<< "$changed_files" | tr -d ' ')
@@ -329,20 +334,24 @@ jobs:
           fi
 
           delim="FILES_${RANDOM}${RANDOM}${RANDOM}"
+          non_removed_delim="NON_REMOVED_${RANDOM}${RANDOM}${RANDOM}"
           {
             echo "should_run=$should_run"
             echo "changed_files<<${delim}"
             echo "$changed_files"
             echo "${delim}"
+            echo "non_removed_files<<${non_removed_delim}"
+            echo "$non_removed_files"
+            echo "${non_removed_delim}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Reject repository-root scripts directory
         env:
-          CHANGED_FILES: ${{ steps.filter.outputs.changed_files }}
+          CHANGED_FILES: ${{ steps.filter.outputs.non_removed_files }}
         run: |
           set -euo pipefail
           paths="$CHANGED_FILES"
-          if [[ -z "$paths" ]]; then
+          if [[ -z "$paths" ]] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
             paths=$(git ls-files)
           fi
           offending=()

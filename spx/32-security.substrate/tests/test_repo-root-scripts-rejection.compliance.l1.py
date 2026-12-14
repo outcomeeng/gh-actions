@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -41,8 +42,12 @@ def test_workflow_yaml_wires_repo_root_scripts_step_directly() -> None:
     assert STEP_NAME in filter_steps
     assert (
         filter_steps[STEP_NAME]["env"]["CHANGED_FILES"]
-        == "${{ steps.filter.outputs.changed_files }}"
+        == "${{ steps.filter.outputs.non_removed_files }}"
     )
+    filter_step = next(
+        step for step in verif_workflow["jobs"]["filter-changes"]["steps"] if step.get("id") == "filter"
+    )
+    assert 'select(.status != "removed")' in filter_step["run"]
 
 
 @pytest.mark.parametrize("workflow", EXPECTED_WORKFLOWS)
@@ -72,3 +77,28 @@ def test_allows_nested_package_and_plugin_scripts(workflow: str) -> None:
         },
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("workflow", EXPECTED_WORKFLOWS)
+def test_empty_changed_files_outside_git_worktree_exits_zero(
+    workflow: str, tmp_path: Path
+) -> None:
+    step = read_step_shell(workflow, STEP_NAME)
+    result = run_step_shell(step, {"CHANGED_FILES": ""}, working_directory=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("workflow", EXPECTED_WORKFLOWS)
+def test_empty_changed_files_inside_git_worktree_catches_retained_scripts(
+    workflow: str, tmp_path: Path
+) -> None:
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    (scripts_dir / "legacy.py").write_text("print('legacy')\n", encoding="utf-8")
+    subprocess.run(["git", "add", "scripts/legacy.py"], cwd=tmp_path, check=True, capture_output=True)
+
+    step = read_step_shell(workflow, STEP_NAME)
+    result = run_step_shell(step, {"CHANGED_FILES": ""}, working_directory=tmp_path)
+    assert result.returncode != 0
+    assert "scripts/legacy.py" in result.stderr
