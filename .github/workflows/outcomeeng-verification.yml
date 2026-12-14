@@ -804,15 +804,7 @@ jobs:
             exit 1
           fi
 
-          reviewed_head=$(jq -r '
-            .headCommit
-            // (.scope // "" | if contains("..") then split("..")[-1] else "" end)
-            // ([.events[]? | (.headCommit // .payload.headCommit // empty)] | first // "")
-            // ([.events[]? | (.scope // .payload.scope // empty) | select(contains("..")) | split("..")[-1]] | first // "")
-          ' "$journal")
-          if [[ -z "$reviewed_head" ]]; then
-            reviewed_head="$HEAD_REF"
-          fi
+          reviewed_head=$(jq -r '([.events[]? | select(.type == "sh.spx.verify.run-context") | .data.headCommit // empty] | first) // .headCommit // empty' "$journal")
 
           # The event log stays in the job summary. A pull-request comment
           # holds 65536 characters, so oversized findings stay there too.
@@ -946,9 +938,6 @@ jobs:
           reviewed_head="$REVIEWED_HEAD"
           if [[ -z "$reviewed_head" ]]; then
             reviewed_head=$(jq -r '.headCommit // ""' <<< "$VERDICT")
-          fi
-          if [[ -z "$reviewed_head" && "$SCOPE" == *".."* ]]; then
-            reviewed_head="${SCOPE##*..}"
           fi
           if [[ -z "$HEAD_REF" || -z "$reviewed_head" ]]; then
             echo "::error::Cannot verify sealed review head against pull-request head (HEAD_REF='$HEAD_REF', reviewed_head='$reviewed_head')." >&2
