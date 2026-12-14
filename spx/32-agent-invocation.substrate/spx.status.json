@@ -15,6 +15,9 @@
       "tests/test_plugin-derivation.compliance.l1.py": {
         "verdict": "not-run"
       },
+      "tests/test_review-verdict-check-gating.compliance.l1.py": {
+        "verdict": "not-run"
+      },
       "tests/test_verification-model-default-resolution.compliance.l1.py": {
         "verdict": "not-run"
       }
