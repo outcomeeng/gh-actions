@@ -375,8 +375,6 @@ jobs:
         env:
           TIMEOUT_MINUTES: ${{ inputs.timeout_minutes || '30' }}
           JOB_TIMEOUT_MINUTES: "60"
-          STEP_EXIT_CODE: ""
-          IS_ERROR: ""
         run: |
           set -euo pipefail
           if ! [[ "$TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
@@ -389,20 +387,6 @@ jobs:
           fi
           if ((JOB_TIMEOUT_MINUTES <= TIMEOUT_MINUTES)); then
             echo "::error::Job timeout ($JOB_TIMEOUT_MINUTES) must exceed step timeout ($TIMEOUT_MINUTES) to provide positive runner headroom." >&2
-            exit 1
-          fi
-          if [[ "$IS_ERROR" == "true" ]]; then
-            echo "::error::Agent execution record reported is_error: true; failing closed." >&2
-            exit 1
-          fi
-          if [[ -n "$STEP_EXIT_CODE" && "$STEP_EXIT_CODE" != "0" ]]; then
-            if [[ "$STEP_EXIT_CODE" == "137" ]]; then
-              echo "::error::Agent step terminated by OOM kill (exit code 137); failing closed." >&2
-            elif [[ "$STEP_EXIT_CODE" == "124" ]]; then
-              echo "::error::Agent step exceeded wall-clock timeout (exit code 124); failing closed." >&2
-            else
-              echo "::error::Agent step aborted with non-zero exit code $STEP_EXIT_CODE; failing closed." >&2
-            fi
             exit 1
           fi
 
@@ -561,6 +545,35 @@ jobs:
           plugins: ${{ steps.plugins.outputs.plugins }}
           plugin_marketplaces: ${{ steps.plugins.outputs.marketplaces }}
           show_full_output: ${{ inputs.show_full_output }}
+
+      - name: Verify post-start termination
+        if: always()
+        env:
+          AGENT_OUTCOME: ${{ steps.claude-review.outcome }}
+          STEP_EXIT_CODE: ""
+          EXECUTION_FILE: ${{ steps.claude-review.outputs.execution_file }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$STEP_EXIT_CODE" && "$STEP_EXIT_CODE" != "0" ]]; then
+            if [[ "$STEP_EXIT_CODE" == "137" ]]; then
+              echo "::error::Agent step terminated by OOM kill (exit code 137); failing closed." >&2
+            elif [[ "$STEP_EXIT_CODE" == "124" ]]; then
+              echo "::error::Agent step exceeded wall-clock timeout (exit code 124); failing closed." >&2
+            else
+              echo "::error::Agent step aborted with non-zero exit code $STEP_EXIT_CODE; failing closed." >&2
+            fi
+            exit 1
+          fi
+          if [[ "$AGENT_OUTCOME" == "failure" || "$AGENT_OUTCOME" == "cancelled" ]]; then
+            echo "::error::Agent step concluded '$AGENT_OUTCOME' (post-start timeout, OOM, or abort); failing closed." >&2
+            exit 1
+          fi
+          if [[ -n "${EXECUTION_FILE:-}" && -f "$EXECUTION_FILE" ]]; then
+            if jq -e '(type == "object" and .is_error == true) or (type == "array" and any(.[]; type == "object" and .is_error == true))' "$EXECUTION_FILE" >/dev/null 2>&1; then
+              echo "::error::Agent execution record reported is_error: true; failing closed." >&2
+              exit 1
+            fi
+          fi
 
       - name: Verify the agent run completed
         # The invoking action derives its own outcome from the result record's

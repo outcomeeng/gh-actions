@@ -281,7 +281,35 @@ def check_example(
                 )
             )
     drifts.extend(check_skill_markdown_not_skipped(text, workflow.example))
+    job_timeout = read_reusable_job_timeout(repo_root, workflow)
+    if job_timeout is not None and int(workflow.timeout_default) >= job_timeout:
+        drifts.append(
+            Drift(
+                path=Path(workflow.reusable),
+                message=(
+                    f"job timeout-minutes ({job_timeout}) must exceed "
+                    f"timeout_minutes default ({workflow.timeout_default}) for positive runner headroom"
+                ),
+            )
+        )
     return drifts
+
+
+def read_reusable_job_timeout(repo_root: Path, workflow: CallerWorkflow) -> int | None:
+    """Return the job-level timeout-minutes declared on the reusable workflow's agent job, or None if absent."""
+    parsed = yaml.safe_load((repo_root / workflow.reusable).read_text(encoding="utf-8"))
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("jobs"), dict):
+        return None
+    timeouts: list[int] = []
+    for job_cfg in parsed["jobs"].values():
+        if not isinstance(job_cfg, dict):
+            continue
+        raw_timeout = job_cfg.get("timeout-minutes")
+        if isinstance(raw_timeout, int) and not isinstance(raw_timeout, bool):
+            timeouts.append(raw_timeout)
+    if not timeouts:
+        return None
+    return max(timeouts)
 
 
 def check_skill_markdown_not_skipped(text: str, path: Path) -> list[Drift]:
