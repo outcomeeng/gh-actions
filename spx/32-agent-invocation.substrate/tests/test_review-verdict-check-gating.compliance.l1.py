@@ -43,83 +43,7 @@ def _run_gate(
     )
 
 
-def test_approved_matching_head_passes() -> None:
-    verdict = json.dumps(
-        {
-            "runToken": RUN_TOKEN,
-            "terminalStatus": "approved",
-            "sealed": True,
-            "headCommit": HEAD_SHA,
-        }
-    )
-    result = _run_gate(verdict=verdict)
-    assert result.returncode == 0, result.stderr
-
-
-def test_approved_matching_head_via_scope_fallback_passes() -> None:
-    verdict = json.dumps(
-        {
-            "runToken": RUN_TOKEN,
-            "terminalStatus": "approved",
-            "sealed": True,
-        }
-    )
-    result = _run_gate(verdict=verdict, reviewed_head="", scope=f"{BASE_SHA}..{HEAD_SHA}")
-    assert result.returncode == 0, result.stderr
-
-
-@pytest.mark.parametrize("status", ["rejected", "failed", "pending", ""])
-def test_non_approved_verdict_fails_with_actionable_error(status: str) -> None:
-    verdict = json.dumps(
-        {
-            "runToken": RUN_TOKEN,
-            "terminalStatus": status,
-            "sealed": True,
-            "headCommit": HEAD_SHA,
-        }
-    )
-    result = _run_gate(verdict=verdict)
-    assert result.returncode != 0
-    assert "::error::" in result.stderr
-    assert status or "expected approved" in result.stderr
-
-
-def test_stale_reviewed_head_fails_with_actionable_error() -> None:
-    verdict = json.dumps(
-        {
-            "runToken": RUN_TOKEN,
-            "terminalStatus": "approved",
-            "sealed": True,
-            "headCommit": STALE_SHA,
-        }
-    )
-    result = _run_gate(verdict=verdict, reviewed_head=STALE_SHA)
-    assert result.returncode != 0
-    assert "::error::" in result.stderr
-    assert STALE_SHA in result.stderr
-    assert HEAD_SHA in result.stderr
-
-
-def test_stale_scope_head_when_reviewed_head_empty_fails() -> None:
-    verdict = json.dumps(
-        {
-            "runToken": RUN_TOKEN,
-            "terminalStatus": "approved",
-            "sealed": True,
-        }
-    )
-    result = _run_gate(verdict=verdict, reviewed_head="", scope=f"{BASE_SHA}..{STALE_SHA}")
-    assert result.returncode != 0
-    assert "::error::" in result.stderr
-
-
-def test_malformed_verdict_json_fails_with_actionable_error() -> None:
-    result = _run_gate(verdict="not-json")
-    assert result.returncode != 0
-    assert "::error::" in result.stderr
-
-
-def test_resolve_sealed_review_run_emits_verdict_for_rejected_run(tmp_path: Path) -> None:
+def _run_resolve(tmp_path: Path, journal: dict[str, object]):
     runner_temp = tmp_path / "temp"
     runner_temp.mkdir()
     github_output = tmp_path / "github_output.txt"
@@ -131,16 +55,7 @@ def test_resolve_sealed_review_run_emits_verdict_for_rejected_run(tmp_path: Path
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
     fake_spx = fake_bin / "spx"
-    journal_payload = json.dumps(
-        {
-            "runToken": RUN_TOKEN,
-            "sealed": True,
-            "terminalStatus": "rejected",
-            "headCommit": HEAD_SHA,
-            "scope": f"{BASE_SHA}..{HEAD_SHA}",
-            "events": [{"kind": "run_started", "payload": {"headCommit": HEAD_SHA}}],
-        }
-    )
+    journal_payload = json.dumps(journal)
     fake_spx.write_text(
         f"#!/usr/bin/env bash\nprintf '%s\\n' '{journal_payload}'\n",
         encoding="utf-8",
@@ -158,8 +73,120 @@ def test_resolve_sealed_review_run_emits_verdict_for_rejected_run(tmp_path: Path
             "PATH": f"{fake_bin}:{os.environ.get('PATH', '')}",
         },
     )
+    return result, github_output.read_text(encoding="utf-8")
+
+
+def test_approved_matching_head_passes() -> None:
+    verdict = json.dumps(
+        {
+            "runToken": RUN_TOKEN,
+            "terminalStatus": "approved",
+            "sealed": True,
+        }
+    )
+    result = _run_gate(verdict=verdict, reviewed_head=HEAD_SHA)
     assert result.returncode == 0, result.stderr
-    emitted = github_output.read_text(encoding="utf-8")
-    assert f"scope={BASE_SHA}..{HEAD_SHA}" in emitted
-    assert f"reviewed_head={HEAD_SHA}" in emitted
+
+
+def test_missing_reviewed_head_fails_closed_even_when_scope_matches_head() -> None:
+    verdict = json.dumps(
+        {
+            "runToken": RUN_TOKEN,
+            "terminalStatus": "approved",
+            "sealed": True,
+        }
+    )
+    result = _run_gate(verdict=verdict, reviewed_head="", scope=f"{BASE_SHA}..{HEAD_SHA}")
+    assert result.returncode != 0
+    assert "::error::" in result.stderr
+
+
+@pytest.mark.parametrize("status", ["rejected", "failed", "pending", ""])
+def test_non_approved_verdict_fails_with_actionable_error(status: str) -> None:
+    verdict = json.dumps(
+        {
+            "runToken": RUN_TOKEN,
+            "terminalStatus": status,
+            "sealed": True,
+        }
+    )
+    result = _run_gate(verdict=verdict, reviewed_head=HEAD_SHA)
+    assert result.returncode != 0
+    assert "::error::" in result.stderr
+    assert "expected approved" in result.stderr
+    assert f"terminalStatus={status}" in result.stderr
+
+
+def test_stale_reviewed_head_fails_with_actionable_error() -> None:
+    verdict = json.dumps(
+        {
+            "runToken": RUN_TOKEN,
+            "terminalStatus": "approved",
+            "sealed": True,
+        }
+    )
+    result = _run_gate(verdict=verdict, reviewed_head=STALE_SHA)
+    assert result.returncode != 0
+    assert "::error::" in result.stderr
+    assert STALE_SHA in result.stderr
+    assert HEAD_SHA in result.stderr
+
+
+def test_malformed_verdict_json_fails_with_actionable_error() -> None:
+    result = _run_gate(verdict="not-json")
+    assert result.returncode != 0
+    assert "::error::" in result.stderr
+
+
+def test_resolve_sealed_review_run_emits_verdict_and_cloud_event_head_for_rejected_run(
+    tmp_path: Path,
+) -> None:
+    journal = {
+        "runToken": RUN_TOKEN,
+        "sealed": True,
+        "terminalStatus": "rejected",
+        "events": [
+            {
+                "type": "sh.spx.verify.run-context",
+                "data": {"headCommit": HEAD_SHA, "scope": f"{BASE_SHA}..{HEAD_SHA}"},
+            }
+        ],
+    }
+    result, emitted = _run_resolve(tmp_path, journal)
+    assert result.returncode == 0, result.stderr
+    assert f"scope={BASE_SHA}..{HEAD_SHA}\n" in emitted
+    assert f"reviewed_head={HEAD_SHA}\n" in emitted
     assert '"terminalStatus":"rejected"' in emitted
+
+
+def test_resolve_sealed_review_run_preserves_stale_head_from_cloud_event(
+    tmp_path: Path,
+) -> None:
+    journal = {
+        "runToken": RUN_TOKEN,
+        "sealed": True,
+        "terminalStatus": "approved",
+        "events": [
+            {
+                "type": "sh.spx.verify.run-context",
+                "data": {"headCommit": STALE_SHA, "scope": f"{BASE_SHA}..{STALE_SHA}"},
+            }
+        ],
+    }
+    result, emitted = _run_resolve(tmp_path, journal)
+    assert result.returncode == 0, result.stderr
+    assert f"reviewed_head={STALE_SHA}\n" in emitted
+
+
+def test_resolve_sealed_review_run_emits_empty_reviewed_head_when_absent(
+    tmp_path: Path,
+) -> None:
+    journal = {
+        "runToken": RUN_TOKEN,
+        "sealed": True,
+        "terminalStatus": "approved",
+        "events": [{"type": "sh.spx.verify.run-started", "data": {}}],
+    }
+    result, emitted = _run_resolve(tmp_path, journal)
+    assert result.returncode == 0, result.stderr
+    assert "reviewed_head=\n" in emitted
