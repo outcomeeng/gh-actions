@@ -284,11 +284,16 @@ jobs:
           PATH_FILTERS: ${{ inputs.paths }}
         run: |
           set -euo pipefail
-          changed_files=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[].filename')
+          pr_files_json=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files")
+          changed_files=$(jq -r '.[].filename' <<< "$pr_files_json")
+          non_removed_files=$(jq -r '.[] | select(.status != "removed") | .filename' <<< "$pr_files_json")
           if [[ -z "$changed_files" ]]; then
             echo "::notice::Pull request has no changed files; skipping verification"
-            echo "should_run=false" >> "$GITHUB_OUTPUT"
-            echo "changed_files=" >> "$GITHUB_OUTPUT"
+            {
+              echo "should_run=false"
+              echo "changed_files="
+              echo "non_removed_files="
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           file_count=$(wc -l <<< "$changed_files" | tr -d ' ')
@@ -302,6 +307,14 @@ jobs:
           else
             while IFS= read -r file; do
               [[ -z "$file" ]] && continue
+              # SKILL.md and references/*.md are executable skill instructions
+              # and are never excluded by markdown-only skip patterns.
+              case "$file" in
+                SKILL.md|*/SKILL.md|references/*.md|*/references/*.md)
+                  should_run=true
+                  break
+                  ;;
+              esac
               while IFS= read -r pattern; do
                 [[ -z "${pattern//[[:space:]]/}" ]] && continue
                 # Path filters are documented as globs, so the pattern is intentionally unquoted.
@@ -321,12 +334,39 @@ jobs:
           fi
 
           delim="FILES_${RANDOM}${RANDOM}${RANDOM}"
+          non_removed_delim="NON_REMOVED_${RANDOM}${RANDOM}${RANDOM}"
           {
             echo "should_run=$should_run"
             echo "changed_files<<${delim}"
             echo "$changed_files"
             echo "${delim}"
+            echo "non_removed_files<<${non_removed_delim}"
+            echo "$non_removed_files"
+            echo "${non_removed_delim}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Reject repository-root scripts directory
+        env:
+          CHANGED_FILES: ${{ steps.filter.outputs.non_removed_files }}
+        run: |
+          set -euo pipefail
+          paths="$CHANGED_FILES"
+          if [[ -z "$paths" ]] && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            paths=$(git ls-files)
+          fi
+          offending=()
+          while IFS= read -r file; do
+            [[ -z "$file" ]] && continue
+            if [[ "$file" == scripts/* ]]; then
+              offending+=("$file")
+            fi
+          done <<< "$paths"
+          if ((${#offending[@]} > 0)); then
+            for bad in "${offending[@]}"; do
+              echo "::error::Repository-root scripts/ path is forbidden: $bad" >&2
+            done
+            exit 1
+          fi
 
   run-verification:
     needs: [authorize, filter-changes, validate-workflow]
@@ -335,6 +375,7 @@ jobs:
       group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ inputs.skill }}-${{ inputs.concurrency_suffix }}
       cancel-in-progress: true
     runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
+    timeout-minutes: 60
     permissions:
       contents: read
     outputs:
@@ -342,6 +383,25 @@ jobs:
       verdict: ${{ steps.review-run.outputs.verdict }}
       reviewed_head: ${{ steps.review-run.outputs.reviewed_head }}
     steps:
+      - name: Validate runner headroom
+        env:
+          TIMEOUT_MINUTES: ${{ inputs.timeout_minutes || '30' }}
+          JOB_TIMEOUT_MINUTES: "60"
+        run: |
+          set -euo pipefail
+          if ! [[ "$TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::timeout_minutes must be a positive integer (got '$TIMEOUT_MINUTES')." >&2
+            exit 1
+          fi
+          if ! [[ "$JOB_TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::job timeout-minutes must be a positive integer (got '$JOB_TIMEOUT_MINUTES')." >&2
+            exit 1
+          fi
+          if ((JOB_TIMEOUT_MINUTES <= TIMEOUT_MINUTES)); then
+            echo "::error::Job timeout ($JOB_TIMEOUT_MINUTES min) must strictly exceed step timeout ($TIMEOUT_MINUTES min) to preserve runner headroom." >&2
+            exit 1
+          fi
+
       - name: Validate spx commit
         env:
           SPX_COMMIT: ${{ inputs.spx_commit }}
@@ -740,6 +800,7 @@ jobs:
             if [[ -n "${MODEL//[[:space:]]/}" ]]; then
               args+=(--model "$MODEL")
             fi
+            agent_exit=0
             env -i \
               PATH="$PATH" \
               HOME="$work_home" \
@@ -748,7 +809,9 @@ jobs:
               ${auth_env[@]+"${auth_env[@]}"} \
               SPX_VERIFY_BASE_REF="$BASE_REF" \
               SPX_VERIFY_HEAD_REF="$HEAD_REF" \
-              claude "${args[@]}" -- "$prompt" | tee "$RUNNER_TEMP/outcomeeng-verification-output.txt"
+              claude "${args[@]}" -- "$prompt" | tee "$RUNNER_TEMP/outcomeeng-verification-output.txt" || agent_exit=$?
+            echo "exit_code=$agent_exit" >> "$GITHUB_OUTPUT"
+            exit "$agent_exit"
           else
             codex_tmpdir="$GITHUB_WORKSPACE/.spx/tmp"
             mkdir -p "$codex_tmpdir"
@@ -760,6 +823,7 @@ jobs:
             if [[ -n "${MODEL//[[:space:]]/}" ]]; then
               args+=(--model "$MODEL")
             fi
+            agent_exit=0
             env -i \
               PATH="$PATH" \
               HOME="$work_home" \
@@ -768,7 +832,38 @@ jobs:
               TMP="$codex_tmpdir" \
               SPX_VERIFY_BASE_REF="$BASE_REF" \
               SPX_VERIFY_HEAD_REF="$HEAD_REF" \
-              codex "${args[@]}" "$prompt" | tee "$RUNNER_TEMP/outcomeeng-verification-output.txt"
+              codex "${args[@]}" "$prompt" | tee "$RUNNER_TEMP/outcomeeng-verification-output.txt" || agent_exit=$?
+            echo "exit_code=$agent_exit" >> "$GITHUB_OUTPUT"
+            exit "$agent_exit"
+          fi
+
+      - name: Verify post-start termination
+        if: always()
+        env:
+          AGENT_OUTCOME: ${{ steps.verify.outcome }}
+          STEP_EXIT_CODE: ${{ steps.verify.outputs.exit_code }}
+          EXECUTION_FILE: ${{ runner.temp }}/outcomeeng-review-journal.json
+        run: |
+          set -euo pipefail
+          if [[ -n "$STEP_EXIT_CODE" && "$STEP_EXIT_CODE" != "0" ]]; then
+            if [[ "$STEP_EXIT_CODE" == "137" ]]; then
+              echo "::error::Agent step terminated by OOM kill (exit code 137); failing closed." >&2
+            elif [[ "$STEP_EXIT_CODE" == "124" ]]; then
+              echo "::error::Agent step exceeded wall-clock timeout (exit code 124); failing closed." >&2
+            else
+              echo "::error::Agent step aborted with non-zero exit code $STEP_EXIT_CODE; failing closed." >&2
+            fi
+            exit 1
+          fi
+          if [[ "$AGENT_OUTCOME" == "failure" || "$AGENT_OUTCOME" == "cancelled" ]]; then
+            echo "::error::Agent step concluded '$AGENT_OUTCOME' (post-start timeout, OOM, or abort); failing closed." >&2
+            exit 1
+          fi
+          if [[ -n "${EXECUTION_FILE:-}" && -f "$EXECUTION_FILE" ]]; then
+            if jq -e '(type == "object" and .is_error == true) or (type == "array" and any(.[]; type == "object" and .is_error == true))' "$EXECUTION_FILE" >/dev/null 2>&1; then
+              echo "::error::Agent execution record reported is_error: true; failing closed." >&2
+              exit 1
+            fi
           fi
 
       # The sealed review run is the agent run's result record, so a run that
@@ -801,6 +896,10 @@ jobs:
           fi
           if ! jq -e '.sealed == true' "$journal" >/dev/null; then
             echo "::error::The review run $token for $scope is not sealed, so the review did not complete."
+            exit 1
+          fi
+          if jq -e '.is_error == true' "$journal" >/dev/null; then
+            echo "::error::The review run $token for $scope reported is_error: true; failing closed."
             exit 1
           fi
 

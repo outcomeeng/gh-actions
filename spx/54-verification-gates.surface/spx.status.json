@@ -18,6 +18,9 @@
       "pre-agent-changed-file-scope": {
         "verdict": "not-run"
       },
+      "repo-root-scripts-and-headroom-gates": {
+        "verdict": "not-run"
+      },
       "review-verdict-posted": {
         "verdict": "not-run"
       },
