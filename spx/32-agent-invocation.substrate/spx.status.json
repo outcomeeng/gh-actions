@@ -14,6 +14,9 @@
       },
       "tests/test_plugin-derivation.compliance.l1.py": {
         "verdict": "not-run"
+      },
+      "tests/test_runner-headroom-fail-closed.compliance.l1.py": {
+        "verdict": "not-run"
       }
     },
     "audit": {

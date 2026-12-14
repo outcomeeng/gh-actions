@@ -3,6 +3,9 @@
   "malleability": "spec",
   "verification": {
     "audit": {
+      "ci-container-fallback-and-signed-manifest": {
+        "verdict": "not-run"
+      },
       "gate-authorization-and-invocation": {
         "verdict": "not-run"
       },
@@ -16,6 +19,9 @@
         "verdict": "not-run"
       },
       "pre-agent-changed-file-scope": {
+        "verdict": "not-run"
+      },
+      "repo-root-scripts-and-headroom-gates": {
         "verdict": "not-run"
       },
       "review-verdict-posted": {

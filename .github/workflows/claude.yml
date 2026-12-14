@@ -124,6 +124,7 @@ jobs:
         (github.event_name == 'issues' && (contains(github.event.issue.body, inputs.trigger_phrase) || contains(github.event.issue.title, inputs.trigger_phrase)))
       )
     runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
+    timeout-minutes: 60
     permissions:
       contents: read
     outputs:
@@ -207,6 +208,7 @@ jobs:
       group: ${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: ${{ inputs.concurrency_cancel }}
     runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
+    timeout-minutes: 60
     permissions:
       contents: read
       pull-requests: write
@@ -301,6 +303,41 @@ jobs:
           echo "marketplaces:"
           echo "$marketplaces"
           echo "::endgroup::"
+
+      - name: Validate runner headroom
+        env:
+          TIMEOUT_MINUTES: ${{ inputs.timeout_minutes || '30' }}
+          JOB_TIMEOUT_MINUTES: "60"
+          STEP_EXIT_CODE: ""
+          IS_ERROR: ""
+        run: |
+          set -euo pipefail
+          if ! [[ "$TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::timeout_minutes must be a positive integer (got '$TIMEOUT_MINUTES')." >&2
+            exit 1
+          fi
+          if ! [[ "$JOB_TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::job timeout-minutes must be a positive integer (got '$JOB_TIMEOUT_MINUTES')." >&2
+            exit 1
+          fi
+          if ((JOB_TIMEOUT_MINUTES <= TIMEOUT_MINUTES)); then
+            echo "::error::Job timeout ($JOB_TIMEOUT_MINUTES) must exceed step timeout ($TIMEOUT_MINUTES) to provide positive runner headroom." >&2
+            exit 1
+          fi
+          if [[ "$IS_ERROR" == "true" ]]; then
+            echo "::error::Agent execution record reported is_error: true; failing closed." >&2
+            exit 1
+          fi
+          if [[ -n "$STEP_EXIT_CODE" && "$STEP_EXIT_CODE" != "0" ]]; then
+            if [[ "$STEP_EXIT_CODE" == "137" ]]; then
+              echo "::error::Agent step terminated by OOM kill (exit code 137); failing closed." >&2
+            elif [[ "$STEP_EXIT_CODE" == "124" ]]; then
+              echo "::error::Agent step exceeded wall-clock timeout (exit code 124); failing closed." >&2
+            else
+              echo "::error::Agent step aborted with non-zero exit code $STEP_EXIT_CODE; failing closed." >&2
+            fi
+            exit 1
+          fi
 
       - name: Compose claude_args
         id: claude-args

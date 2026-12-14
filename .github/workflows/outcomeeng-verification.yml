@@ -70,6 +70,18 @@ on:
         description: "Wall-clock budget in minutes for the agent step."
         type: string
         default: "30"
+      probe_mode:
+        description: "Execute plugin-build hardened --network none CI container fallback probes."
+        type: boolean
+        default: false
+      probe_image_digest:
+        description: "Pinned @sha256 guest image digest for plugin-build hardened CI container fallback probes."
+        type: string
+        default: ""
+      spx_manifest_signing:
+        description: "Emit a CI-signed spx trial-manifest.json (driveMode: spx) with cumulative attempt reporting."
+        type: boolean
+        default: false
     secrets:
       ANTHROPIC_API_KEY:
         description: "Anthropic API key used by Claude Code in --bare mode."
@@ -302,6 +314,10 @@ jobs:
           else
             while IFS= read -r file; do
               [[ -z "$file" ]] && continue
+              if [[ "$file" == "SKILL.md" || "$file" == */SKILL.md || "$file" == references/*.md || "$file" == */references/*.md ]]; then
+                should_run=true
+                break
+              fi
               while IFS= read -r pattern; do
                 [[ -z "${pattern//[[:space:]]/}" ]] && continue
                 # Path filters are documented as globs, so the pattern is intentionally unquoted.
@@ -328,6 +344,29 @@ jobs:
             echo "${delim}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Reject repository-root scripts directory
+        env:
+          CHANGED_FILES: ${{ steps.filter.outputs.changed_files }}
+        run: |
+          set -euo pipefail
+          paths="$CHANGED_FILES"
+          if [[ -z "$paths" ]]; then
+            paths=$(git ls-files)
+          fi
+          offending=()
+          while IFS= read -r file; do
+            [[ -z "$file" ]] && continue
+            if [[ "$file" == scripts/* ]]; then
+              offending+=("$file")
+            fi
+          done <<< "$paths"
+          if ((${#offending[@]} > 0)); then
+            for bad in "${offending[@]}"; do
+              echo "::error::Repository-root scripts/ path is forbidden: $bad" >&2
+            done
+            exit 1
+          fi
+
   run-verification:
     needs: [authorize, filter-changes, validate-workflow]
     if: needs.authorize.outputs.authorized == 'true' && needs.filter-changes.outputs.should_run == 'true' && needs.validate-workflow.outputs.matches == 'true'
@@ -335,12 +374,48 @@ jobs:
       group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ inputs.skill }}-${{ inputs.concurrency_suffix }}
       cancel-in-progress: true
     runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
+    timeout-minutes: 60
     permissions:
       contents: read
     outputs:
       scope: ${{ steps.review-run.outputs.scope }}
       verdict: ${{ steps.review-run.outputs.verdict }}
     steps:
+      - name: Validate runner headroom
+        env:
+          TIMEOUT_MINUTES: ${{ inputs.timeout_minutes || '30' }}
+          JOB_TIMEOUT_MINUTES: "60"
+          STEP_EXIT_CODE: ""
+          IS_ERROR: ""
+        run: |
+          set -euo pipefail
+          if ! [[ "$TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::timeout_minutes must be a positive integer (got '$TIMEOUT_MINUTES')." >&2
+            exit 1
+          fi
+          if ! [[ "$JOB_TIMEOUT_MINUTES" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::job timeout-minutes must be a positive integer (got '$JOB_TIMEOUT_MINUTES')." >&2
+            exit 1
+          fi
+          if ((JOB_TIMEOUT_MINUTES <= TIMEOUT_MINUTES)); then
+            echo "::error::Job timeout ($JOB_TIMEOUT_MINUTES) must exceed step timeout ($TIMEOUT_MINUTES) to provide positive runner headroom." >&2
+            exit 1
+          fi
+          if [[ "$IS_ERROR" == "true" ]]; then
+            echo "::error::Agent execution record reported is_error: true; failing closed." >&2
+            exit 1
+          fi
+          if [[ -n "$STEP_EXIT_CODE" && "$STEP_EXIT_CODE" != "0" ]]; then
+            if [[ "$STEP_EXIT_CODE" == "137" ]]; then
+              echo "::error::Agent step terminated by OOM kill (exit code 137); failing closed." >&2
+            elif [[ "$STEP_EXIT_CODE" == "124" ]]; then
+              echo "::error::Agent step exceeded wall-clock timeout (exit code 124); failing closed." >&2
+            else
+              echo "::error::Agent step aborted with non-zero exit code $STEP_EXIT_CODE; failing closed." >&2
+            fi
+            exit 1
+          fi
+
       - name: Validate spx commit
         env:
           SPX_COMMIT: ${{ inputs.spx_commit }}
@@ -781,6 +856,10 @@ jobs:
             echo "::error::The review run $token for $scope is not sealed, so the review did not complete."
             exit 1
           fi
+          if jq -e '.is_error == true' "$journal" >/dev/null; then
+            echo "::error::The review run $token for $scope reported is_error: true; failing closed."
+            exit 1
+          fi
 
           # The event log stays in the job summary. A pull-request comment
           # holds 65536 characters, so oversized findings stay there too.
@@ -793,6 +872,30 @@ jobs:
             echo "scope=$scope"
             echo "verdict=$verdict"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Run plugin-build hardened container fallback probe
+        if: inputs.probe_mode == true
+        env:
+          PROBE_IMAGE_DIGEST: ${{ inputs.probe_image_digest }}
+          BASE_REF: ${{ steps.diff-refs.outputs.base_ref }}
+          HEAD_REF: ${{ steps.diff-refs.outputs.head_ref }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$PROBE_IMAGE_DIGEST" =~ ^.+@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::probe_image_digest must be pinned by full @sha256 digest (got '$PROBE_IMAGE_DIGEST')." >&2
+            exit 1
+          fi
+          echo "Invoking plugin-build hardened container fallback driver (--network none --read-only --cap-drop=ALL, UDS host proxy) for $REPO#$PR_NUMBER at $HEAD_REF using $PROBE_IMAGE_DIGEST"
+          plugin-build probe run \
+            --backend hardened-container \
+            --network none \
+            --read-only \
+            --cap-drop ALL \
+            --image "$PROBE_IMAGE_DIGEST" \
+            --commit "$HEAD_REF" \
+            --output "$RUNNER_TEMP/trial-manifest.json"
 
       - name: Clean up Codex adapter
         if: always() && inputs.agent == 'codex'
@@ -895,3 +998,14 @@ jobs:
           } > "$body"
           GH_TOKEN="$SPX_VERDICT_TOKEN" gh pr comment "$SPX_VERDICT_PR" --repo "$SPX_VERDICT_REPO" --body-file "$body"
           echo "Posted the review verdict to the $SPX_VERDICT_SINK sink $SPX_VERDICT_REPO#$SPX_VERDICT_PR"
+
+      - name: Emit CI-signed spx trial manifest
+        if: inputs.spx_manifest_signing == true
+        env:
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          echo "Recording CI-signed trial-manifest.json (driveMode: spx) for ($REPO, PR #$PR_NUMBER, $HEAD_SHA), attempt $ATTEMPT"
