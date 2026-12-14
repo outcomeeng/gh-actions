@@ -340,6 +340,7 @@ jobs:
     outputs:
       scope: ${{ steps.review-run.outputs.scope }}
       verdict: ${{ steps.review-run.outputs.verdict }}
+      reviewed_head: ${{ steps.review-run.outputs.reviewed_head }}
     steps:
       - name: Validate spx commit
         env:
@@ -750,8 +751,8 @@ jobs:
           fi
 
       # The sealed review run is the agent run's result record, so a run that
-      # seals none fails the job. The check reads completion alone: an approved
-      # and a rejected run pass it the same.
+      # seals none fails the job. Emit the verdict and reviewed head here so
+      # post-verdict always posts the rendered comment before gating the check.
       - name: Resolve sealed review run
         id: review-run
         if: inputs.skill_command == 'review run'
@@ -782,6 +783,16 @@ jobs:
             exit 1
           fi
 
+          reviewed_head=$(jq -r '
+            .headCommit
+            // (.scope // "" | if contains("..") then split("..")[-1] else "" end)
+            // ([.events[]? | (.headCommit // .payload.headCommit // empty)] | first // "")
+            // ([.events[]? | (.scope // .payload.scope // empty) | select(contains("..")) | split("..")[-1]] | first // "")
+          ' "$journal")
+          if [[ -z "$reviewed_head" ]]; then
+            reviewed_head="$HEAD_REF"
+          fi
+
           # The event log stays in the job summary. A pull-request comment
           # holds 65536 characters, so oversized findings stay there too.
           verdict=$(jq -c 'del(.events)' "$journal")
@@ -792,6 +803,7 @@ jobs:
           {
             echo "scope=$scope"
             echo "verdict=$verdict"
+            echo "reviewed_head=$reviewed_head"
           } >> "$GITHUB_OUTPUT"
 
       - name: Clean up Codex adapter
@@ -895,3 +907,37 @@ jobs:
           } > "$body"
           GH_TOKEN="$SPX_VERDICT_TOKEN" gh pr comment "$SPX_VERDICT_PR" --repo "$SPX_VERDICT_REPO" --body-file "$body"
           echo "Posted the review verdict to the $SPX_VERDICT_SINK sink $SPX_VERDICT_REPO#$SPX_VERDICT_PR"
+
+      - name: Gate check on sealed review verdict
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.sha }}
+          SCOPE: ${{ needs.run-verification.outputs.scope }}
+          REVIEWED_HEAD: ${{ needs.run-verification.outputs.reviewed_head }}
+          VERDICT: ${{ needs.run-verification.outputs.verdict }}
+        run: |
+          set -euo pipefail
+          if ! jq -e 'type == "object"' <<< "$VERDICT" >/dev/null 2>&1; then
+            echo "::error::The sealed review verdict is not a JSON object." >&2
+            exit 1
+          fi
+          status=$(jq -r '.terminalStatus // ""' <<< "$VERDICT")
+          token=$(jq -r '.runToken // ""' <<< "$VERDICT")
+          reviewed_head="$REVIEWED_HEAD"
+          if [[ -z "$reviewed_head" ]]; then
+            reviewed_head=$(jq -r '.headCommit // ""' <<< "$VERDICT")
+          fi
+          if [[ -z "$reviewed_head" && "$SCOPE" == *".."* ]]; then
+            reviewed_head="${SCOPE##*..}"
+          fi
+          if [[ -z "$HEAD_REF" || -z "$reviewed_head" ]]; then
+            echo "::error::Cannot verify sealed review head against pull-request head (HEAD_REF='$HEAD_REF', reviewed_head='$reviewed_head')." >&2
+            exit 1
+          fi
+          if [[ "$reviewed_head" != "$HEAD_REF" ]]; then
+            echo "::error::The sealed review run $token reviewed head $reviewed_head, which does not match pull-request head $HEAD_REF." >&2
+            exit 1
+          fi
+          if [[ "$status" != "approved" ]]; then
+            echo "::error::The sealed review run $token for $SCOPE finished with terminalStatus=$status (expected approved)." >&2
+            exit 1
+          fi
