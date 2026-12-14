@@ -157,7 +157,7 @@ The Claude-compatible variants are direct, self-contained reusables. They do not
 | `trigger_phrase`      | `@outcomeeng` / `@claude` | Text that triggers the workflow (also forwarded to the action). Default is `@outcomeeng` on `outcomeeng.yml`, `@claude` on `claude.yml`. |
 | `concurrency_cancel`  | `true`                    | Cancel in-progress runs on new mention                                                                                                   |
 | `custom_prompt`       | (empty)                   | Override default behavior with a custom prompt                                                                                           |
-| `model`               | (empty)                   | Claude model id (e.g. `sonnet` or `claude-sonnet-5-5`); folded into `claude_args` as `--model`. Empty = action default                  |
+| `model`               | (empty)                   | Claude model id (e.g. `sonnet` or `claude-sonnet-5-5`); folded into `claude_args` as `--model`. Empty = action default                   |
 | `claude_args`         | (empty)                   | Extra Claude Code CLI args (e.g. `--max-turns 20 --allowed-tools "Bash(gh pr comment:*)"`)                                               |
 | `use_bedrock`         | `false`                   | Route Claude through Amazon Bedrock (caller handles AWS auth via `additional_env`)                                                       |
 | `use_vertex`          | `false`                   | Route Claude through Google Vertex AI (caller handles GCP auth via `additional_env`)                                                     |
@@ -193,23 +193,23 @@ The Claude-compatible variants are direct, self-contained reusables. They do not
 
 ### Verification host inputs (`outcomeeng-verification.yml`)
 
-| Input                  | Default              | Description                                                                                                  |
-| ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `runner`               | `ubuntu-latest`      | Runner selection. Single label or JSON array string.                                                         |
-| `skill`                | `product-graph`      | Skill name to invoke, without a leading slash.                                                               |
-| `skill_command`        | `review run`         | Skill command the agent runs with the pull request's `<base>..<head>` scope. Empty = the scope alone.        |
-| `skill_repository`     | `outcomeeng/plugins` | GitHub repository containing the plugin source.                                                              |
-| `ref`                  | required             | Skill source ref. Production callers pass a full commit SHA; branch refs require the beta-preview exception. |
-| `skill_path`           | (empty)              | Plugin directory at `ref`. Empty = `claude/product-graph` or `codex/product-graph` for `product-graph` only. |
-| `agent`                | `claude-code`        | Agent adapter. Supported values: `claude-code`, `codex`.                                                     |
-| `model`                | (empty)              | Model id for the selected adapter. Empty = explicit verification default (`sonnet` for `claude-code`, `gpt-6.2-sol` for `codex`).            |
-| `paths`                | (empty)              | Optional newline-separated changed-path globs. Empty = every PR change is in scope.                          |
-| `concurrency_suffix`   | (empty)              | Optional discriminator when one caller runs the same skill more than once on a PR.                           |
-| `allow_branch_preview` | `false`              | Allows a same-repo beta caller with the marker comment to use a floating skill ref.                          |
-| `spx_commit`           | Renovate-managed     | Full 40-character commit SHA of `outcomeeng/spx` to build and install.                                       |
-| `claude_code_version`  | Renovate-managed     | Version of `@anthropic-ai/claude-code` to install.                                                           |
-| `codex_version`        | Renovate-managed     | Version of `@openai/codex` to install when `agent` is `codex`.                                               |
-| `timeout_minutes`      | `"30"`               | Wall-clock budget for the verification skill run.                                                            |
+| Input                  | Default              | Description                                                                                                                       |
+| ---------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `runner`               | `ubuntu-latest`      | Runner selection. Single label or JSON array string.                                                                              |
+| `skill`                | `product-graph`      | Skill name to invoke, without a leading slash.                                                                                    |
+| `skill_command`        | `review run`         | Skill command the agent runs with the pull request's `<base>..<head>` scope. Empty = the scope alone.                             |
+| `skill_repository`     | `outcomeeng/plugins` | GitHub repository containing the plugin source.                                                                                   |
+| `ref`                  | required             | Skill source ref. Production callers pass a full commit SHA; branch refs require the beta-preview exception.                      |
+| `skill_path`           | (empty)              | Plugin directory at `ref`. Empty = `claude/product-graph` or `codex/product-graph` for `product-graph` only.                      |
+| `agent`                | `claude-code`        | Agent adapter. Supported values: `claude-code`, `codex`.                                                                          |
+| `model`                | (empty)              | Model id for the selected adapter. Empty = explicit verification default (`sonnet` for `claude-code`, `gpt-6.2-sol` for `codex`). |
+| `paths`                | (empty)              | Optional newline-separated changed-path globs. Empty = every PR change is in scope.                                               |
+| `concurrency_suffix`   | (empty)              | Optional discriminator when one caller runs the same skill more than once on a PR.                                                |
+| `allow_branch_preview` | `false`              | Allows a same-repo beta caller with the marker comment to use a floating skill ref.                                               |
+| `spx_commit`           | Renovate-managed     | Full 40-character commit SHA of `outcomeeng/spx` to build and install.                                                            |
+| `claude_code_version`  | Renovate-managed     | Version of `@anthropic-ai/claude-code` to install.                                                                                |
+| `codex_version`        | Renovate-managed     | Version of `@openai/codex` to install when `agent` is `codex`.                                                                    |
+| `timeout_minutes`      | `"30"`               | Wall-clock budget for the verification skill run.                                                                                 |
 
 The three CLI pin defaults live in `.github/workflows/outcomeeng-verification.yml`, where Renovate keeps them current. The example caller template's fallbacks carry the same pins and move with them.
 
