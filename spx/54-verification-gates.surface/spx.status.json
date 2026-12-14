@@ -1,0 +1,29 @@
+{
+  "state": "declared",
+  "malleability": "spec",
+  "verification": {
+    "audit": {
+      "gate-authorization-and-invocation": {
+        "verdict": "not-run"
+      },
+      "gates-evidence-model": {
+        "verdict": "not-run"
+      },
+      "host-review-defaults": {
+        "verdict": "not-run"
+      },
+      "one-review-surface": {
+        "verdict": "not-run"
+      },
+      "pre-agent-changed-file-scope": {
+        "verdict": "not-run"
+      },
+      "review-verdict-posted": {
+        "verdict": "not-run"
+      },
+      "verification-host-contract": {
+        "verdict": "not-run"
+      }
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "state": "specified",
+  "malleability": "implementation",
+  "verification": {
+    "test": {
+      "tests/test_additional-env-agreement.compliance.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_claude-args-composition-agreement.compliance.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_outcome-resolution.compliance.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_plugin-derivation.compliance.l1.py": {
+        "verdict": "not-run"
+      }
+    },
+    "audit": {
+      "agent-configuration-axis": {
+        "verdict": "not-run"
+      },
+      "codex-credential-hygiene": {
+        "verdict": "not-run"
+      },
+      "codex-subscription-entitlement": {
+        "verdict": "not-run"
+      },
+      "invocation-evidence-model": {
+        "verdict": "not-run"
+      },
+      "no-openai-platform-api-key": {
+        "verdict": "not-run"
+      },
+      "no-surface-agent-bypass": {
+        "verdict": "not-run"
+      },
+      "no-surface-provider-bypass": {
+        "verdict": "not-run"
+      },
+      "outcome-completion-only": {
+        "verdict": "not-run"
+      },
+      "plugin-and-tool-composition": {
+        "verdict": "not-run"
+      },
+      "provider-configuration-axis": {
+        "verdict": "not-run"
+      }
+    },
+    "evidence": {
+      "test": {
+        "verdict": "not-run"
+      }
+    }
+  }
+}

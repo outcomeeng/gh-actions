@@ -130,13 +130,13 @@ jobs:
           read_content_field() {
             local ref="$1"
             local field="$2"
-            local err
+            local err status=0
             err=$(mktemp)
-            if gh api "repos/$REPO/contents/$path?ref=$ref" --jq ".$field" 2>"$err"; then
+            gh api "repos/$REPO/contents/$path?ref=$ref" --jq ".$field" 2>"$err" || status=$?
+            if [[ "$status" == "0" ]]; then
               rm -f "$err"
               return 0
             fi
-            local status=$?
             if grep -q 'Not Found' "$err"; then
               rm -f "$err"
               return 2
@@ -551,13 +551,15 @@ jobs:
         env:
           CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
           CODEX_HOME: ${{ runner.temp }}/verification-codex-home
+          QUERY_DIR: ${{ runner.temp }}/verification-query
           SKILL_PATH: ${{ steps.skill-path.outputs.skill_path }}
           SKILL_SOURCE_ROOT: ${{ runner.temp }}/verification-skill-source
         run: |
           set -euo pipefail
           umask 077
           rm -rf "$CODEX_HOME"
-          mkdir -p "$CODEX_HOME/rules"
+          mkdir -p "$CODEX_HOME/rules" "$QUERY_DIR"
+          query_dir_toml=$(jq -rn --arg p "$QUERY_DIR" '$p | tojson')
           printf '%s\n' \
             'approval_policy = "untrusted"' \
             'default_permissions = "verification"' \
@@ -565,6 +567,7 @@ jobs:
             '[permissions.verification.filesystem]' \
             '":minimal" = "read"' \
             '":tmpdir" = "write"' \
+            "$query_dir_toml = \"read\"" \
             '' \
             '[permissions.verification.filesystem.":workspace_roots"]' \
             '"." = "read"' \
@@ -620,6 +623,7 @@ jobs:
           BASE_REF: ${{ steps.diff-refs.outputs.base_ref }}
           HEAD_REF: ${{ steps.diff-refs.outputs.head_ref }}
           CHANGED_FILES: ${{ needs.filter-changes.outputs.changed_files }}
+          QUERY_DIR: ${{ runner.temp }}/verification-query
         run: |
           set -euo pipefail
           work_home="$RUNNER_TEMP/verification-home"
@@ -634,6 +638,26 @@ jobs:
             skill_invocation="$skill_invocation $SKILL_COMMAND"
           fi
           skill_invocation="$skill_invocation $BASE_REF..$HEAD_REF"
+          query_handoff_lines=()
+          if [[ "$SKILL" == "product-graph" && "$SKILL_COMMAND" == "review run" ]]; then
+            mkdir -p "$QUERY_DIR"
+            query_file="$QUERY_DIR/outcomeeng-review-query.md"
+            printf '%s\n' \
+              "Pull-request Review context:" \
+              "- PR range: $BASE_REF..$HEAD_REF" \
+              "- Base ref: $BASE_REF" \
+              "- Head ref: $HEAD_REF" \
+              "- Changed files:" \
+              '```text' \
+              "$CHANGED_FILES" \
+              '```' \
+              > "$query_file"
+            query_handoff_lines=(
+              ""
+              "Review query context file:"
+              "- When assembling the isolated Verifier launch prompt, pass \`--query-output-file $query_file\` (no Change Graph script exists in this pull-request environment)."
+            )
+          fi
           prompt=$(printf '%s\n' \
             "Run \`$skill_invocation\` against this checked out pull request." \
             "" \
@@ -644,6 +668,7 @@ jobs:
             '```text' \
             "$CHANGED_FILES" \
             '```' \
+            "${query_handoff_lines[@]+"${query_handoff_lines[@]}"}" \
             "" \
             "Follow the skill's workflow for that command. Print the run token the command reports alone on the final line of your output.")
           cd "$GITHUB_WORKSPACE"
@@ -680,7 +705,7 @@ jobs:
               --no-session-persistence
               --plugin-dir "$SKILL_SOURCE_ROOT/$SKILL_PATH"
               --add-dir "$RUNNER_TEMP"
-              --tools "Read,Grep,Glob,Write,Bash,Agent,Skill"
+              --tools "Read,Grep,Glob,Write,Edit,Bash,Agent,Skill"
               --allowedTools "$allowed_tools_csv"
             )
             auth_env=()
