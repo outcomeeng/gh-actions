@@ -190,3 +190,20 @@ def test_resolve_sealed_review_run_emits_empty_reviewed_head_when_absent(
     result, emitted = _run_resolve(tmp_path, journal)
     assert result.returncode == 0, result.stderr
     assert "reviewed_head=\n" in emitted
+
+
+def test_gate_sanitizes_workflow_command_injection_in_error_output() -> None:
+    verdict = json.dumps(
+        {
+            "runToken": f"{RUN_TOKEN}\n::add-mask::secret",
+            "terminalStatus": "rejected\r\n::warning::injected",
+            "sealed": True,
+        }
+    )
+    result = _run_gate(verdict=verdict, reviewed_head=HEAD_SHA)
+    assert result.returncode != 0
+    lines = [line for line in result.stderr.splitlines() if line.strip()]
+    assert len(lines) == 1
+    assert lines[0].startswith("::error::")
+    assert "%0A::add-mask::secret" in lines[0]
+    assert "%0D%0A::warning::injected" in lines[0]

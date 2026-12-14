@@ -929,6 +929,13 @@ jobs:
           VERDICT: ${{ needs.run-verification.outputs.verdict }}
         run: |
           set -euo pipefail
+          sanitize_cmd() {
+            local s="$1"
+            s="${s//%/%25}"
+            s="${s//$'\r'/%0D}"
+            s="${s//$'\n'/%0A}"
+            printf '%s' "$s"
+          }
           if ! jq -e 'type == "object"' <<< "$VERDICT" >/dev/null 2>&1; then
             echo "::error::The sealed review verdict is not a JSON object." >&2
             exit 1
@@ -939,15 +946,20 @@ jobs:
           if [[ -z "$reviewed_head" ]]; then
             reviewed_head=$(jq -r '.headCommit // ""' <<< "$VERDICT")
           fi
+          safe_head_ref=$(sanitize_cmd "$HEAD_REF")
+          safe_reviewed_head=$(sanitize_cmd "$reviewed_head")
+          safe_token=$(sanitize_cmd "$token")
+          safe_scope=$(sanitize_cmd "$SCOPE")
+          safe_status=$(sanitize_cmd "$status")
           if [[ -z "$HEAD_REF" || -z "$reviewed_head" ]]; then
-            echo "::error::Cannot verify sealed review head against pull-request head (HEAD_REF='$HEAD_REF', reviewed_head='$reviewed_head')." >&2
+            echo "::error::Cannot verify sealed review head against pull-request head (HEAD_REF='$safe_head_ref', reviewed_head='$safe_reviewed_head')." >&2
             exit 1
           fi
           if [[ "$reviewed_head" != "$HEAD_REF" ]]; then
-            echo "::error::The sealed review run $token reviewed head $reviewed_head, which does not match pull-request head $HEAD_REF." >&2
+            echo "::error::The sealed review run $safe_token reviewed head $safe_reviewed_head, which does not match pull-request head $safe_head_ref." >&2
             exit 1
           fi
           if [[ "$status" != "approved" ]]; then
-            echo "::error::The sealed review run $token for $SCOPE finished with terminalStatus=$status (expected approved)." >&2
+            echo "::error::The sealed review run $safe_token for $safe_scope finished with terminalStatus=$safe_status (expected approved)." >&2
             exit 1
           fi
