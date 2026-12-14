@@ -387,6 +387,7 @@ jobs:
     outputs:
       scope: ${{ steps.review-run.outputs.scope }}
       verdict: ${{ steps.review-run.outputs.verdict }}
+      probe_artifact_uploaded: ${{ steps.upload-probe-result.outcome == 'success' && 'true' || 'false' }}
     steps:
       - name: Validate runner headroom
         env:
@@ -927,7 +928,9 @@ jobs:
           PLUGIN_BUILD_COMMIT: ${{ inputs.plugin_build_commit }}
           HEAD_REF: ${{ steps.diff-refs.outputs.head_ref }}
           TIMEOUT_MINUTES: ${{ inputs.timeout_minutes || '30' }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
           PLUGIN_BUILD_ROOT: ${{ runner.temp }}/plugin-build-probe
+          GH_ACTIONS_HOST_ROOT: ${{ runner.temp }}/gh-actions-probe-host
         run: |
           set -euo pipefail
           if ! [[ "$PLUGIN_BUILD_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]]; then
@@ -938,13 +941,23 @@ jobs:
             echo "::error::probe_image_digest must be pinned by full @sha256 digest (got '$PROBE_IMAGE_DIGEST')." >&2
             exit 1
           fi
-          rm -rf "$PLUGIN_BUILD_ROOT"
+          host_repo="${WORKFLOW_REF%%/.github/*}"
+          host_ref="${WORKFLOW_REF#*@}"
+          if ! [[ "$host_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || ! [[ "$host_ref" =~ ^[A-Za-z0-9._/@-]+$ ]] || [[ "$host_ref" == -* ]]; then
+            echo "::error::Cannot resolve pinned gh-actions host ref from workflow_ref '$WORKFLOW_REF'." >&2
+            exit 1
+          fi
+          rm -rf "$PLUGIN_BUILD_ROOT" "$GH_ACTIONS_HOST_ROOT"
           git init "$PLUGIN_BUILD_ROOT/source"
           git -C "$PLUGIN_BUILD_ROOT/source" remote add origin "https://github.com/outcomeeng/plugin-build.git"
           git -C "$PLUGIN_BUILD_ROOT/source" fetch --depth=1 origin "$PLUGIN_BUILD_COMMIT"
           git -C "$PLUGIN_BUILD_ROOT/source" checkout --detach FETCH_HEAD
+          git init "$GH_ACTIONS_HOST_ROOT/source"
+          git -C "$GH_ACTIONS_HOST_ROOT/source" remote add origin "https://github.com/${host_repo}.git"
+          git -C "$GH_ACTIONS_HOST_ROOT/source" fetch --depth=1 origin "$host_ref"
+          git -C "$GH_ACTIONS_HOST_ROOT/source" checkout --detach FETCH_HEAD
           timeout_sec=$((TIMEOUT_MINUTES * 60))
-          PYTHONPATH="$PLUGIN_BUILD_ROOT/source:$GITHUB_WORKSPACE${PYTHONPATH:+:$PYTHONPATH}" python3 -m gh_actions.ci_probes run-probe \
+          PYTHONPATH="$PLUGIN_BUILD_ROOT/source:$GH_ACTIONS_HOST_ROOT/source" python3 -m gh_actions.ci_probes run-probe \
             --image "$PROBE_IMAGE_DIGEST" \
             --workspace "$GITHUB_WORKSPACE" \
             --commit "$HEAD_REF" \
@@ -953,6 +966,7 @@ jobs:
             --output "$RUNNER_TEMP/probe-result.json"
 
       - name: Upload probe result artifact
+        id: upload-probe-result
         if: inputs.probe_mode == true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -1062,42 +1076,53 @@ jobs:
           GH_TOKEN="$SPX_VERDICT_TOKEN" gh pr comment "$SPX_VERDICT_PR" --repo "$SPX_VERDICT_REPO" --body-file "$body"
           echo "Posted the review verdict to the $SPX_VERDICT_SINK sink $SPX_VERDICT_REPO#$SPX_VERDICT_PR"
 
+  # Manifest signing is a standalone host-owned job with zero repository write
+  # permissions, zero consumer PR checkout, and zero untrusted code on PYTHONPATH.
+  sign-trial-manifest:
+    needs: run-verification
+    if: ${{ !cancelled() && inputs.spx_manifest_signing == true && needs.run-verification.outputs.probe_artifact_uploaded == 'true' }}
+    runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
+    permissions: {}
+    steps:
       - name: Download probe result artifact
-        if: inputs.spx_manifest_signing == true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: outcomeeng-probe-result-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/probe-artifacts
 
-      - name: Checkout repository for manifest signing
-        if: inputs.spx_manifest_signing == true
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-
       - name: Emit CI-signed spx trial manifest
-        if: inputs.spx_manifest_signing == true
         env:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PLUGIN_BUILD_COMMIT: ${{ inputs.plugin_build_commit }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
           SPX_MANIFEST_SIGNING_KEY: ${{ secrets.SPX_MANIFEST_SIGNING_KEY }}
           SIGN_ROOT: ${{ runner.temp }}/plugin-build-sign
+          GH_ACTIONS_HOST_ROOT: ${{ runner.temp }}/gh-actions-sign-host
         run: |
           set -euo pipefail
           if ! [[ "$PLUGIN_BUILD_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]]; then
             echo "::error::plugin_build_commit must be a full 40-character commit SHA of outcomeeng/plugin-build." >&2
             exit 1
           fi
-          rm -rf "$SIGN_ROOT"
+          host_repo="${WORKFLOW_REF%%/.github/*}"
+          host_ref="${WORKFLOW_REF#*@}"
+          if ! [[ "$host_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || ! [[ "$host_ref" =~ ^[A-Za-z0-9._/@-]+$ ]] || [[ "$host_ref" == -* ]]; then
+            echo "::error::Cannot resolve pinned gh-actions host ref from workflow_ref '$WORKFLOW_REF'." >&2
+            exit 1
+          fi
+          rm -rf "$SIGN_ROOT" "$GH_ACTIONS_HOST_ROOT"
           git init "$SIGN_ROOT/source"
           git -C "$SIGN_ROOT/source" remote add origin "https://github.com/outcomeeng/plugin-build.git"
           git -C "$SIGN_ROOT/source" fetch --depth=1 origin "$PLUGIN_BUILD_COMMIT"
           git -C "$SIGN_ROOT/source" checkout --detach FETCH_HEAD
+          git init "$GH_ACTIONS_HOST_ROOT/source"
+          git -C "$GH_ACTIONS_HOST_ROOT/source" remote add origin "https://github.com/${host_repo}.git"
+          git -C "$GH_ACTIONS_HOST_ROOT/source" fetch --depth=1 origin "$host_ref"
+          git -C "$GH_ACTIONS_HOST_ROOT/source" checkout --detach FETCH_HEAD
           mkdir -p "$RUNNER_TEMP/signed-manifest"
-          summary=$(PYTHONPATH="$SIGN_ROOT/source:$GITHUB_WORKSPACE${PYTHONPATH:+:$PYTHONPATH}" python3 -m gh_actions.ci_probes sign-manifest \
+          summary=$(PYTHONPATH="$SIGN_ROOT/source:$GH_ACTIONS_HOST_ROOT/source" python3 -m gh_actions.ci_probes sign-manifest \
             --probe-result "$RUNNER_TEMP/probe-artifacts/probe-result.json" \
             --manifest-out "$RUNNER_TEMP/signed-manifest/trial-manifest.json" \
             --ledger-path "$RUNNER_TEMP/signed-manifest/attempt-ledger.jsonl" \
@@ -1113,7 +1138,6 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload signed trial manifest and attempt ledger
-        if: inputs.spx_manifest_signing == true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: outcomeeng-signed-trial-manifest-${{ github.run_id }}-${{ github.run_attempt }}
