@@ -14,6 +14,9 @@
       "beta-and-release-lanes": {
         "verdict": "not-run"
       },
+      "caller-model-documentation-current": {
+        "verdict": "not-run"
+      },
       "claude-workflow-presence-guard": {
         "verdict": "not-run"
       },

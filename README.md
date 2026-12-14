@@ -157,7 +157,7 @@ The Claude-compatible variants are direct, self-contained reusables. They do not
 | `trigger_phrase`      | `@outcomeeng` / `@claude` | Text that triggers the workflow (also forwarded to the action). Default is `@outcomeeng` on `outcomeeng.yml`, `@claude` on `claude.yml`. |
 | `concurrency_cancel`  | `true`                    | Cancel in-progress runs on new mention                                                                                                   |
 | `custom_prompt`       | (empty)                   | Override default behavior with a custom prompt                                                                                           |
-| `model`               | (empty)                   | Claude model id (e.g. `claude-opus-4-7`); folded into `claude_args` as `--model`. Empty = action default                                 |
+| `model`               | (empty)                   | Claude model id (e.g. `sonnet` or `claude-sonnet-5-5`); folded into `claude_args` as `--model`. Empty = action default                  |
 | `claude_args`         | (empty)                   | Extra Claude Code CLI args (e.g. `--max-turns 20 --allowed-tools "Bash(gh pr comment:*)"`)                                               |
 | `use_bedrock`         | `false`                   | Route Claude through Amazon Bedrock (caller handles AWS auth via `additional_env`)                                                       |
 | `use_vertex`          | `false`                   | Route Claude through Google Vertex AI (caller handles GCP auth via `additional_env`)                                                     |
@@ -202,7 +202,7 @@ The Claude-compatible variants are direct, self-contained reusables. They do not
 | `ref`                  | required             | Skill source ref. Production callers pass a full commit SHA; branch refs require the beta-preview exception. |
 | `skill_path`           | (empty)              | Plugin directory at `ref`. Empty = `claude/product-graph` or `codex/product-graph` for `product-graph` only. |
 | `agent`                | `claude-code`        | Agent adapter. Supported values: `claude-code`, `codex`.                                                     |
-| `model`                | (empty)              | Model id for the selected adapter. Empty = CLI default.                                                      |
+| `model`                | (empty)              | Model id for the selected adapter. Empty = explicit verification default (`sonnet` for `claude-code`, `gpt-6.2-sol` for `codex`).            |
 | `paths`                | (empty)              | Optional newline-separated changed-path globs. Empty = every PR change is in scope.                          |
 | `concurrency_suffix`   | (empty)              | Optional discriminator when one caller runs the same skill more than once on a PR.                           |
 | `allow_branch_preview` | `false`              | Allows a same-repo beta caller with the marker comment to use a floating skill ref.                          |
@@ -229,13 +229,13 @@ Mention workflow (`outcomeeng.yml`):
 | `OUTCOMEENG_TRIGGER_PHRASE`      | `trigger_phrase`      | `@outcomeeng`    | Mention text the workflow listens for. The reusable's authorize job rejects empty or whitespace-only values with a clear error. |
 | `OUTCOMEENG_CONCURRENCY_CANCEL`  | `concurrency_cancel`  | `true`           | Set the string `'false'` to opt out of cancel-on-new. Any other value preserves cancel behavior.                                |
 | `OUTCOMEENG_TIMEOUT_MINUTES`     | `timeout_minutes`     | `'30'`           | Wall-clock budget in minutes (quoted string).                                                                                   |
-| `OUTCOMEENG_MODEL`               | `model`               | (action default) | Claude model id (e.g. `claude-opus-4-7`); folded into `claude_args` as `--model <id>`.                                          |
+| `OUTCOMEENG_MODEL`               | `model`               | (action default) | Claude model id (e.g. `sonnet` or `claude-sonnet-5-5`); folded into `claude_args` as `--model <id>`.                            |
 | `OUTCOMEENG_CLAUDE_ARGS`         | `claude_args`         | (empty)          | Extra CLI args, e.g. `--max-turns 20 --allowed-tools "Read,Grep,Bash(gh pr:*)"`.                                                |
 | `OUTCOMEENG_CUSTOM_PROMPT`       | `custom_prompt`       | (empty)          | Single-line custom prompt. Multi-line prompts are awkward in repo vars; edit the workflow file directly for those.              |
 | `OUTCOMEENG_USE_PROJECT_PLUGINS` | `use_project_plugins` | `false`          | Set `'true'` to install plugins declared in `.claude/settings.json`. Any other value (or unset) keeps the default off.          |
 | `OUTCOMEENG_SHOW_FULL_OUTPUT`    | `show_full_output`    | `false`          | Set `'true'` to stream per-turn JSON to the job log. WARNING: may expose secrets in tool outputs. Debug only.                   |
 
-Verification host (`outcomeeng-verification.yml`): every input in [Verification host inputs](#verification-host-inputs-outcomeeng-verificationyml) reads `vars.OUTCOMEENG_VERIFICATION_<INPUT>`, such as `OUTCOMEENG_VERIFICATION_TIMEOUT_MINUTES` for `timeout_minutes`; `ref` reads `OUTCOMEENG_VERIFICATION_SKILL_REF`.
+Verification host (`outcomeeng-verification.yml`): every input in [Verification host inputs](#verification-host-inputs-outcomeeng-verificationyml) reads `vars.OUTCOMEENG_VERIFICATION_<INPUT>`, such as `OUTCOMEENG_VERIFICATION_MODEL` (overriding the explicit verification default `sonnet` for `claude-code` or `gpt-6.2-sol` for `codex`) and `OUTCOMEENG_VERIFICATION_TIMEOUT_MINUTES` for `timeout_minutes`; `ref` reads `OUTCOMEENG_VERIFICATION_SKILL_REF`.
 
 Mention workflow (`claude.yml`):
 

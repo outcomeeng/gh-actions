@@ -75,7 +75,7 @@ jobs:
       # runtime. Typed as a string so quoted forms pass through unchanged.
       timeout_minutes: ${{ vars.OUTCOMEENG_TIMEOUT_MINUTES || '30' }}
 
-      # Claude model id (e.g. `claude-opus-4-7`). Empty = action default.
+      # Claude model id (e.g. `sonnet` or `claude-sonnet-5-5`). Empty = action default.
       # Folded into claude_args as `--model <id>`.
       model: ${{ vars.OUTCOMEENG_MODEL || '' }}
 

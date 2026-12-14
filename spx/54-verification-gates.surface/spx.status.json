@@ -23,6 +23,9 @@
       },
       "verification-host-contract": {
         "verdict": "not-run"
+      },
+      "verification-model-and-cli-defaults": {
+        "verdict": "not-run"
       }
     }
   }

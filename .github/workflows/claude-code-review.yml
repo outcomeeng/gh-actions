@@ -50,7 +50,7 @@ on:
         type: string
         default: ""
       model:
-        description: "Claude model to use, e.g. claude-opus-4-7. Folded into claude_args as --model. Empty means defer to the action's default."
+        description: "Claude model to use, e.g. sonnet or claude-sonnet-5-5. Folded into claude_args as --model. Empty means defer to the action's default."
         type: string
         default: ""
       claude_args:
