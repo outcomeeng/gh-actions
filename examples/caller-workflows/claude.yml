@@ -59,7 +59,7 @@ jobs:
       # Wall-clock budget (minutes) for the Run Claude Code step.
       timeout_minutes: ${{ vars.OUTCOMEENG_CLAUDE_TIMEOUT_MINUTES || '30' }}
 
-      # Claude model id (e.g. `claude-opus-4-7`). Empty = action default.
+      # Claude model id (e.g. `sonnet` or `claude-sonnet-5-5`). Empty = action default.
       model: ${{ vars.OUTCOMEENG_CLAUDE_MODEL || '' }}
 
       # Extra Claude Code CLI args appended verbatim.

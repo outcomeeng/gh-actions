@@ -69,7 +69,8 @@ jobs:
       # Agent adapter. Supported values: claude-code, codex.
       agent: ${{ vars.OUTCOMEENG_VERIFICATION_AGENT || 'claude-code' }}
 
-      # Model id for the selected adapter. Empty = CLI default.
+      # Model id for the selected adapter. Empty = explicit verification default
+      # (`sonnet` for `claude-code`, `gpt-6.2-sol` for `codex`).
       model: ${{ vars.OUTCOMEENG_VERIFICATION_MODEL || '' }}
 
       # Optional newline-separated changed-path globs. Empty = every PR
@@ -84,8 +85,8 @@ jobs:
       # outcomeeng/spx and the npm version of each agent CLI. Renovate updates
       # these fallbacks together with the reusable workflow's defaults.
       spx_commit: ${{ vars.OUTCOMEENG_VERIFICATION_SPX_COMMIT || 'acd7b19b243055f04a326b5e0c67f5d3818b42ed' }} # renovate: branch=main datasource=git-refs depName=outcomeeng/spx
-      claude_code_version: ${{ vars.OUTCOMEENG_VERIFICATION_CLAUDE_CODE_VERSION || '2.1.337' }} # renovate: datasource=npm depName=@anthropic-ai/claude-code
-      codex_version: ${{ vars.OUTCOMEENG_VERIFICATION_CODEX_VERSION || '0.174.0' }} # renovate: datasource=npm depName=@openai/codex
+      claude_code_version: ${{ vars.OUTCOMEENG_VERIFICATION_CLAUDE_CODE_VERSION || '2.1.346' }} # renovate: datasource=npm depName=@anthropic-ai/claude-code
+      codex_version: ${{ vars.OUTCOMEENG_VERIFICATION_CODEX_VERSION || '0.177.4' }} # renovate: datasource=npm depName=@openai/codex
 
       # Wall-clock budget (minutes) for the verification skill run.
       timeout_minutes: ${{ vars.OUTCOMEENG_VERIFICATION_TIMEOUT_MINUTES || '30' }}

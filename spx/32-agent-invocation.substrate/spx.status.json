@@ -14,6 +14,9 @@
       },
       "tests/test_plugin-derivation.compliance.l1.py": {
         "verdict": "not-run"
+      },
+      "tests/test_verification-model-default-resolution.compliance.l1.py": {
+        "verdict": "not-run"
       }
     },
     "audit": {
@@ -30,6 +33,9 @@
         "verdict": "not-run"
       },
       "no-openai-platform-api-key": {
+        "verdict": "not-run"
+      },
+      "no-stale-model-examples": {
         "verdict": "not-run"
       },
       "no-surface-agent-bypass": {
