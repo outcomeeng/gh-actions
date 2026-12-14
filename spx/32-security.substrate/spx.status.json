@@ -9,6 +9,9 @@
       "tests/test_collaborator-permission-agreement.compliance.l1.py": {
         "verdict": "not-run"
       },
+      "tests/test_repo-root-scripts-rejection.compliance.l1.py": {
+        "verdict": "not-run"
+      },
       "tests/test_runner-dependencies-agreement.compliance.l1.py": {
         "verdict": "not-run"
       }
@@ -24,6 +27,9 @@
         "verdict": "not-run"
       },
       "full-sha-uses-pinning": {
+        "verdict": "not-run"
+      },
+      "hardened-container-fallback-posture": {
         "verdict": "not-run"
       },
       "least-privilege-permissions": {

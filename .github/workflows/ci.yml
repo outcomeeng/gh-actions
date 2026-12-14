@@ -25,6 +25,29 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Reject repository-root scripts directory
+        env:
+          CHANGED_FILES: ""
+        run: |
+          set -euo pipefail
+          paths="$CHANGED_FILES"
+          if [[ -z "$paths" ]]; then
+            paths=$(git ls-files)
+          fi
+          offending=()
+          while IFS= read -r file; do
+            [[ -z "$file" ]] && continue
+            if [[ "$file" == scripts/* ]]; then
+              offending+=("$file")
+            fi
+          done <<< "$paths"
+          if ((${#offending[@]} > 0)); then
+            for bad in "${offending[@]}"; do
+              echo "::error::Repository-root scripts/ path is forbidden: $bad" >&2
+            done
+            exit 1
+          fi
+
       # Install actionlint by downloading the release archive AND the official
       # checksums manifest from the same release, then verifying with sha256sum.
       # Renovate tracks ACTIONLINT_VERSION via the customManagers rule in
