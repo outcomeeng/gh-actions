@@ -280,6 +280,80 @@ def check_example(
                     message=f"timeout_minutes fallback is {reusable_fallback}, expected manifest {workflow.timeout_default}",
                 )
             )
+    drifts.extend(check_skill_markdown_not_skipped(text, workflow.example))
+    job_timeout = read_reusable_job_timeout(repo_root, workflow)
+    if job_timeout is not None and int(workflow.timeout_default) >= job_timeout:
+        drifts.append(
+            Drift(
+                path=Path(workflow.reusable),
+                message=(
+                    f"job timeout-minutes ({job_timeout}) must exceed "
+                    f"timeout_minutes default ({workflow.timeout_default}) for positive runner headroom"
+                ),
+            )
+        )
+    return drifts
+
+
+def read_reusable_job_timeout(repo_root: Path, workflow: CallerWorkflow) -> int | None:
+    """Return the job-level timeout-minutes declared on the reusable workflow's agent job, or None if absent."""
+    parsed = yaml.safe_load((repo_root / workflow.reusable).read_text(encoding="utf-8"))
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("jobs"), dict):
+        return None
+    timeouts: list[int] = []
+    for job_cfg in parsed["jobs"].values():
+        if not isinstance(job_cfg, dict):
+            continue
+        raw_timeout = job_cfg.get("timeout-minutes")
+        if isinstance(raw_timeout, int) and not isinstance(raw_timeout, bool):
+            timeouts.append(raw_timeout)
+    if not timeouts:
+        return None
+    return max(timeouts)
+
+
+def check_skill_markdown_not_skipped(text: str, path: Path) -> list[Drift]:
+    """Ensure caller workflow paths-ignore never skips SKILL.md or references/*.md."""
+    try:
+        parsed = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return []
+    if not isinstance(parsed, dict):
+        return []
+    on_block = parsed.get("on") or parsed.get(True)
+    if not isinstance(on_block, dict):
+        return []
+    drifts: list[Drift] = []
+    for event_name, event_cfg in on_block.items():
+        if not isinstance(event_cfg, dict):
+            continue
+        raw_ignore = event_cfg.get("paths-ignore")
+        if not isinstance(raw_ignore, list):
+            continue
+        patterns = [str(p).strip() for p in raw_ignore if isinstance(p, str)]
+        broad_md = any(p in {"*.md", "**/*.md", "**.md"} for p in patterns)
+        direct_skill_skip = any(
+            not p.startswith("!")
+            and ("SKILL.md" in p or "references/" in p)
+            for p in patterns
+        )
+        negates_skill = any(
+            p in {"!**/SKILL.md", "!SKILL.md"} for p in patterns
+        )
+        negates_refs = any(
+            p in {"!**/references/*.md", "!references/*.md", "!**/references/**/*.md"}
+            for p in patterns
+        )
+        if direct_skill_skip or (broad_md and not (negates_skill and negates_refs)):
+            drifts.append(
+                Drift(
+                    path=path,
+                    message=(
+                        f"on.{event_name}.paths-ignore skips SKILL.md or references/*.md; "
+                        "exclude them explicitly from markdown-only skips"
+                    ),
+                )
+            )
     return drifts
 
 
