@@ -33,7 +33,7 @@ CAN adopt a reusable workflow by copying a SHA-pinned caller stub, setting one s
 - beta-and-release-lanes: ALWAYS: the distribution surface documents two consumer lanes: a beta lane that deliberately uses `@main` with an explicit `# BETA TESTER:` marker, and a release lane that uses a full-length SHA with trailing `# main` for Renovate-managed production consumers.
 - shareable-renovate-preset: ALWAYS: production consumers receive a shareable Renovate preset for `outcomeeng/gh-actions` reusable pins so copied caller workflows get grouped, SHA-pinned update PRs without each consumer inventing dependency-update policy.
 - no-unmarked-mutable-caller-pin: NEVER: a shipped caller template pins a mutable ref (`@main` / `@v1`) except under the documented beta-tester exception carrying an explicit `# BETA TESTER:` marker comment.
-- caller-model-documentation-current: ALWAYS: `README.md` and `examples/caller-workflows/` document current Claude model examples (zero `claude-opus-4-7` references) and document the explicit verification model default alongside the `OUTCOMEENG_VERIFICATION_MODEL` repository-variable override.
+- caller-model-documentation-current: ALWAYS: `README.md` and `examples/caller-workflows/` document current Claude model examples (zero `claude-opus-4-7` references), document the explicit verification model default alongside the `OUTCOMEENG_VERIFICATION_MODEL` repository-variable override, and keep `examples/caller-workflows/outcomeeng-verification.yml`'s Renovate-tracked CLI version fallbacks (`OUTCOMEENG_VERIFICATION_CLAUDE_CODE_VERSION`, `OUTCOMEENG_VERIFICATION_CODEX_VERSION`) in parity with `.github/workflows/outcomeeng-verification.yml`'s defaults (`>= 2.1.346` and `>= 0.177.4`).
 
 ### Audit: secret provisioning
 
