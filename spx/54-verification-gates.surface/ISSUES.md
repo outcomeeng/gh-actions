@@ -79,13 +79,16 @@ The pull-request comment then carries the verdict with no findings, so a
 `rejected` review with many findings reaches the pull request without the
 findings that reject it. That breaks `sealed-review-output-preserved` in
 [`spx/54-verification-gates.surface/15-verification-host.pdr.md`](spx/54-verification-gates.surface/15-verification-host.pdr.md):
-the host alters the sealed verdict in place of persisting and rendering it
+the host alters the sealed verdict instead of persisting and rendering it
 verbatim. The full journal still reaches the job summary, but the summary is not
 the persistence boundary that
 [`spx/54-verification-gates.surface/verification-gates.spec.md`](spx/54-verification-gates.surface/verification-gates.spec.md)
 (`review-verdict-posted`) names.
 
 The 60000-byte bound exists because one pull-request comment holds at most
-65536 characters. Resolve by persisting the complete verdict, for example
-across more than one comment or through a rendered verdict the comment links to
-in full, without removing any finding from the persisted record.
+65536 characters. It is measured on the pretty-printed verdict while the comment
+carries the compact form, so the findings drop before the comment would reach
+that limit. Resolve by persisting the complete verdict without removing any
+finding, for example through one comment that links to the rendered verdict in
+full; splitting it across several comments would first need
+`review-verdict-posted`, which names one comment, amended.
