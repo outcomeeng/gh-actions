@@ -57,7 +57,7 @@ on:
       spx_commit:
         description: "Full 40-character commit SHA of outcomeeng/spx to build and install."
         type: string
-        default: "52f991577ff48f459fc088e841063c6bfaa3f83c" # renovate: branch=main datasource=git-refs depName=outcomeeng/spx
+        default: "d118464216729288780d6a0ae5b7c822918ed263" # renovate: branch=main datasource=git-refs depName=outcomeeng/spx
       claude_code_version:
         description: "Version of @anthropic-ai/claude-code to install."
         type: string
