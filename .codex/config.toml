@@ -1,15 +1,6 @@
-# Mirrors .claude/settings.json for this repository.
+# Project-layer plugin enablements for this repository.
 # Global config keeps installed plugins available but disabled by default; this
 # project layer enables the repository-specific allowlist.
-
-[plugins."product-graph@outcomeeng"]
-enabled = true
-
-[plugins."change-graph@outcomeeng"]
-enabled = true
-
-[plugins."skill@outcomeeng"]
-enabled = true
 
 # SonarQube plugin is installed for the repository agent config.
 [plugins."sonarqube@claude-plugins-official"]
