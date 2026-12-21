@@ -30,9 +30,10 @@ jobs:
       # reusable input is typed as string so `vars.*` (always a string) and
       # the quoted fallback both pass through unchanged.
       timeout_minutes: ${{ vars.OUTCOMEENG_TIMEOUT_MINUTES || '30' }}
-      # gh-actions has no .claude/settings.json, and `use_project_plugins`
-      # defaults to false on `outcomeeng.yml`, so this self-test exercises the
-      # trigger/auth plumbing without installing project plugins. To exercise
-      # the plugin-install path end-to-end, set `use_project_plugins: true`
-      # below AND add a `.claude/settings.json` that lists the plugins under
-      # `enabledPlugins` and their marketplaces under `extraKnownMarketplaces`.
+      # gh-actions's own .claude/settings.json enables prose@outcomeeng and
+      # product-tree@outcomeeng, but `use_project_plugins` defaults to false on
+      # `outcomeeng.yml`, so this self-test exercises the trigger/auth
+      # plumbing without installing project plugins. To exercise the
+      # plugin-install path end-to-end, set `use_project_plugins: true`
+      # below AND register marketplaces under `extraKnownMarketplaces` in
+      # `.claude/settings.json`.
