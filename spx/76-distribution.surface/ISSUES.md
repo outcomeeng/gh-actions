@@ -110,17 +110,14 @@ independently recorded when initializing the test repository.
 
 `examples/caller-workflows/outcomeeng-verification.yml` falls back to
 `claude_code_version` `2.1.346` and `codex_version` `0.177.4`.
-`.github/workflows/outcomeeng-verification.yml` defaults to `2.1.353` and
-`0.179.0`, since Renovate's #126 and #128 moved only the reusable. That breaks
-the parity clause of `caller-model-documentation-current`, which keeps those
-two fallbacks equal to the reusable's defaults.
+`.github/workflows/outcomeeng-verification.yml` defaults to `2.1.355` and
+`0.179.0`, since Renovate's #126, #128 and #131 moved only the reusable. That
+breaks the parity clause of `caller-model-documentation-current`, which keeps
+those two fallbacks equal to the reusable's defaults.
 
-The cause is the one outcomeeng/changes#1950 carries for `spx_commit`:
-Renovate's `config:recommended` ignores `**/examples/**`, so it never updates
-the template. #1950 makes Renovate read the template, so later updates move
-both copies. It restores parity for `spx_commit` only, and leaves today's
-Claude Code and Codex drift in place.
+The cause is gone: `renovate.json` no longer ignores `**/examples/**`, so
+Renovate reads both fallbacks in the template. The version lag remains until
+an update moves them.
 
 **Settled when** the template's `claude_code_version` and `codex_version`
-fallbacks equal the reusable's defaults, and Renovate moves both copies in the
-same update.
+fallbacks equal the reusable's defaults.
