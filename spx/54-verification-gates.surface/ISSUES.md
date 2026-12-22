@@ -92,3 +92,28 @@ that limit. Resolve by persisting the complete verdict without removing any
 finding, for example through one comment that links to the rendered verdict in
 full; splitting it across several comments would first need
 `review-verdict-posted`, which names one comment, amended.
+
+## 4. A verification run does not state the model id its session ran
+
+`.github/workflows/outcomeeng-verification.yml` logs the installed CLI version
+through `claude --version` or `codex --version`. For the model, it logs only the
+requested value. With an empty `model` input, a Claude Code run logs
+`MODEL: sonnet`, which is an alias. The
+[verification run of pull request 132](https://github.com/outcomeeng/gh-actions/actions/runs/51009402319)
+logs `2.1.355 (Claude Code)` and `MODEL: sonnet`, and names no model id. Nobody
+can confirm from a run which model judged a review.
+
+The host calls `claude --print` with its default text output, which carries no
+model id. The Claude Code documentation names two outputs that do: the `model` of
+the `system/init` event under `--output-format stream-json`, and the per-model
+`modelUsage` of the result message, which also covers subagents. What
+`codex exec` reports has not been checked.
+
+Resolve when a verification run states, for each supported agent, the model id
+its session reports beside the installed CLI version. Step
+`Run verification skill` then reads structured output, and step
+`Resolve sealed review run` still finds the run token in the agent's final text.
+`verification-model-and-cli-defaults` in
+[`spx/54-verification-gates.surface/verification-gates.spec.md`](spx/54-verification-gates.surface/verification-gates.spec.md)
+covers the model a run requests, so the reported model needs an Assertion of its
+own.
