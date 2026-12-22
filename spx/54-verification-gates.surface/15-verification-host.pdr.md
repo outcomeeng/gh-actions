@@ -8,7 +8,8 @@ CAN RELY ON an agent-agnostic pull-request verification surface that executes ca
 
 ### Audit: caller contract and skill selection
 
-- caller-inputs: ALWAYS: the verification host exposes `skill`, `skill_command`, `ref`, `skill_path`, `agent`, and `model` as caller inputs, with `agent` defaulting to the Claude Code agent.
+- caller-inputs: ALWAYS: the verification host exposes `skill`, `skill_command`, `ref`, `skill_path`, `agent`, `model`, and `preflight` as caller inputs, with `agent` defaulting to the Claude Code agent and `preflight` defaulting to none.
+- preflight-script-path: ALWAYS: the `preflight` caller input names a script inside the caller's repository by its path relative to the repository root, and the verification host treats an absolute path, a path that leaves the repository, or a path with no file at the pull-request head as a preflight that did not succeed.
 - marketplace-skill-judgment: ALWAYS: the verification host installs the verdict skill from a marketplace at the caller-supplied `ref` and invokes it with zero host-authored prompt, taxonomy, finding shape, or arbiter logic of its own.
 - full-sha-skill-ref-pinning: ALWAYS: production callers pin the skill source `ref` by full-length commit SHA under the supply-chain discipline of [`spx/32-security.substrate/security.spec.md`](spx/32-security.substrate/security.spec.md), admitting a floating branch or tag ref only for a same-repo preview caller opting in with `allow_branch_preview` and carrying the `# BETA TESTER:` marker.
 - sealed-review-output-preserved: NEVER: the verification host alters a skill's sealed verdict or invents findings of its own — the review gate's verdict is the Review run the review command seals (`approved` or `rejected`), which the host persists to the pull request and renders verbatim as governed in `outcomeeng/plugins-src` (`spx/61-verification.domain/41-review.capability` and `spx/61-verification.domain/15-verification-runs.adr.md`).
