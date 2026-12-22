@@ -23,17 +23,6 @@ harness under `gh_actions_testing/harnesses/`, the violating payloads and
 shared values come from `gh_actions_testing/` generators or fixtures, and the
 test file holds only assertions over them.
 
-## 2. Release-lane caller templates await post-merge SHA re-pin after rename
-
-`examples/caller-workflows/manifest.yaml` keeps `default_expected_sha` at
-`f1fb76a6599b6c3baae97c9bf0a38431108cfa78` until the rename to
-`outcomeeng.yml` and `outcomeeng-verification.yml` merges to `main`, because
-the merge commit SHA does not exist before merge.
-
-**Settled when** a post-merge follow-up updates `default_expected_sha` in
-`examples/caller-workflows/manifest.yaml` to the merged `main` commit and
-re-renders the caller templates and README release-lane snippets.
-
 ## 3. L1 compliance test performs `tmp_path` filesystem I/O and `git` subprocesses
 
 `spx/76-distribution.surface/tests/test_caller-workflows.compliance.l1.py`
