@@ -6,8 +6,9 @@
 builds its violating payloads, manifest text, reusable-workflow text, README
 text, and shared values (`EXPECTED_SHA`, `OTHER_SHA`, the `'15'` timeout) in
 test-file helpers (`_example_text`, `_manifest_text`, `_write_reusable`,
-`_write_workflow_call`, `_write_readme`, `_init_git_repo`). About fifteen tests
-repeat the same temporary caller-workspace scaffolding and git-repo setup.
+`_write_workflow_call`, `_write_readme`, `_init_git_repo`). Nineteen tests repeat
+the same temporary caller-workspace scaffolding, and five repeat the git-repo
+setup.
 
 [`spx/21-self-test-harness.substrate/15-evidence-model.adr.md`](spx/21-self-test-harness.substrate/15-evidence-model.adr.md) places the `gh_actions` package's test
 infrastructure — harnesses, generators, and inert fixtures — at
