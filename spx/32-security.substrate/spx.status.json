@@ -32,6 +32,9 @@
       "no-run-interpolation": {
         "verdict": "not-run"
       },
+      "renovate-reads-caller-templates": {
+        "verdict": "not-run"
+      },
       "sanitized-subprocess-containment": {
         "verdict": "not-run"
       },
