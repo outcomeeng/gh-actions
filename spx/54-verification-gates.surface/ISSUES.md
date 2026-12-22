@@ -126,20 +126,19 @@ comes from the Node release that `actions/setup-node` installs. Node 26 no longe
 ships it: the official linux-x64 archive of Node 24.24.0 contains `bin/corepack`,
 and the archive of Node 26.15.1 contains only `node`, `npm` and `npx` in `bin/`.
 
-On Node 26, the step would use the `corepack` that the runner image brings with
-its own preinstalled Node. On 2026-12-22, that Node is version 22 on
+On Node 26, the step would use the `corepack` that GitHub's Ubuntu runner images
+bring with their own preinstalled Node. On 2026-12-22, that Node is version 22 on
 [Ubuntu 24.04](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)
 and 24 on
 [Ubuntu 26.04](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md).
-It would fail, before the agent starts, on an image whose Node ships no Corepack
-and on a caller's runner that has none. The callers on such a runner would then
-lose their verification. This workflow has not been run on Node 26. Renovate's
-own pull requests do not show the result, because the agent jobs are skipped on
-them.
+On Node 26, `Install spx` would fail, before the agent starts, on a runner that
+provides no `corepack` of its own. Callers that choose such a runner would then
+lose their verification. This workflow has not been run on Node 26. The checks on
+Renovate's own pull requests do not show whether `Install spx` works on Node 26,
+because the agent jobs are skipped on them.
 
-`renovate.json` holds Node below 25 for the workflows until the step no longer
-depends on the image. Node 24 is in maintenance and is supported until
-2028-04-30.
+`renovate.json` holds Node below 25 for the workflows. Node 24 is in maintenance
+and is supported until 2028-04-30.
 
 Resolve when the host builds `spx` with no Corepack from the runner image, a
 verification run completes on Node 26, and the hold in `renovate.json` is gone.
