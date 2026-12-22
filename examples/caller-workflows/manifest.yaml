@@ -23,3 +23,4 @@ workflows:
     reusable: .github/workflows/outcomeeng-verification.yml
     timeout_var: OUTCOMEENG_VERIFICATION_TIMEOUT_MINUTES
     timeout_default: "30"
+    spx_commit_var: OUTCOMEENG_VERIFICATION_SPX_COMMIT

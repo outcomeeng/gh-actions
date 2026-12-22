@@ -2,11 +2,15 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from gh_actions import caller_workflows
 
 EXPECTED_SHA = "a" * 40
 OTHER_SHA = "b" * 40
+VERIFICATION_EXAMPLE = Path("examples/caller-workflows/outcomeeng-verification.yml")
+VERIFICATION_REUSABLE = Path(".github/workflows/outcomeeng-verification.yml")
+VERIFICATION_SPX_VAR = "OUTCOMEENG_VERIFICATION_SPX_COMMIT"
 
 
 def test_caller_workflow_outputs_match_manifest() -> None:
@@ -131,9 +135,7 @@ def test_drift_rejects_tracked_ref_comment_prefix_match(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    drifts = caller_workflows.check_example(
-        tmp_path, manifest, workflow, EXPECTED_SHA
-    )
+    drifts = caller_workflows.check_example(tmp_path, manifest, workflow, EXPECTED_SHA)
 
     assert drifts == [
         caller_workflows.Drift(
@@ -437,6 +439,56 @@ def test_workspace_reports_reusable_timeout_fallback_drift(tmp_path: Path) -> No
     ]
 
 
+def test_verification_template_spx_commit_equals_reusable_default() -> None:
+    repo_root = caller_workflows.find_repo_root(Path.cwd())
+    default = _reusable_spx_commit(repo_root)
+    jobs = yaml.safe_load(
+        (repo_root / VERIFICATION_EXAMPLE).read_text(encoding="utf-8")
+    )["jobs"]
+
+    assert [job["with"]["spx_commit"] for job in jobs.values()] == [
+        f"${{{{ vars.{VERIFICATION_SPX_VAR} || '{default}' }}}}"
+    ]
+
+
+@pytest.mark.parametrize("drifted", [VERIFICATION_EXAMPLE, VERIFICATION_REUSABLE])
+def test_drift_reports_spx_commit_mismatch(tmp_path: Path, drifted: Path) -> None:
+    values = _copy_verification_pair(tmp_path)
+    _replace_in(tmp_path / drifted, values[drifted], OTHER_SHA)
+    values[drifted] = OTHER_SHA
+
+    assert _verification_drifts(tmp_path) == [
+        caller_workflows.Drift(
+            path=VERIFICATION_EXAMPLE,
+            message=(
+                f"vars.{VERIFICATION_SPX_VAR} defaults to {values[VERIFICATION_EXAMPLE]}, "
+                f"expected {VERIFICATION_REUSABLE} default {values[VERIFICATION_REUSABLE]}"
+            ),
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stripped", "message"),
+    [
+        (
+            VERIFICATION_EXAMPLE,
+            f"missing spx_commit fallback for vars.{VERIFICATION_SPX_VAR}",
+        ),
+        (VERIFICATION_REUSABLE, "missing full-SHA spx_commit default"),
+    ],
+)
+def test_drift_reports_missing_spx_commit(
+    tmp_path: Path, stripped: Path, message: str
+) -> None:
+    values = _copy_verification_pair(tmp_path)
+    _replace_in(tmp_path / stripped, values[stripped], "")
+
+    assert _verification_drifts(tmp_path) == [
+        caller_workflows.Drift(path=stripped, message=message)
+    ]
+
+
 def test_write_workspace_updates_examples_and_manifest(tmp_path: Path) -> None:
     workflow = _workflow(Path("examples/caller-workflows/example.yml"))
     examples_dir = _write_workspace_fixture(tmp_path, workflow, EXPECTED_SHA)
@@ -454,6 +506,43 @@ def test_write_workspace_updates_examples_and_manifest(tmp_path: Path) -> None:
     assert f"@{OTHER_SHA} # main" in (
         tmp_path / caller_workflows.README_PATH
     ).read_text(encoding="utf-8")
+
+
+def _reusable_spx_commit(repo_root: Path) -> str:
+    reusable = yaml.safe_load(
+        (repo_root / VERIFICATION_REUSABLE).read_text(encoding="utf-8")
+    )
+    # YAML 1.1 reads the workflow's bare `on` key as the boolean True.
+    return str(reusable[True]["workflow_call"]["inputs"]["spx_commit"]["default"])
+
+
+def _copy_verification_pair(tmp_path: Path) -> dict[Path, str]:
+    repo_root = caller_workflows.find_repo_root(Path.cwd())
+    default = _reusable_spx_commit(repo_root)
+    for path in (VERIFICATION_EXAMPLE, VERIFICATION_REUSABLE):
+        (tmp_path / path).parent.mkdir(parents=True)
+        (tmp_path / path).write_text(
+            (repo_root / path).read_text(encoding="utf-8"), encoding="utf-8"
+        )
+    return {VERIFICATION_EXAMPLE: default, VERIFICATION_REUSABLE: default}
+
+
+def _replace_in(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text, f"{path} does not hold {old}"
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def _verification_drifts(tmp_path: Path) -> list[caller_workflows.Drift]:
+    manifest = caller_workflows.load_manifest(
+        caller_workflows.find_repo_root(Path.cwd())
+    )
+    workflow = next(
+        item for item in manifest.workflows if item.example == VERIFICATION_EXAMPLE
+    )
+    return caller_workflows.check_example(
+        tmp_path, manifest, workflow, manifest.default_expected_sha
+    )
 
 
 def _workflow(example: Path = Path("example.yml")) -> caller_workflows.CallerWorkflow:
