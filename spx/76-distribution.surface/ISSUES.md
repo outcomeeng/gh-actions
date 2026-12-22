@@ -53,6 +53,7 @@ file covers only pure in-memory parsing and validation logic.
 
 `spx/76-distribution.surface/tests/test_caller-workflows.compliance.l1.py`
 carries pre-existing test-evidence defects at `e4703d43`:
+
 - `test_write_workspace_updates_examples_and_manifest` calls `write_workspace`
   directly rather than invoking `main(["--write", ...])` (`partial-coupling`).
 - `test_manifest_parser_rejects_invalid_yaml` calls private `_parse_manifest`,
@@ -80,6 +81,7 @@ at `e4703d43`).
 `spx/76-distribution.surface/tests/test_caller-workflows.compliance.l1.py`
 carries four pre-existing test-evidence defects inherited unchanged from
 `e4703d43:spx/76-distribution.enabler/tests/test_caller_workflows.compliance.l1.py`:
+
 - Lines 111-143 and 387-406 (`mutation-falsifiability`): `test_drift_rejects_tracked_ref_comment_prefix_match`
   and `test_readme_drift_rejects_tracked_ref_comment_prefix_match` set
   `tracked_ref="release"` against `# main` (a disjoint branch name rather than
@@ -103,3 +105,22 @@ with prefix extensions, tests commented-out `uses:` lines carrying mismatched
 SHAs across both caller examples and README snippets, asserts non-zero
 `SystemExit.code`, and validates `resolve_git_sha` against the commit SHA
 independently recorded when initializing the test repository.
+
+## 7. The verification caller template's Claude Code and Codex fallbacks lag the reusable defaults
+
+`examples/caller-workflows/outcomeeng-verification.yml` falls back to
+`claude_code_version` `2.1.346` and `codex_version` `0.177.4`.
+`.github/workflows/outcomeeng-verification.yml` defaults to `2.1.353` and
+`0.179.0`, since Renovate's #126 and #128 moved only the reusable. That breaks
+the parity clause of `caller-model-documentation-current`, which keeps those
+two fallbacks equal to the reusable's defaults.
+
+The cause is the one outcomeeng/changes#1950 carries for `spx_commit`:
+Renovate's `config:recommended` ignores `**/examples/**`, so it never updates
+the template. #1950 makes Renovate read the template, so later updates move
+both copies. It restores parity for `spx_commit` only, and leaves today's
+Claude Code and Codex drift in place.
+
+**Settled when** the template's `claude_code_version` and `codex_version`
+fallbacks equal the reusable's defaults, and Renovate moves both copies in the
+same update.

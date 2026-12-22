@@ -60,3 +60,26 @@ declared in
 [`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md)
 (`agent-configuration-axis`) routes through a working Gemini adapter in the
 applicable reusable workflows alongside Claude Code and Codex.
+
+## 4. Renovate squash-merges its pull requests into `main`
+
+**Evidence:** The root guide's integration rule says changes land on `main`
+through a pull request rebased onto `main`, never a squash. Renovate's
+non-major update pull requests #125, #126, #127 and #128 landed on 2026-12-21
+and 2026-12-22 as `7ef3157`, `380d203`, `be3c5e2` and `cc75638`. Each is a
+single-parent commit with `GitHub` as committer, the pull request title with
+`(#N)` as subject, and a `Co-authored-by: renovate[bot]` trailer, and each
+differs from its pull request head (#125's head was `7127c13`). That is the
+squash shape.
+
+**Cause:** `renovate.json` sets `automerge`, `automergeType: "pr"` and
+`platformAutomerge`, but no `automergeStrategy`. Renovate then defaults to
+`auto` and follows the platform's merge settings. This repository allows
+squash, merge-commit and rebase merges, and Renovate takes squash.
+
+**Impact:** Every non-major dependency update reaches `main` by the merge
+method the integration rule forbids, with no person involved.
+
+**Settlement condition:** Renovate's pull requests land by rebase, for example
+because `renovate.json` sets `automergeStrategy` to `rebase`, and the next
+Renovate merges on `main` show their pull request heads' commits.
