@@ -124,9 +124,9 @@ Step `Install spx` of `.github/workflows/outcomeeng-verification.yml` runs
 `corepack pnpm install` and `corepack pnpm run build`, and takes `corepack` from
 the Node release that `actions/setup-node` installs. Node 26 no longer ships it.
 The official linux-x64 archive of Node 24.24.0 contains `bin/corepack`. The one
-of Node 26.15.1 contains only `node`, `npm` and `npx` in `bin/`. The Review of a
-commit that only raised `node-version` to 26 rejected it for this reason (run
-`2026-12-22_09-32-17-622-604a55d1d92d`).
+of Node 26.15.1 contains only `node`, `npm` and `npx` in `bin/`. The
+[comment on pull request 62](https://github.com/outcomeeng/gh-actions/pull/62#issuecomment-7945552401)
+holds that pull request back for this reason.
 
 On Node 26, the step fails before the agent starts, so every consumer that calls
 this workflow on `main` loses its verification. Renovate's own pull requests do
