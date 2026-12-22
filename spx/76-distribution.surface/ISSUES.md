@@ -106,19 +106,3 @@ with prefix extensions, tests commented-out `uses:` lines carrying mismatched
 SHAs across both caller examples and README snippets, asserts non-zero
 `SystemExit.code`, and validates `resolve_git_sha` against the commit SHA
 independently recorded when initializing the test repository.
-
-## 7. The verification caller template's Claude Code and Codex fallbacks lag the reusable defaults
-
-`examples/caller-workflows/outcomeeng-verification.yml` falls back to
-`claude_code_version` `2.1.346` and `codex_version` `0.177.4`.
-`.github/workflows/outcomeeng-verification.yml` defaults to `2.1.355` and
-`0.179.0`, since Renovate's #126, #128 and #131 moved only the reusable. That
-breaks the parity clause of `caller-model-documentation-current`, which keeps
-those two fallbacks equal to the reusable's defaults.
-
-The cause is gone: `renovate.json` no longer ignores `**/examples/**`, so
-Renovate reads both fallbacks in the template. The version lag remains until
-an update moves them.
-
-**Settled when** the template's `claude_code_version` and `codex_version`
-fallbacks equal the reusable's defaults.
