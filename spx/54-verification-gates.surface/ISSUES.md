@@ -127,7 +127,7 @@ ships it: the official linux-x64 archive of Node 24.24.0 contains `bin/corepack`
 and the archive of Node 26.15.1 contains only `node`, `npm` and `npx` in `bin/`.
 
 On Node 26, the step would use the `corepack` that the runner image brings with
-its own preinstalled Node. On 2026-12-22, that is version 22 on
+its own preinstalled Node. On 2026-12-22, that Node is version 22 on
 [Ubuntu 24.04](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)
 and 24 on
 [Ubuntu 26.04](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md).
