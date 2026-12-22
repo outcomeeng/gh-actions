@@ -31,6 +31,12 @@
       "description": "Hold major updates for a maintainer; patch and minor updates merge automatically.",
       "matchUpdateTypes": ["major"],
       "automerge": false
+    },
+    {
+      "description": "Hold the workflows' Node below 25. The Install spx step of outcomeeng-verification.yml calls the Corepack that Node 24 bundles, and Node 26 ships none.",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["node"],
+      "allowedVersions": "<25"
     }
   ],
   "customManagers": [
