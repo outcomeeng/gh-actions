@@ -124,18 +124,18 @@ Step `Install spx` of `.github/workflows/outcomeeng-verification.yml` runs
 `corepack pnpm install` and `corepack pnpm run build`. On Node 24, `corepack`
 comes from the Node release that `actions/setup-node` installs. Node 26 no longer
 ships it: the official linux-x64 archive of Node 24.24.0 contains `bin/corepack`,
-and the one of Node 26.15.1 contains only `node`, `npm` and `npx` in `bin/`.
+and the archive of Node 26.15.1 contains only `node`, `npm` and `npx` in `bin/`.
 
 On Node 26, the step would use the `corepack` that the runner image brings with
-its own preinstalled Node, which is version 22 on
+its own preinstalled Node. On 2026-12-22, that is version 22 on
 [Ubuntu 24.04](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)
 and 24 on
 [Ubuntu 26.04](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md).
 It would fail, before the agent starts, on an image whose Node ships no Corepack
-and on a caller's runner that has none. Every consumer that calls this workflow
-on `main` would then lose its verification. This workflow has not been run on
-Node 26. Renovate's own pull requests do not show the result, because the agent
-jobs are skipped on them.
+and on a caller's runner that has none. The callers on such a runner would then
+lose their verification. This workflow has not been run on Node 26. Renovate's
+own pull requests do not show the result, because the agent jobs are skipped on
+them.
 
 `renovate.json` holds Node below 25 for the workflows until the step no longer
 depends on the image. Node 24 is in maintenance and is supported until
