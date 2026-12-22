@@ -118,7 +118,7 @@ its session reports beside the installed CLI version. Step
 covers the model a run requests, so the reported model needs an Assertion of its
 own.
 
-## 5. On Node 26, `Install spx` depends on the Corepack of the runner image
+## 5. On Node 26, `Install spx` depends on a Corepack that the runner provides
 
 Step `Install spx` of `.github/workflows/outcomeeng-verification.yml` runs
 `corepack pnpm install` and `corepack pnpm run build`. On Node 24, `corepack`
@@ -126,13 +126,14 @@ comes from the Node release that `actions/setup-node` installs. Node 26 no longe
 ships it: the official linux-x64 archive of Node 24.24.0 contains `bin/corepack`,
 and the archive of Node 26.15.1 contains only `node`, `npm` and `npx` in `bin/`.
 
-On Node 26, the step would use the `corepack` that GitHub's Ubuntu runner images
-bring with their own preinstalled Node. On 2026-12-22, that Node is version 22 on
+On GitHub's Ubuntu runner images, `Install spx` on Node 26 would use the
+`corepack` that comes with the image's own preinstalled Node. On 2026-12-22, that
+Node is version 22 on
 [Ubuntu 24.04](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md)
 and 24 on
 [Ubuntu 26.04](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md).
-On Node 26, `Install spx` would fail, before the agent starts, on a runner that
-provides no `corepack` of its own. Callers that choose such a runner would then
+On a runner that provides no `corepack` of its own, `Install spx` on Node 26
+would fail before the agent starts. Callers that choose such a runner would then
 lose their verification. This workflow has not been run on Node 26. The checks on
 Renovate's own pull requests do not show whether `Install spx` works on Node 26,
 because the agent jobs are skipped on them.
@@ -140,9 +141,9 @@ because the agent jobs are skipped on them.
 `renovate.json` holds Node below 25 for the workflows. Node 24 is in maintenance
 and is supported until 2028-04-30.
 
-Resolve when the host builds `spx` with no Corepack from the runner image, a
-verification run completes on Node 26, and the hold in `renovate.json` is gone.
-Two ways are open:
+Resolve when the host builds `spx` without depending on a Corepack that the
+runner provides, a verification run completes on Node 26, and the hold in
+`renovate.json` is gone. Two ways are open:
 
 - Install Corepack before the step calls it.
 - Set up pnpm without Corepack, at the version the `packageManager` field of
