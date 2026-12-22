@@ -12,8 +12,10 @@ repeat the same temporary caller-workspace scaffolding and git-repo setup.
 [`spx/21-self-test-harness.substrate/15-evidence-model.adr.md`](spx/21-self-test-harness.substrate/15-evidence-model.adr.md) places the `gh_actions` package's test
 infrastructure — harnesses, generators, and inert fixtures — at
 `gh_actions_testing/{harnesses,generators,fixtures}/`, outside any `tests/`
-directory. The test file imports nothing from that home, so its fixtures and
-scaffolding sit in the test file the ADR reserves for typed assertion evidence.
+directory. Only the `spx_commit` parity tests stage their workspace through that
+home, with `gh_actions_testing/harnesses/caller_workspace.py`. The helpers and
+shared values named above still sit in the test file the ADR reserves for typed
+assertion evidence.
 
 Raised as two filed findings (test-owned data; architectural duplication) by
 the test-evidence audit of this node.
@@ -26,13 +28,15 @@ test file holds only assertions over them.
 ## 2. Release-lane caller templates await post-merge SHA re-pin after rename
 
 `examples/caller-workflows/manifest.yaml` keeps `default_expected_sha` at
-`f1fb76a6599b6c3baae97c9bf0a38431108cfa78` until the rename to
-`outcomeeng.yml` and `outcomeeng-verification.yml` merges to `main`, because
-the merge commit SHA does not exist before merge.
+`f1fb76a6599b6c3baae97c9bf0a38431108cfa78`, a commit from before the rename to
+`outcomeeng.yml` and `outcomeeng-verification.yml`. Neither file exists at that
+commit, so a caller copied from either template cannot start. The rename merged
+to `main` in #106 as `e4703d43`, and the pin has not moved since.
 
-**Settled when** a post-merge follow-up updates `default_expected_sha` in
-`examples/caller-workflows/manifest.yaml` to the merged `main` commit and
-re-renders the caller templates and README release-lane snippets.
+**Settled when** a follow-up updates `default_expected_sha` in
+`examples/caller-workflows/manifest.yaml` to a `main` commit that holds the
+renamed workflows, and re-renders the caller templates and README release-lane
+snippets.
 
 ## 3. L1 compliance test performs `tmp_path` filesystem I/O and `git` subprocesses
 
@@ -83,19 +87,19 @@ at `e4703d43`).
 carries four pre-existing test-evidence defects inherited unchanged from
 `e4703d43:spx/76-distribution.enabler/tests/test_caller_workflows.compliance.l1.py`:
 
-- Lines 111-143 and 387-406 (`mutation-falsifiability`): `test_drift_rejects_tracked_ref_comment_prefix_match`
+- `mutation-falsifiability`: `test_drift_rejects_tracked_ref_comment_prefix_match`
   and `test_readme_drift_rejects_tracked_ref_comment_prefix_match` set
   `tracked_ref="release"` against `# main` (a disjoint branch name rather than
   a prefix extension such as `# release-next` or `# main-next`), so removing
   the end-of-line anchor in `_uses_pattern` leaves both tests passing.
-- Lines 49-73 (`mutation-falsifiability`): `test_drift_ignores_commented_uses_lines`
+- `mutation-falsifiability`: `test_drift_ignores_commented_uses_lines`
   places `EXPECTED_SHA` on the commented `# uses:` line and `OTHER_SHA` on the
   executable `uses:` line, so matching commented lines yields the same single
   `Drift`; `check_readme_snippets` has no commented-out `uses:` coverage.
-- Lines 262-290 (`mutation-falsifiability`): `test_main_rejects_conflicting_expected_sha_and_ref`
+- `mutation-falsifiability`: `test_main_rejects_conflicting_expected_sha_and_ref`
   and `test_main_rejects_empty_expected_sha` use bare `pytest.raises(SystemExit)`
   without asserting `exc_info.value.code not in (None, 0)`.
-- Lines 232-237 (`oracle-independence`): `test_resolve_git_sha_returns_full_sha`
+- `oracle-independence`: `test_resolve_git_sha_returns_full_sha`
   uses `caller_workflows.FULL_SHA_RE.fullmatch(sha)` (the production regex) as
   its own oracle.
 
