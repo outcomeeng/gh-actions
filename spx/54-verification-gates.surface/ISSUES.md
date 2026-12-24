@@ -182,8 +182,10 @@ repository, an agent ended with the statement that its review was sealed as
 `rejected`, and printed no token. The step failed with "The agent reported no
 review run token, so it sealed no review run", which the missing token does not
 show. Whether that run was sealed is not known, because nothing of it was kept.
-The pinned `spx` lists runs by Change alone, so the host cannot ask it for the
-run of a scope.
+`spx verification run list` takes a Change alone. `spx verification run paths`
+reports the directory to which the checkout writes its runs, and the host does
+not read it. That directory can also hold unsealed runs and runs of other
+scopes.
 
 **Impact:** The check is red, `post-verdict` is skipped, and the pull request
 gets no verdict and no finding. The author has to start the job again, which
