@@ -1,5 +1,5 @@
-# Local development commands. Match what CI runs so that `just check`
-# passing is a near-guarantee that CI will pass too.
+# Local development commands. CI verifies a commit by running `just check`,
+# so a check added to that recipe runs in both places.
 #
 # Install prerequisites (one-time):
 #   macOS:  brew install just actionlint shellcheck

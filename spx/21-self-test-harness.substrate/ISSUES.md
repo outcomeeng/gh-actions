@@ -4,11 +4,11 @@
 
 **Evidence:** The `check-test` recipe in `Justfile` creates `.venv` with
 `python3 -m venv` and installs the test dependencies with
-`pip install -q -e ".[test]"`. The `Install Python test dependencies` step in
-`.github/workflows/ci.yml` repeats both commands. The root guide names `uv`,
-never `pip`, for Python in this repository. `pyproject.toml` pins `PyYAML` and
-`pytest`, but not the packages these depend on. The repository tracks no lock
-file, because `.gitignore` excludes `uv.lock`.
+`pip install -q -e ".[test]"`. CI runs the same recipe through `just check` in
+`.github/workflows/ci.yml`. The root guide names `uv`, never `pip`, for Python
+in this repository. `pyproject.toml` pins `PyYAML` and `pytest`, but not the
+packages these depend on. The repository tracks no lock file, because
+`.gitignore` excludes `uv.lock`.
 
 **Impact:** A local run and a CI run can install different versions of the
 packages that `PyYAML` and `pytest` depend on.

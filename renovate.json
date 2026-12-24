@@ -41,11 +41,11 @@
   ],
   "customManagers": [
     {
-      "description": "Track the actionlint release version pinned in ci.yml's Install actionlint step. The SHA256 verification reads checksums.txt from the same release at install time, so only the version needs Renovate management.",
+      "description": "Track the actionlint and just release versions pinned in ci.yml's install steps. The SHA256 verification reads the checksums file of the same release at install time, so only the versions need Renovate management.",
       "customType": "regex",
       "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
       "matchStrings": [
-        "ACTIONLINT_VERSION: \"(?<currentValue>[^\"]+)\" # renovate: datasource=(?<datasource>[^ ]+) depName=(?<depName>[^ \\n]+)"
+        "(?:ACTIONLINT|JUST)_VERSION: \"(?<currentValue>[^\"]+)\" # renovate: datasource=(?<datasource>[^ ]+) depName=(?<depName>[^ \\n]+)"
       ]
     },
     {
