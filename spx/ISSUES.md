@@ -19,7 +19,7 @@ land.
 The root managed instruction blocks are rendered from the product-tree template
 (`v0.42.0`) and include eval-evidence auditor routing. The
 product's [`spx/21-self-test-harness.substrate/15-evidence-model.adr.md`](spx/21-self-test-harness.substrate/15-evidence-model.adr.md) rules eval assertions out for this product
-(`no-eval-assertions`: `NEVER: an assertion in a containing or citing Node takes eval evidence, because this product ships no LLM-graded output of its own and cross-references agent review governance in outcomeeng/plugins-src (spx/61-verification.domain/41-review.capability)`). The ADR governs spec assertions; it does not prohibit the
+(`no-eval-assertions`: `NEVER: an assertion in a containing or citing Node takes eval evidence.`). The ADR governs spec assertions; it does not prohibit the
 product-tree template from listing the generic eval-evidence auditor role.
 
 The product is already protected: the ADR's NEVER rule governs by the truth
