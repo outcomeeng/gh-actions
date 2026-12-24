@@ -18,6 +18,7 @@ CAN adopt a reusable workflow by copying a SHA-pinned caller stub, setting one s
 - [caller-sha-and-ref-validation](tests/test_caller-workflows.compliance.l1.py): ALWAYS: caller-workflow validation enforces full 40-hex commit SHA values from `resolve_git_sha`, rejects conflicting `--expected-sha` and `--expected-ref` flags or an empty `--expected-sha` value, and rejects invalid manifest YAML syntax.
 - [caller-uses-comment-exact-match](tests/test_caller-workflows.compliance.l1.py): ALWAYS: drift detection checks every executable `uses:` line against the expected full SHA and exact trailing `# <tracked_ref>` comment (rejecting prefix matches) while ignoring commented-out `uses:` lines, across both caller templates and README release-lane snippets.
 - [caller-timeout-default-parity](tests/test_caller-workflows.compliance.l1.py): ALWAYS: each caller template's `timeout_minutes` fallback matches its reusable workflow's declared `timeout_minutes` default, failing when either default or fallback drifts or is missing.
+- pinned-commit-accepts-caller: ALWAYS: drift detection reports every caller template and README release-lane snippet whose pinned commit does not hold the reusable workflow it names, or holds one that does not declare an input or secret the caller passes, and reports a pinned commit that the repository's history does not contain.
 
 ### Test.Property: caller manifest and SHA validation
 
