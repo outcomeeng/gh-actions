@@ -171,3 +171,24 @@ caller template use `review run` unless a repository variable overrides it.
 **Settlement condition:** For every `skill_command` the host accepts, the job
 fails unless the agent run's record shows a completed run. For a command that
 seals a verification run, the job also fails unless that run is sealed.
+
+## 7. A review is lost when the agent's final text leaves out its run token
+
+**Evidence:** The prompt in step `Run verification skill` of
+`.github/workflows/outcomeeng-verification.yml` asks the agent to print the run
+token alone on its final line. Step `Resolve sealed review run` searches that
+text for a token and has no other way to find the run. On a consumer
+repository, an agent ended with the statement that its review was sealed as
+`rejected`, and printed no token. The step failed with "The agent reported no
+review run token, so it sealed no review run", which the missing token does not
+show. Whether that run was sealed is not known, because nothing of it was kept.
+The pinned `spx` lists runs by Change alone, so the host cannot ask it for the
+run of a scope.
+
+**Impact:** The check is red, `post-verdict` is skipped, and the pull request
+gets no verdict and no finding. The author has to start the job again, which
+pays for a second review. The message names a cause that may be wrong.
+
+**Settlement condition:** The host finds the sealed review run of the reviewed
+scope without the agent's final text, and posts its verdict. When it finds no
+run, its message states only that.
