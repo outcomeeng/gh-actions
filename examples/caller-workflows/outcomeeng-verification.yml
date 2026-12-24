@@ -84,9 +84,9 @@ jobs:
       # Pins for the verification host's CLIs: a full commit SHA of
       # outcomeeng/spx and the npm version of each agent CLI. Renovate updates
       # these fallbacks together with the reusable workflow's defaults.
-      spx_commit: ${{ vars.OUTCOMEENG_VERIFICATION_SPX_COMMIT || 'acd7b19b243055f04a326b5e0c67f5d3818b42ed' }} # renovate: branch=main datasource=git-refs depName=outcomeeng/spx
-      claude_code_version: ${{ vars.OUTCOMEENG_VERIFICATION_CLAUDE_CODE_VERSION || '2.1.346' }} # renovate: datasource=npm depName=@anthropic-ai/claude-code
-      codex_version: ${{ vars.OUTCOMEENG_VERIFICATION_CODEX_VERSION || '0.177.4' }} # renovate: datasource=npm depName=@openai/codex
+      spx_commit: ${{ vars.OUTCOMEENG_VERIFICATION_SPX_COMMIT || 'd118464216729288780d6a0ae5b7c822918ed263' }} # renovate: branch=main datasource=git-refs depName=outcomeeng/spx
+      claude_code_version: ${{ vars.OUTCOMEENG_VERIFICATION_CLAUDE_CODE_VERSION || '2.1.355' }} # renovate: datasource=npm depName=@anthropic-ai/claude-code
+      codex_version: ${{ vars.OUTCOMEENG_VERIFICATION_CODEX_VERSION || '0.179.0' }} # renovate: datasource=npm depName=@openai/codex
 
       # Wall-clock budget (minutes) for the verification skill run.
       timeout_minutes: ${{ vars.OUTCOMEENG_VERIFICATION_TIMEOUT_MINUTES || '30' }}

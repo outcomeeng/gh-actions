@@ -4,6 +4,12 @@ from pathlib import Path
 import pytest
 
 from gh_actions import caller_workflows
+from gh_actions_testing.harnesses.caller_workspace import (
+    VERIFICATION_EXAMPLE_REL_PATH,
+    VERIFICATION_REUSABLE_REL_PATH,
+    VERIFICATION_SPX_COMMIT_VAR,
+    stage_repository_callers,
+)
 
 EXPECTED_SHA = "a" * 40
 OTHER_SHA = "b" * 40
@@ -131,9 +137,7 @@ def test_drift_rejects_tracked_ref_comment_prefix_match(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    drifts = caller_workflows.check_example(
-        tmp_path, manifest, workflow, EXPECTED_SHA
-    )
+    drifts = caller_workflows.check_example(tmp_path, manifest, workflow, EXPECTED_SHA)
 
     assert drifts == [
         caller_workflows.Drift(
@@ -435,6 +439,64 @@ def test_workspace_reports_reusable_timeout_fallback_drift(tmp_path: Path) -> No
             message="timeout_minutes fallback is 20, expected manifest 15",
         )
     ]
+
+
+@pytest.mark.parametrize(
+    "drifted", [VERIFICATION_EXAMPLE_REL_PATH, VERIFICATION_REUSABLE_REL_PATH]
+)
+def test_drift_reports_spx_commit_mismatch(tmp_path: Path, drifted: Path) -> None:
+    staged = stage_repository_callers(tmp_path)
+    staged.replace_spx_commit(drifted, OTHER_SHA)
+    template_drifted = drifted == VERIFICATION_EXAMPLE_REL_PATH
+    fallback = OTHER_SHA if template_drifted else staged.spx_commit
+    default = staged.spx_commit if template_drifted else OTHER_SHA
+
+    assert caller_workflows.check_workspace(
+        tmp_path, caller_workflows.load_manifest(tmp_path).default_expected_sha
+    ) == [
+        caller_workflows.Drift(
+            path=VERIFICATION_EXAMPLE_REL_PATH,
+            message=(
+                f"vars.{VERIFICATION_SPX_COMMIT_VAR} defaults to {fallback}, "
+                f"expected {VERIFICATION_REUSABLE_REL_PATH} default {default}"
+            ),
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stripped", "message"),
+    [
+        (
+            VERIFICATION_EXAMPLE_REL_PATH,
+            f"missing spx_commit fallback for vars.{VERIFICATION_SPX_COMMIT_VAR}",
+        ),
+        (VERIFICATION_REUSABLE_REL_PATH, "missing full-SHA spx_commit default"),
+    ],
+)
+def test_drift_reports_missing_spx_commit(
+    tmp_path: Path, stripped: Path, message: str
+) -> None:
+    staged = stage_repository_callers(tmp_path)
+    staged.replace_spx_commit(stripped, "")
+
+    assert caller_workflows.check_workspace(
+        tmp_path, caller_workflows.load_manifest(tmp_path).default_expected_sha
+    ) == [caller_workflows.Drift(path=stripped, message=message)]
+
+
+def test_main_write_repairs_spx_commit_drift(tmp_path: Path) -> None:
+    staged = stage_repository_callers(tmp_path)
+    before = (tmp_path / VERIFICATION_EXAMPLE_REL_PATH).read_text(encoding="utf-8")
+    staged.replace_spx_commit(VERIFICATION_REUSABLE_REL_PATH, OTHER_SHA)
+    root_args = ["--repo-root", str(tmp_path)]
+
+    assert caller_workflows.main(["--check", *root_args]) == 1
+    assert caller_workflows.main(["--write", *root_args]) == 0
+    assert caller_workflows.main(["--check", *root_args]) == 0
+    assert (tmp_path / VERIFICATION_EXAMPLE_REL_PATH).read_text(
+        encoding="utf-8"
+    ) == before.replace(staged.spx_commit, OTHER_SHA)
 
 
 def test_write_workspace_updates_examples_and_manifest(tmp_path: Path) -> None:

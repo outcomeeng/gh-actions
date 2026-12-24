@@ -8,9 +8,12 @@ and verify zero file mutation on rejected runs.
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
+
+import yaml
 
 from gh_actions_testing.generators.caller_manifests import (
     DEFAULT_VALID_SHA,
@@ -21,6 +24,14 @@ MANIFEST_REL_PATH: Final = Path("examples/caller-workflows/manifest.yaml")
 EXAMPLE_REL_PATH: Final = Path("examples/caller-workflows/example.yml")
 REUSABLE_REL_PATH: Final = Path(".github/workflows/example.yml")
 README_REL_PATH: Final = Path("README.md")
+REPO_ROOT: Final = Path(__file__).resolve().parents[2]
+VERIFICATION_EXAMPLE_REL_PATH: Final = Path(
+    "examples/caller-workflows/outcomeeng-verification.yml"
+)
+VERIFICATION_REUSABLE_REL_PATH: Final = Path(
+    ".github/workflows/outcomeeng-verification.yml"
+)
+VERIFICATION_SPX_COMMIT_VAR: Final = "OUTCOMEENG_VERIFICATION_SPX_COMMIT"
 
 
 @dataclass(frozen=True)
@@ -113,4 +124,36 @@ def stage_caller_workspace(
         reusable_path=reusable_path,
         readme_path=readme_path,
         expected_sha=expected_sha,
+    )
+
+
+@dataclass(frozen=True)
+class StagedRepositoryCallers:
+    """A copy of this repository's caller templates, reusables, and README."""
+
+    root: Path
+    spx_commit: str
+
+    def replace_spx_commit(self, rel_path: Path, replacement: str) -> None:
+        """Replace the staged ``spx_commit`` value in one workflow file."""
+        path = self.root / rel_path
+        text = path.read_text(encoding="utf-8")
+        if self.spx_commit not in text:
+            msg = f"{rel_path} does not hold {self.spx_commit}"
+            raise ValueError(msg)
+        path.write_text(text.replace(self.spx_commit, replacement), encoding="utf-8")
+
+
+def stage_repository_callers(root: Path) -> StagedRepositoryCallers:
+    """Copy this repository's caller workspace into ``root``."""
+    for directory in (MANIFEST_REL_PATH.parent, VERIFICATION_REUSABLE_REL_PATH.parent):
+        shutil.copytree(REPO_ROOT / directory, root / directory)
+    shutil.copy(REPO_ROOT / README_REL_PATH, root / README_REL_PATH)
+    reusable = yaml.safe_load(
+        (root / VERIFICATION_REUSABLE_REL_PATH).read_text(encoding="utf-8")
+    )
+    # YAML 1.1 reads the workflow's bare `on` key as the boolean True.
+    inputs = reusable[True]["workflow_call"]["inputs"]
+    return StagedRepositoryCallers(
+        root=root, spx_commit=str(inputs["spx_commit"]["default"])
     )

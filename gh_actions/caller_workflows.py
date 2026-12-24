@@ -15,6 +15,9 @@ MANIFEST_PATH: Final = Path("examples/caller-workflows/manifest.yaml")
 README_PATH: Final = Path("README.md")
 WORKFLOWS_DIR: Final = Path(".github/workflows")
 FULL_SHA_RE: Final = re.compile(r"^[0-9a-f]{40}$")
+SPX_COMMIT_DEFAULT_RE: Final = re.compile(
+    r"(?m)^      spx_commit:\n(?:^        .+\n)*?^        default:\s*[\"']?(?P<value>[0-9a-f]{40})[\"']?(?:\s+#.*)?$"
+)
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,7 @@ class CallerWorkflow:
     reusable: str
     timeout_var: str
     timeout_default: str
+    spx_commit_var: str | None = None
 
 
 @dataclass(frozen=True)
@@ -102,12 +106,14 @@ def _parse_manifest(text: str) -> dict[str, Any]:
 
 
 def _load_workflow(raw: dict[str, Any]) -> CallerWorkflow:
+    spx_commit_var = raw.get("spx_commit_var")
     return CallerWorkflow(
         id=str(raw["id"]),
         example=Path(str(raw["example"])),
         reusable=str(raw["reusable"]),
         timeout_var=str(raw["timeout_var"]),
         timeout_default=str(raw["timeout_default"]),
+        spx_commit_var=None if spx_commit_var is None else str(spx_commit_var),
     )
 
 
@@ -280,6 +286,44 @@ def check_example(
                     message=f"timeout_minutes fallback is {reusable_fallback}, expected manifest {workflow.timeout_default}",
                 )
             )
+    if workflow.spx_commit_var is not None:
+        drifts.extend(
+            check_spx_commit_parity(repo_root, workflow, workflow.spx_commit_var)
+        )
+    return drifts
+
+
+def check_spx_commit_parity(
+    repo_root: Path, workflow: CallerWorkflow, spx_commit_var: str
+) -> list[Drift]:
+    drifts: list[Drift] = []
+    default = read_reusable_spx_commit_default(repo_root, workflow)
+    if default is None:
+        drifts.append(
+            Drift(
+                path=Path(workflow.reusable),
+                message="missing full-SHA spx_commit default",
+            )
+        )
+    example_text = (repo_root / workflow.example).read_text(encoding="utf-8")
+    fallback_match = _spx_commit_pattern(spx_commit_var).search(example_text)
+    if fallback_match is None:
+        drifts.append(
+            Drift(
+                path=workflow.example,
+                message=f"missing spx_commit fallback for vars.{spx_commit_var}",
+            )
+        )
+    if default is None or fallback_match is None:
+        return drifts
+    fallback = fallback_match.group("value")
+    if fallback != default:
+        drifts.append(
+            Drift(
+                path=workflow.example,
+                message=f"vars.{spx_commit_var} defaults to {fallback}, expected {workflow.reusable} default {default}",
+            )
+        )
     return drifts
 
 
@@ -335,6 +379,14 @@ def read_reusable_timeout_fallback(repo_root: Path, workflow: CallerWorkflow) ->
     return match.group("value")
 
 
+def read_reusable_spx_commit_default(
+    repo_root: Path, workflow: CallerWorkflow
+) -> str | None:
+    text = (repo_root / workflow.reusable).read_text(encoding="utf-8")
+    match = SPX_COMMIT_DEFAULT_RE.search(text)
+    return None if match is None else match.group("value")
+
+
 def render_workspace(
     repo_root: Path,
     expected_sha: str,
@@ -351,12 +403,19 @@ def render_examples(
     rendered: dict[Path, str] = {}
     for workflow in manifest.workflows:
         path = workflow.example
-        rendered[path] = render_example(
+        text = render_example(
             (repo_root / path).read_text(encoding="utf-8"),
             workflow,
             manifest,
             expected_sha,
         )
+        if workflow.spx_commit_var is not None:
+            default = read_reusable_spx_commit_default(repo_root, workflow)
+            if default is not None:
+                text = _replace_spx_commit_fallback(
+                    text, workflow.spx_commit_var, default
+                )
+        rendered[path] = text
     return rendered
 
 
@@ -450,6 +509,19 @@ def _uses_pattern(reusable: str, manifest: CallerManifest) -> re.Pattern[str]:
 def _timeout_pattern(workflow: CallerWorkflow) -> re.Pattern[str]:
     return re.compile(
         rf"(?m)^(?P<prefix>[ \t]*timeout_minutes:\s+\$\{{\{{\s*vars\.{re.escape(workflow.timeout_var)}\s+\|\|\s+')(?P<value>[^']+)(?P<suffix>'\s*\}}\}})"
+    )
+
+
+def _replace_spx_commit_fallback(text: str, spx_commit_var: str, default: str) -> str:
+    return _spx_commit_pattern(spx_commit_var).sub(
+        rf"\g<prefix>{default}\g<suffix>",
+        text,
+    )
+
+
+def _spx_commit_pattern(spx_commit_var: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"(?m)^(?P<prefix>[ \t]*spx_commit:\s+\$\{{\{{\s*vars\.{re.escape(spx_commit_var)}\s+\|\|\s+')(?P<value>[^']+)(?P<suffix>'\s*\}}\}})"
     )
 
 
