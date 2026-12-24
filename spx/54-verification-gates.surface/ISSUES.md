@@ -59,8 +59,9 @@ re-confirmed.
 defect, not product truth of its own. Retire it if the action gains an outcome
 that reflects `is_error`, or if the verification host of
 [`spx/54-verification-gates.surface/18-verification-host.adr.md`](spx/54-verification-gates.surface/18-verification-host.adr.md) supersedes these action-based surfaces —
-that host invokes the agent CLI directly and resolves its outcome from the
-sealed review run, so it never inherits this defect.
+that host invokes the agent CLI directly and resolves the outcome of
+`review run` from the sealed run, so that command never inherits this defect.
+Entry 6 covers the host's other commands.
 
 ## 3. The posted verdict drops its findings when the verdict exceeds 60000 bytes
 
@@ -167,5 +168,6 @@ This was read in the workflow and has not been run.
 green check from an agent run that sealed nothing. The in-repo caller and the
 caller template use `review run` unless a repository variable overrides it.
 
-**Settlement condition:** For every command that promises a result, the job
-fails when the agent run delivers none.
+**Settlement condition:** For every `skill_command` the host accepts, the job
+fails unless the agent run's record shows a completed run. For a command that
+seals a verification run, the job also fails unless that run is sealed.
