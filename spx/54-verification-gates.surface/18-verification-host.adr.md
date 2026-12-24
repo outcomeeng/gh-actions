@@ -1,7 +1,7 @@
 # Verification Host
 
 CONSTRAINS how the verification host constructs the isolated agent runtime, credentials, GitHub-context boundaries, verdict persistence, and 4.0 plugin tool and query handoff
-TO a process-level sanitized coding-agent CLI subprocess with a credential-free checkout, a separate host-owned persistence job, preparatory Codex subscription auth, `spx` CLI deterministic execution, and `Edit`-enabled scratch-context handoff
+TO a process-level sanitized coding-agent CLI subprocess with a credential-free checkout, a condition step ahead of that checkout and of every agent credential, a separate host-owned persistence job, preparatory Codex subscription auth, `spx` CLI deterministic execution, and `Edit`-enabled scratch-context handoff
 SO THAT verdict skills execute with identical environment and credential posture across local and CI runs, prevent token leaks, and support isolated 4.0 Verifier dispatch
 
 ## Verification
