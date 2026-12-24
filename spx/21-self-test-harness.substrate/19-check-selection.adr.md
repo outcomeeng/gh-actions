@@ -6,13 +6,13 @@ SO THAT a Markdown change runs only the checks it can break, and a local run and
 
 ## Verification
 
-### Test.Compliance: selection by changed files
+### Test.Compliance: selection
 
-- markdown-only-runs-no-pytest: ALWAYS: `just check` runs no pytest test when the change holds at least one file and every file in it is a `.md` file outside `gh_actions_testing/` and outside every `tests/` directory, and runs the whole pytest suite for every other change, for a change that holds no file, and when the changed files cannot be determined.
-- change-extent: ALWAYS: the change holds every file that differs between the merge base of `HEAD` with `origin/main` and the working tree, with untracked files that Git does not ignore, deleted files, and both paths of a moved file.
+- only-unread-markdown-skips-pytest: ALWAYS: the selection returns that pytest does not run when the change holds at least one file and every file in it is Markdown that no test reads, and returns that pytest runs for every other change, for a change that holds no file, and for a change whose files cannot be determined.
+- whole-change-decides: ALWAYS: the selection decides on every file that differs between the merge base with `origin/main` and the working tree.
 
-### Audit: checks that stay and the Markdown tests read
+### Audit: use of the selection
 
-- other-checks-stay: ALWAYS: `just check` runs `actionlint`, `shellcheck`, and the caller-workflow drift check, which reads `README.md`, on every change.
-- one-selection-for-local-and-ci: ALWAYS: the selection in the `gh_actions` package alone decides whether pytest runs, in a local `just check` and in CI, and CI checks out the history the selection compares.
-- tests-read-no-other-markdown: NEVER: a pytest test reads a `.md` file of this repository outside `gh_actions_testing/` and outside every `tests/` directory.
+- other-checks-on-every-change: ALWAYS: every check of `just check` other than pytest runs on every change.
+- one-selection-for-local-and-ci: ALWAYS: the selection alone decides whether pytest runs, in a local `just check` and in CI, and CI checks out the history the selection compares.
+- test-markdown-home: ALWAYS: every Markdown file of this repository that a pytest test reads stands under `gh_actions_testing/`.
