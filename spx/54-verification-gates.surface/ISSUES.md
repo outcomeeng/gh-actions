@@ -148,3 +148,24 @@ runner provides, a verification run completes on Node 26, and the hold in
 - Install Corepack before the step calls it.
 - Set up pnpm without Corepack, at the version the `packageManager` field of
   `spx` names.
+
+## 6. The verification host checks a result only for the command `review run`
+
+**Evidence:** `.github/workflows/outcomeeng-verification.yml` accepts any
+`skill_command` made of plain words, and an empty one. Step
+`Resolve sealed review run` fails the job when the agent reports no run token,
+or when the run is not sealed. It runs only under
+`if: inputs.skill_command == 'review run'`. For every other command, no step
+after `Run verification skill` checks a result. A failing exit code of the agent
+CLI still fails that step. That departs from
+`execution-record-outcome-resolution` in
+[`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md),
+which fails an agent-invoking job unless the run's record shows a completed run.
+This was read in the workflow and has not been run.
+
+**Impact:** A caller that sets another command, such as an audit, can get a
+green check from an agent run that sealed nothing. The in-repo caller and the
+caller template use `review run` unless a repository variable overrides it.
+
+**Settlement condition:** For every command that promises a result, the job
+fails when the agent run delivers none.
