@@ -19,7 +19,7 @@ CAN run only for authorized actors, against dependencies that cannot be redirect
 
 ### Test.Compliance: preflight result gate
 
-- preflight-result-gate: ALWAYS: extracted-shell execution of the preflight result gate in `.github/workflows/outcomeeng-verification.yml` proves it exits `0` when the caller names no preflight or the named preflight's result is `success`, and exits non-zero with `preflight failed, no verdict` when a named preflight's result is `failure`, `cancelled`, `skipped`, or empty.
+- [preflight-result-gate](tests/test_preflight-result-gate.compliance.l1.py): ALWAYS: extracted-shell execution of the preflight result gate in `.github/workflows/outcomeeng-verification.yml` proves it exits `0` when the caller names no preflight or the named preflight's result is `success`, and exits non-zero with `preflight failed, no verdict` when a named preflight's result is `failure`, `cancelled`, `skipped`, or empty.
 
 ### Audit: authorization, permissions, and containment
 
