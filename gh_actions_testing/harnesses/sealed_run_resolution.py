@@ -37,13 +37,19 @@ def resolve_sealed_run(
     *,
     skill_command: str,
     runs: Iterable[SavedRun],
-    agent_output: str,
+    agent_output: str | None,
+    agent_outcome: str = "success",
 ) -> Resolution:
-    """Execute the shipped step for the pull request `BASE_SHA..HEAD_SHA`."""
+    """Execute the shipped step for the pull request `BASE_SHA..HEAD_SHA`.
+
+    `agent_outcome` is how GitHub Actions reports the agent's step. An
+    `agent_output` of `None` leaves out the file the agent's output goes to.
+    """
     runner_temp = work_dir / "temp"
     runner_temp.mkdir(parents=True)
-    agent_log = runner_temp / "outcomeeng-verification-output.txt"
-    agent_log.write_bytes(agent_output.encode("utf-8"))
+    if agent_output is not None:
+        agent_log = runner_temp / "outcomeeng-verification-output.txt"
+        agent_log.write_bytes(agent_output.encode("utf-8"))
     github_output = work_dir / "github_output.txt"
     github_output.touch()
     summary = work_dir / "summary.md"
@@ -60,6 +66,7 @@ def resolve_sealed_run(
             "BASE_REF": BASE_SHA,
             "HEAD_REF": HEAD_SHA,
             "SKILL_COMMAND": skill_command,
+            "AGENT_OUTCOME": agent_outcome,
         },
         working_directory=work_dir,
     )

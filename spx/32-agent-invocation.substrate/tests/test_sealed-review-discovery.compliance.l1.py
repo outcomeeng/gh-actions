@@ -71,6 +71,21 @@ def test_newest_sealed_review_is_selected_whatever_the_agent_says(
     assert resolution.outputs["reviewed_head"] == HEAD_SHA
 
 
+def test_review_sealed_before_the_agent_failed_is_still_selected(
+    tmp_path: Path,
+) -> None:
+    """A finished review is not lost when the agent's step fails after it."""
+    resolution = resolve_sealed_run(
+        tmp_path,
+        skill_command="review run",
+        runs=[_review(NEWER)],
+        agent_output="Connection lost.\n",
+        agent_outcome="failure",
+    )
+
+    assert _selected_token(resolution) == NEWER
+
+
 UNFIT_RUNS = [
     pytest.param(_review(NEWEST, sealed=False), id="unsealed"),
     pytest.param(_review(NEWEST, scope=OTHER_SCOPE), id="other-scope"),

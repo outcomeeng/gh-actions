@@ -1,8 +1,9 @@
 """Compliance evidence: no skill command passes without a sealed verification run.
 
 The resolution step runs for the review, for another command and for an empty
-one. Without a sealed run it fails and shows how the agent's output ends. With
-one, a command other than the review passes, whatever type the run has.
+one. Without a sealed run it fails and shows how the agent's output ends, also
+when the agent's step failed. With one, a command other than the review passes,
+whatever type the run has. Where no agent ran, there is no result to ask for.
 """
 
 from __future__ import annotations
@@ -44,9 +45,10 @@ def _numbered_lines(count: int) -> list[str]:
     [[], [SavedRun(token=TOKEN, scope=PULL_REQUEST_SCOPE, sealed=False)]],
     ids=["no-run", "unsealed-run"],
 )
+@pytest.mark.parametrize("agent_outcome", ["success", "failure"])
 @pytest.mark.parametrize("skill_command", [REVIEW, *OTHER_COMMANDS])
 def test_command_without_a_sealed_run_fails(
-    skill_command: str, runs: list[SavedRun], tmp_path: Path
+    skill_command: str, agent_outcome: str, runs: list[SavedRun], tmp_path: Path
 ) -> None:
     """The agent's claim of a sealed run counts for nothing without the run."""
     resolution = resolve_sealed_run(
@@ -54,10 +56,46 @@ def test_command_without_a_sealed_run_fails(
         skill_command=skill_command,
         runs=runs,
         agent_output=f"Approved and sealed.\n{TOKEN}\n",
+        agent_outcome=agent_outcome,
     )
 
     assert resolution.process.returncode != 0
     assert re.search(r"(?i)\bno sealed\b", _only_error(resolution))
+
+
+@pytest.mark.parametrize("skill_command", [REVIEW, *OTHER_COMMANDS])
+def test_agent_that_fails_before_any_output_gets_the_same_error(
+    skill_command: str, tmp_path: Path
+) -> None:
+    """A missing output file hides neither the failure nor its error."""
+    resolution = resolve_sealed_run(
+        tmp_path,
+        skill_command=skill_command,
+        runs=[],
+        agent_output=None,
+        agent_outcome="failure",
+    )
+
+    assert resolution.process.returncode != 0
+    assert re.search(r"(?i)\bno sealed\b", _only_error(resolution))
+
+
+@pytest.mark.parametrize("skill_command", [REVIEW, *OTHER_COMMANDS])
+def test_agent_that_never_ran_owes_no_result(
+    skill_command: str, tmp_path: Path
+) -> None:
+    """An earlier failed step is not reported a second time as a missing run."""
+    resolution = resolve_sealed_run(
+        tmp_path,
+        skill_command=skill_command,
+        runs=[],
+        agent_output=None,
+        agent_outcome="skipped",
+    )
+
+    assert resolution.process.returncode == 0, resolution.log
+    assert error_commands(resolution.log) == []
+    assert resolution.outputs == {}
 
 
 def test_error_is_the_same_whatever_left_the_run_missing(tmp_path: Path) -> None:

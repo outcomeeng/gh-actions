@@ -64,6 +64,7 @@ def parse_heredoc_records(text: str) -> dict[str, str]:
         values[name] = "\n".join(block)
     return values
 
+
 def error_commands(output: str) -> list[str]:
     """Read the data of each `::error::` command in a step's output, still escaped."""
     prefix = "::error::"
