@@ -35,3 +35,8 @@ jobs:
       paths: ${{ vars.OUTCOMEENG_VERIFICATION_PATHS || '' }}
       timeout_minutes: ${{ vars.OUTCOMEENG_VERIFICATION_TIMEOUT_MINUTES || '30' }}
       allow_branch_preview: true
+      # Keep this variable unset. The self-test runs the reusable as the pull
+      # request holds it, so a named bot would run its own unreviewed update of
+      # the reusable with the agent credential. The name differs from the one
+      # consumers use, because `vars` also holds the organization's variables.
+      trusted_bots: ${{ vars.OUTCOMEENG_VERIFICATION_SELF_TEST_TRUSTED_BOTS || '' }}
