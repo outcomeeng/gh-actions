@@ -31,7 +31,7 @@ jobs:
     # Beta-tester consumers (internal repos deliberately tracking-latest) MAY
     # swap this for `@main` with a `# BETA TESTER:` marker comment — see the
     # documented exception in README "Security → Documented exception".
-    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng-verification.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng-verification.yml@cabc92386e8d1cc77ca1869b02cc032bbf9e3bfb # main
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -93,10 +93,8 @@ jobs:
       timeout_minutes: ${{ vars.OUTCOMEENG_VERIFICATION_TIMEOUT_MINUTES || '30' }}
 
       # Bots whose pull requests are verified too, such as `renovate[bot]`,
-      # separated by whitespace or commas. Empty = no bot. Uncomment once the
-      # commit pinned in `uses:` declares the input; GitHub refuses a caller
-      # that passes an undeclared one.
-      # trusted_bots: ${{ vars.OUTCOMEENG_VERIFICATION_TRUSTED_BOTS || '' }}
+      # separated by whitespace or commas. Empty = no bot.
+      trusted_bots: ${{ vars.OUTCOMEENG_VERIFICATION_TRUSTED_BOTS || '' }}
 
       # Beta-only escape hatch. Production callers leave this false.
       allow_branch_preview: ${{ vars.OUTCOMEENG_VERIFICATION_ALLOW_BRANCH_PREVIEW == 'true' }}

@@ -45,7 +45,7 @@ permissions:
 jobs:
   outcomeeng:
     # Release lane: pin to a full-length commit SHA — never @main or @v1. See "Security" below.
-    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@cabc92386e8d1cc77ca1869b02cc032bbf9e3bfb # main
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
@@ -66,7 +66,7 @@ permissions:
 jobs:
   outcomeeng-verification:
     # Release lane: pin to a full-length commit SHA — never @main or @v1. See "Security" below.
-    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng-verification.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng-verification.yml@cabc92386e8d1cc77ca1869b02cc032bbf9e3bfb # main
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -102,7 +102,7 @@ permissions:
 jobs:
   claude:
     # Release lane: pin to a full-length commit SHA — never @main or @v1. See "Security" below.
-    uses: outcomeeng/gh-actions/.github/workflows/claude.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/claude.yml@cabc92386e8d1cc77ca1869b02cc032bbf9e3bfb # main
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
@@ -126,7 +126,7 @@ permissions:
 jobs:
   claude-code-review:
     # Release lane: pin to a full-length commit SHA — never @main or @v1. See "Security" below.
-    uses: outcomeeng/gh-actions/.github/workflows/claude-code-review.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/claude-code-review.yml@cabc92386e8d1cc77ca1869b02cc032bbf9e3bfb # main
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
@@ -340,7 +340,7 @@ jobs:
     # Replace alice and bob with trusted accounts not on the repo's collaborators list.
     if: github.event.issue.pull_request && contains(fromJSON('["alice", "bob"]'), github.actor)
     # Release lane: pin to a full-length commit SHA — never @main or @v1. See "Security" below.
-    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@cabc92386e8d1cc77ca1869b02cc032bbf9e3bfb # main
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
     with:
@@ -350,7 +350,7 @@ jobs:
 
 ### Trusted bots
 
-An app such as Renovate is no collaborator, so its PRs get no verification by default. `outcomeeng-verification.yml` takes the input `trusted_bots` for them: bot logins separated by whitespace or commas, such as `renovate[bot]`. It is empty by default and then admits no bot. The caller template reads it from the repository variable `OUTCOMEENG_VERIFICATION_TRUSTED_BOTS`; its line is commented out until the pinned commit declares the input.
+An app such as Renovate is no collaborator, so its PRs get no verification by default. `outcomeeng-verification.yml` takes the input `trusted_bots` for them: bot logins separated by whitespace or commas, such as `renovate[bot]`. It is empty by default and then admits no bot. The caller template reads it from the repository variable `OUTCOMEENG_VERIFICATION_TRUSTED_BOTS`.
 
 A bot is admitted only when its login equals an entry literally, upper and lower case included, GitHub reports the account as a bot, and the PR's branch stands in the same repository. Three limits remain:
 
@@ -400,7 +400,7 @@ Every `uses:` reference — actions and reusable workflows alike — is pinned b
 ```yaml
 # Correct
 uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@cabc92386e8d1cc77ca1869b02cc032bbf9e3bfb # main
 
 # Forbidden
 uses: actions/checkout@v6

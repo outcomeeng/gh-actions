@@ -36,7 +36,7 @@ jobs:
     # Beta-tester consumers (internal repos deliberately tracking-latest) MAY
     # swap this for `@main` with a `# BETA TESTER:` marker comment — see the
     # documented exception in README "Security → Documented exception".
-    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@f1fb76a6599b6c3baae97c9bf0a38431108cfa78 # main
+    uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@cabc92386e8d1cc77ca1869b02cc032bbf9e3bfb # main
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
