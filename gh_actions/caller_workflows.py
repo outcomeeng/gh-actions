@@ -4,7 +4,6 @@ import argparse
 import re
 import subprocess
 import sys
-import textwrap
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -309,7 +308,7 @@ def _unread_pins(
 
 
 def _markdown_fences(text: str) -> list[str]:
-    """Return the content of each fenced code block, without its indentation."""
+    """Return the content of each fenced code block."""
     fences: list[str] = []
     marks: str | None = None
     body: list[str] = []
@@ -324,12 +323,12 @@ def _markdown_fences(text: str) -> list[str]:
             and fence["marks"].startswith(marks)
             and line.strip() == fence["marks"]
         ):
-            fences.append(textwrap.dedent("\n".join(body)))
+            fences.append("\n".join(body))
             marks = None
         else:
             body.append(line)
     if marks is not None:
-        fences.append(textwrap.dedent("\n".join(body)))
+        fences.append("\n".join(body))
     return fences
 
 

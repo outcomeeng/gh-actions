@@ -197,7 +197,7 @@ PLAIN_FORM: Final = JOB_FORMS["keys-below-uses"]
 SNIPPET_FORMS: Final = {
     "backticks": ("", "```yaml\n<job>```\n"),
     "no-language": ("", "```\n<job>```\n"),
-    "longer-fence": ("", "````yaml\n<job>````\n"),
+    "longer-fence": ("", "````yaml\nenv:\n  NOTE: |\n    ```\n<job>````\n"),
     "tildes": ("", "~~~yaml\n<job>~~~\n"),
     "in-a-list-item": ("   ", "1. Copy this:\n\n   ```yaml\n<job>   ```\n"),
     "unclosed": ("", "```yaml\n<job>"),
