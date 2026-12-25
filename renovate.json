@@ -37,6 +37,11 @@
       "matchManagers": ["github-actions"],
       "matchDepNames": ["node"],
       "allowedVersions": "<25"
+    },
+    {
+      "description": "Hold the outcomeeng/spx commit of the verification host for now. outcomeeng/changes#2022 changes how spx takes filed findings, and the product-graph skill has to change with it in outcomeeng/changes#1988, so a maintainer moves both together. Remove this rule once the pinned commit holds outcomeeng/changes#2022 and outcomeeng/changes#1988 is released.",
+      "matchDepNames": ["outcomeeng/spx"],
+      "enabled": false
     }
   ],
   "customManagers": [
