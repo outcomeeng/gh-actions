@@ -18,12 +18,17 @@ from gh_actions_testing.generators.caller_manifests import (
     DEFAULT_VALID_SHA,
     valid_manifest_yaml,
 )
+from gh_actions_testing.generators.pinned_callers import (
+    CALLED_WORKFLOW,
+    TIMEOUT_INPUT,
+    job,
+    snippet,
+)
 
 MANIFEST_REL_PATH: Final = Path("examples/caller-workflows/manifest.yaml")
 EXAMPLE_REL_PATH: Final = Path("examples/caller-workflows/example.yml")
 REUSABLE_REL_PATH: Final = Path(".github/workflows/example.yml")
 README_REL_PATH: Final = Path("README.md")
-CALL_TARGET: Final = "outcomeeng/gh-actions/.github/workflows/example.yml"
 
 
 @dataclass(frozen=True)
@@ -144,19 +149,31 @@ class CallerRepository:
         self._git("switch", "--quiet", "main")
         return sha
 
-    def pin_callers(self, sha: str, *, template: str = "", readme: str = "") -> None:
-        """Pin both callers to ``sha``, each with extra lines for its calling job."""
-        stage_caller_workspace(self.root, expected_sha=sha)
-        example = self.root / EXAMPLE_REL_PATH
-        example.write_text(
-            example.read_text(encoding="utf-8") + template, encoding="utf-8"
-        )
-        self._write(
-            README_REL_PATH,
-            "Copy this caller:\n\n```yaml\njobs:\n  call:\n"
-            f"    uses: {CALL_TARGET}@{sha} # main\n{readme}```\n\n"
-            "Then set the secret.\n",
-        )
+    def pin_callers(
+        self,
+        sha: str,
+        *,
+        template: str | None = None,
+        readme: str | None = None,
+        manifest_sha: str | None = None,
+    ) -> None:
+        """Write both callers with ``<pin>`` in their texts set to ``sha``.
+
+        By default the template passes its timeout alone, and the README shows
+        two jobs that pass nothing.
+        """
+        stage_caller_workspace(self.root, expected_sha=manifest_sha or sha)
+        plain = snippet("backticks", job())
+        callers = {
+            EXAMPLE_REL_PATH: template or f"{job()}    with:\n      {TIMEOUT_INPUT}\n",
+            README_REL_PATH: readme or f"Copy this:\n\n{plain}\nOr this:\n\n{plain}",
+        }
+        for path, caller in callers.items():
+            self._write(path, caller.replace("<pin>", f"{CALLED_WORKFLOW}@{sha}"))
+
+    def remove_template(self) -> None:
+        """Take the caller template away while the manifest still names it."""
+        (self.root / EXAMPLE_REL_PATH).unlink()
 
     def _write(self, rel_path: Path, text: str) -> None:
         path = self.root / rel_path
