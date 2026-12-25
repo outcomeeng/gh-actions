@@ -11,6 +11,9 @@
       },
       "tests/test_runner-dependencies-agreement.compliance.l1.py": {
         "verdict": "not-run"
+      },
+      "tests/test_trusted-bot-admission.compliance.l1.py": {
+        "verdict": "not-run"
       }
     },
     "audit": {

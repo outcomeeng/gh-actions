@@ -19,7 +19,7 @@ CAN run only for authorized actors, against dependencies that cannot be redirect
 
 ### Test.Compliance: trusted bot admission
 
-- trusted-bot-admission: ALWAYS: extracted-shell execution of `Admit trusted bot` in `.github/workflows/outcomeeng-verification.yml` emits exactly one `authorized` line to `GITHUB_OUTPUT` with exit `0`: `true` when the preceding permission check emitted `true`, or when the head repository equals the base repository, the author's account type is `Bot`, and the author's login equals an entry of the whitespace- or comma-separated `trusted_bots` input; and `false` in every other case, including an empty list, a bot the list does not name, an entry that matches the login only as a glob, a prefix, or a substring, a named login whose account type is not `Bot`, a head repository that is a fork or is missing, and an empty login.
+- [trusted-bot-admission](tests/test_trusted-bot-admission.compliance.l1.py): ALWAYS: extracted-shell execution of `Admit trusted bot` in `.github/workflows/outcomeeng-verification.yml` emits exactly one `authorized` line to `GITHUB_OUTPUT` with exit `0`: `true` when the preceding permission check emitted `true`, or when the head repository equals the base repository, the author's account type is `Bot`, and the author's login equals an entry of the whitespace- or comma-separated `trusted_bots` input; and `false` in every other case, including an empty list, a bot the list does not name, an entry that matches the login only as a glob, a prefix, or a substring, a named login whose account type is not `Bot`, a head repository that is a fork or is missing, and an empty login.
 
 ### Audit: authorization, permissions, and containment
 
