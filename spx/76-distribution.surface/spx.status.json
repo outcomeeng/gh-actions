@@ -43,6 +43,9 @@
       },
       "shareable-renovate-preset": {
         "verdict": "not-run"
+      },
+      "trusted-bots-adoption": {
+        "verdict": "not-run"
       }
     },
     "evidence": {

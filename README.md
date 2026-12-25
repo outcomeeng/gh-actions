@@ -147,7 +147,7 @@ Every skill command needs a sealed verification run, an empty `skill_command` in
 
 This repository's `.github/workflows/outcomeeng-verification-repo.yml` caller is intentionally branch-preview only. It passes `allow_branch_preview: true` and carries the required `# BETA TESTER:` marker, so maintainers can set `vars.OUTCOMEENG_VERIFICATION_SKILL_REF` to a skill branch while testing this workflow branch. Production callers must keep the workflow and skill refs SHA-pinned.
 
-Verification callers must grant the reusable `contents: read` and `pull-requests: write` at the caller-workflow level; GitHub refuses to start the workflow when the caller grants less. The reusable narrows each job from that maximum: only the `post-verdict` job holds `pull-requests: write`, and the agent's job holds `contents: read` alone. The verification host runs the agent only when the PR author's repository permission is `admin`, `maintain`, or `write`, protecting the agent credential and token quota from fork and read-only PRs.
+Verification callers must grant the reusable `contents: read` and `pull-requests: write` at the caller-workflow level; GitHub refuses to start the workflow when the caller grants less. The reusable narrows each job from that maximum: only the `post-verdict` job holds `pull-requests: write`, and the agent's job holds `contents: read` alone. The verification host runs the agent only when the PR author's repository permission is `admin`, `maintain`, or `write`, or when the author is a bot the caller names in [`trusted_bots`](#trusted-bots), protecting the agent credential and token quota from fork and read-only PRs.
 
 ## Configuration
 
@@ -210,6 +210,7 @@ The Claude-compatible variants are direct, self-contained reusables. They do not
 | `paths`                | (empty)              | Optional newline-separated changed-path globs. Empty = every PR change is in scope.                                               |
 | `concurrency_suffix`   | (empty)              | Optional discriminator when one caller runs the same skill more than once on a PR.                                                |
 | `allow_branch_preview` | `false`              | Allows a same-repo beta caller with the marker comment to use a floating skill ref.                                               |
+| `trusted_bots`         | (empty)              | Bot logins, separated by whitespace or commas, whose same-repository PRs are verified. See [Trusted bots](#trusted-bots).         |
 | `spx_commit`           | Renovate-managed     | Full 40-character commit SHA of `outcomeeng/spx` to build and install.                                                            |
 | `claude_code_version`  | Renovate-managed     | Version of `@anthropic-ai/claude-code` to install.                                                                                |
 | `codex_version`        | Renovate-managed     | Version of `@openai/codex` to install when `agent` is `codex`.                                                                    |
@@ -325,7 +326,7 @@ Once that fix ships in a release and the pin advances, the manual `Skill(...)` g
 
 ## Authorization
 
-Each reusable workflow has a small `authorize` job that queries `repos/{owner}/{repo}/collaborators/{actor}/permission` and the downstream job runs only when the actor's effective permission is `admin`, `maintain`, or `write`. Permission flows through team and org membership, so trusted org members are authorized without extra configuration. External contributors (including PRs from forks) come back as `none` (or 404), and the agent job is `skipped` (gray check on the PR), not failed — so an unauthorized PR doesn't show a red X.
+Each reusable workflow has a small `authorize` job that queries `repos/{owner}/{repo}/collaborators/{actor}/permission` and the downstream job runs only when the actor's effective permission is `admin`, `maintain`, or `write`. Permission flows through team and org membership, so trusted org members are authorized without extra configuration. External contributors (including PRs from forks) come back as `none` (or 404), and the agent job is `skipped` (gray check on the PR), not failed — so an unauthorized PR doesn't show a red X. The verification host makes one exception, for [trusted bots](#trusted-bots).
 
 If you (an admin/maintainer) want a review on a PR opened by a non-collaborator, comment `@outcomeeng` on the PR. That triggers the mention workflow from the `issue_comment` event with you as the actor; the API check sees your write permission and the action runs with the PR context.
 
@@ -350,6 +351,18 @@ jobs:
       trigger_phrase: "/review"
       custom_prompt: "Review this pull request."
 ```
+
+### Trusted bots
+
+An app such as Renovate is no collaborator, so its PRs get no verification by default. `outcomeeng-verification.yml` takes the input `trusted_bots` for them: bot logins separated by whitespace or commas, such as `renovate[bot]`. It is empty by default and then admits no bot. The caller template reads it from the repository variable `OUTCOMEENG_VERIFICATION_TRUSTED_BOTS`; its line is commented out until the pinned commit declares the input.
+
+A bot is admitted only when its login equals an entry literally, upper and lower case included, GitHub reports the account as a bot, and the PR's branch stands in the same repository. Three limits remain:
+
+- A PR from a fork is never admitted through this list.
+- A PR that changes the caller workflow file gets no review, whoever opens it. That includes an update of the `outcomeeng/gh-actions` pin in that file, so review it by hand. The one exception is a beta caller with `allow_branch_preview: true` and the `# BETA TESTER:` marker: there a named bot's change to the caller file runs with the agent credential.
+- A PR by Dependabot gets no agent credential from the repository's Actions secrets, because GitHub gives its runs Dependabot secrets only.
+
+This repository's self-test caller reads a variable of its own, `OUTCOMEENG_VERIFICATION_SELF_TEST_TRUSTED_BOTS`, and that one stays unset, for the organization too. The self-test runs the reusable as the PR holds it, so a named bot would run its own unreviewed update of the reusable with the agent credential. A list that an organization sets for its consumers under the other name does not reach it.
 
 ## Common gotchas
 
@@ -466,7 +479,7 @@ just check
 
 ### Authorization (this repo's reusables)
 
-The `authorize` job in each reusable queries `repos/{owner}/{repo}/collaborators/{actor}/permission` and the downstream Claude job runs only when the actor's effective permission is `admin`, `maintain`, or `write` — see [Authorization](#authorization) for the full mechanism and the rationale for replacing the earlier `author_association` gate.
+The `authorize` job in each reusable queries `repos/{owner}/{repo}/collaborators/{actor}/permission` and the downstream Claude job runs only when the actor's effective permission is `admin`, `maintain`, or `write`, or, on the verification host, when the caller names the author as a [trusted bot](#trusted-bots) — see [Authorization](#authorization) for the full mechanism and the rationale for replacing the earlier `author_association` gate.
 
 ### Operational best practices
 
