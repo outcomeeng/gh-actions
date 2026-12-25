@@ -818,15 +818,23 @@ jobs:
       # The sealed run is the agent run's result record, so a run that seals none
       # fails the job. The saved runs name it: the agent's text can leave the run
       # token out or name another. For the review, emit the verdict and reviewed
-      # head here so post-verdict posts the comment before gating the check.
+      # head here so post-verdict posts the comment before gating the check. An
+      # agent that failed or timed out may have sealed a run or not, so this step
+      # runs after a failure too, and its shell ends early where no agent ran.
       - name: Resolve sealed review run
         id: review-run
+        if: ${{ !cancelled() }}
         env:
+          AGENT_OUTCOME: ${{ steps.verify.outcome }}
           BASE_REF: ${{ steps.diff-refs.outputs.base_ref }}
           HEAD_REF: ${{ steps.diff-refs.outputs.head_ref }}
           SKILL_COMMAND: ${{ inputs.skill_command }}
         run: |
           set -euo pipefail
+          if [[ "$AGENT_OUTCOME" == "skipped" ]]; then
+            echo "No agent ran, so there is no sealed run to look for."
+            exit 0
+          fi
           sanitize_cmd() {
             local s="$1"
             s="${s//%/%25}"
@@ -849,8 +857,12 @@ jobs:
           }
 
           fail_without_run() {
-            local message
-            message="No sealed verification run was found. The agent's output ends with:"$'\n'"$(tail -n 20 "$output")"
+            local final_lines="" message
+            # An agent step that fails early writes no output file.
+            if [[ -f "$output" ]]; then
+              final_lines=$(tail -n 20 "$output")
+            fi
+            message="No sealed verification run was found. The agent's output ends with:"$'\n'"$final_lines"
             echo "::error::$(sanitize_cmd "$message")"
             {
               echo "## No sealed verification run was found"
@@ -858,7 +870,7 @@ jobs:
               echo "The agent's output ends with:"
               echo
               echo '```text'
-              tail -n 20 "$output"
+              printf '%s\n' "$final_lines"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1

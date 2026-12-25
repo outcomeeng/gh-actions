@@ -143,7 +143,7 @@ The host publishes the captured skill output and the review journal to the job s
 
 The host starts the agent only when the pull-request head contains the tip of its base branch. Otherwise the `run-verification` check fails with an error that names the head, the tip, and the commits the head lacks. Merge the base branch into the pull request's branch, or rebase it onto the base branch, and push. Rerunning the job fails the same way.
 
-Every skill command needs a sealed verification run, an empty `skill_command` included. When the agent saves none, the check fails, and the error shows the last 20 lines of the agent's output.
+Every skill command needs a sealed verification run, an empty `skill_command` included. When the agent saves none, the check fails, and the error shows the last 20 lines of the agent's output. An agent run that fails or times out without a sealed run gets the same error. When it sealed a review first, the host still posts that review, and the `run-verification` check stays red.
 
 This repository's `.github/workflows/outcomeeng-verification-repo.yml` caller is intentionally branch-preview only. It passes `allow_branch_preview: true` and carries the required `# BETA TESTER:` marker, so maintainers can set `vars.OUTCOMEENG_VERIFICATION_SKILL_REF` to a skill branch while testing this workflow branch. Production callers must keep the workflow and skill refs SHA-pinned.
 
