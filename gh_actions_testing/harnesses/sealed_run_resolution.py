@@ -22,10 +22,11 @@ PULL_REQUEST_SCOPE = f"{BASE_SHA}..{HEAD_SHA}"
 
 @dataclass(frozen=True)
 class Resolution:
-    """What the step left behind: its exit, its log and its outputs."""
+    """What the step left behind: its exit, its log, its outputs and its summary."""
 
     process: subprocess.CompletedProcess[str]
     outputs: dict[str, str]
+    summary: str
 
     @property
     def log(self) -> str:
@@ -71,4 +72,4 @@ def resolve_sealed_run(
         working_directory=work_dir,
     )
     outputs = parse_github_file_commands(github_output.read_text(encoding="utf-8"))
-    return Resolution(process, outputs)
+    return Resolution(process, outputs, summary.read_text(encoding="utf-8"))

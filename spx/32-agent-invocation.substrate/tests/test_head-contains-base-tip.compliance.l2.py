@@ -3,7 +3,8 @@
 The base-tip check of the verification host runs in a real repository that
 stands as a full-history pull-request checkout does. The check passes when the
 head holds the tip of the fetched base branch. Otherwise it fails with one error
-that tells the author what is missing and how to bring it in.
+that tells the author what is missing and how to bring it in, and the job's
+agent step does not start.
 """
 
 from __future__ import annotations
@@ -16,11 +17,16 @@ import pytest
 
 from gh_actions_testing.harnesses.github_commands import (
     error_commands,
+    fenced_blocks,
     unescape_command_data,
 )
 from gh_actions_testing.harnesses.pull_request_repository import (
     PullRequestRepository,
     stage_pull_request,
+)
+from gh_actions_testing.harnesses.verification_job import (
+    AGENT_STEP,
+    run_verification_job,
 )
 from gh_actions_testing.harnesses.workflow_steps import read_step_shell, run_step_shell
 
@@ -108,3 +114,35 @@ def test_commit_subjects_and_branch_name_reach_the_error_escaped(tmp_path: Path)
     error = unescape_command_data(_only_error(check))
     for value in (base_branch, *base_subjects):
         assert value in error
+
+
+def test_commit_subjects_stay_one_block_in_the_summary(tmp_path: Path) -> None:
+    """A subject that carries a fence after a line break does not end the block."""
+    repository = stage_pull_request(
+        tmp_path / "checkout", base_subjects=("fix: one\r```\r# not a heading",)
+    )
+
+    check = _run_check(repository, tmp_path)
+
+    assert check.returncode != 0
+    summary = (tmp_path / "summary.md").read_bytes().decode("utf-8")
+    blocks = fenced_blocks(summary)
+    assert len(blocks) == 1
+    assert "# not a heading" in blocks[0]
+
+
+def test_agent_does_not_start_for_a_head_that_lacks_the_base_tip(tmp_path: Path) -> None:
+    """The job ends with the check's error alone, before it spends an agent run."""
+    job = run_verification_job(tmp_path, missing_base_subjects=("fix: one",))
+
+    assert job.agent_prompt is None
+    assert job.run.outcomes[AGENT_STEP] == "skipped"
+    assert len(error_commands(job.run.log)) == 1, job.run.log
+    assert job.run.result == "failure"
+
+
+def test_agent_starts_for_a_head_that_holds_the_base_tip(tmp_path: Path) -> None:
+    """The check holds back no pull request that is up to date."""
+    job = run_verification_job(tmp_path)
+
+    assert job.agent_prompt is not None

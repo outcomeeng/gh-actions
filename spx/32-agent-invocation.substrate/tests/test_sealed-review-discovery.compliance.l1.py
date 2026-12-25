@@ -20,6 +20,10 @@ from gh_actions_testing.harnesses.sealed_run_resolution import (
     Resolution,
     resolve_sealed_run,
 )
+from gh_actions_testing.harnesses.verification_job import (
+    REVIEW_TOKEN,
+    run_verification_job,
+)
 from gh_actions_testing.harnesses.verification_runs import SavedRun
 
 OLDER = "2026-01-02_03-04-05-678-ffffffffffff"
@@ -84,6 +88,28 @@ def test_review_sealed_before_the_agent_failed_is_still_selected(
     )
 
     assert _selected_token(resolution) == NEWER
+
+
+def test_job_posts_a_review_sealed_before_the_agent_failed(tmp_path: Path) -> None:
+    """The verdict reaches the job that posts it, while the agent's job stays failed."""
+    job = run_verification_job(
+        tmp_path, seals_review=True, agent_prints="Connection lost.\n", agent_exit=1
+    )
+
+    assert json.loads(job.run.outputs["verdict"])["runToken"] == REVIEW_TOKEN
+    assert job.posts_verdict
+    assert job.run.result == "failure"
+
+
+def test_agent_is_asked_for_no_run_token(tmp_path: Path) -> None:
+    """The host finds the run itself, so its prompt asks for no token in the final text."""
+    job = run_verification_job(tmp_path, seals_review=True, agent_prints="Done.\n")
+
+    assert job.agent_prompt is not None
+    assert "review run" in job.agent_prompt
+    assert "token" not in job.agent_prompt.lower()
+    assert job.run.result == "success", job.run.log
+    assert job.posts_verdict
 
 
 UNFIT_RUNS = [

@@ -81,3 +81,28 @@ def unescape_command_data(data: str) -> str:
     if stray is not None:
         raise ValueError(f"unescaped '%' at offset {stray.start()} in {data!r}")
     return data.replace("%0D", "\r").replace("%0A", "\n").replace("%25", "%")
+
+
+def fenced_blocks(markdown: str) -> list[str]:
+    """Read each fenced code block of a job summary as Markdown reads it.
+
+    A block ends at the first line that holds nothing but at least as many
+    backticks as opened it. A bare carriage return ends a line too.
+    """
+    blocks: list[str] = []
+    fence = ""
+    content: list[str] = []
+    for line in re.split(r"\r\n|\r|\n", markdown):
+        if not fence:
+            opening = re.match(r" {0,3}(`{3,})[^`]*$", line)
+            if opening is not None:
+                fence, content = opening[1], []
+            continue
+        if re.fullmatch(rf" {{0,3}}{fence}`*[ \t]*", line):
+            blocks.append("\n".join(content))
+            fence = ""
+            continue
+        content.append(line)
+    if fence:
+        raise ValueError("a fenced block is not closed")
+    return blocks

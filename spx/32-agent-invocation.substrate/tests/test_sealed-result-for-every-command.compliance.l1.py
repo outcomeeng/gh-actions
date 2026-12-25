@@ -4,6 +4,8 @@ The resolution step runs for the review, for another command and for an empty
 one. Without a sealed run it fails and shows how the agent's output ends, also
 when the agent's step failed. With one, a command other than the review passes,
 whatever type the run has. Where no agent ran, there is no result to ask for.
+The last tests run the agent's step and the resolution as the job ships them,
+so they also show when the resolution runs.
 """
 
 from __future__ import annotations
@@ -15,12 +17,18 @@ import pytest
 
 from gh_actions_testing.harnesses.github_commands import (
     error_commands,
+    fenced_blocks,
     unescape_command_data,
 )
 from gh_actions_testing.harnesses.sealed_run_resolution import (
     PULL_REQUEST_SCOPE,
     Resolution,
     resolve_sealed_run,
+)
+from gh_actions_testing.harnesses.verification_job import (
+    AGENT_STEP,
+    RESOLUTION,
+    run_verification_job,
 )
 from gh_actions_testing.harnesses.verification_runs import SavedRun
 
@@ -176,3 +184,46 @@ def test_other_command_passes_with_a_sealed_run_of_any_type(
 
     assert resolution.process.returncode == 0, resolution.log
     assert error_commands(resolution.log) == []
+
+
+@pytest.mark.parametrize("fence", ["```", "`````"])
+def test_agent_lines_stay_one_block_in_the_summary(fence: str, tmp_path: Path) -> None:
+    """A fence in the agent's output does not end the block that shows the output."""
+    agent_output = f"before\n{fence}\n# not a heading\n{fence}text\nafter"
+
+    resolution = resolve_sealed_run(
+        tmp_path, skill_command=REVIEW, runs=[], agent_output=f"{agent_output}\n"
+    )
+
+    assert fenced_blocks(resolution.summary) == [agent_output]
+
+
+@pytest.mark.parametrize("agent_exit", [0, 1])
+@pytest.mark.parametrize("skill_command", [REVIEW, *OTHER_COMMANDS])
+def test_job_reports_the_missing_run_however_the_agent_ended(
+    skill_command: str, agent_exit: int, tmp_path: Path
+) -> None:
+    """The resolution runs after a failed agent too, and the job fails either way."""
+    job = run_verification_job(
+        tmp_path,
+        skill_command=skill_command,
+        agent_prints="Connection lost.\n",
+        agent_exit=agent_exit,
+    )
+
+    assert job.run.outcomes[AGENT_STEP] == ("failure" if agent_exit else "success")
+    errors = error_commands(job.run.logs[RESOLUTION])
+    assert len(errors) == 1, job.run.log
+    assert re.search(r"(?i)\bno sealed\b", errors[0])
+    assert "Connection lost." in errors[0]
+    assert job.run.result == "failure"
+    assert not job.posts_verdict
+
+
+def test_canceled_job_reports_no_missing_run(tmp_path: Path) -> None:
+    """Whoever cancels the run gets no error about a result the agent could not save."""
+    job = run_verification_job(tmp_path, cancelled_during=AGENT_STEP)
+
+    assert job.run.outcomes[RESOLUTION] == "skipped"
+    assert error_commands(job.run.log) == []
+    assert not job.posts_verdict
