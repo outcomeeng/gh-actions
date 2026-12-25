@@ -60,6 +60,30 @@ def test_command_without_a_sealed_run_fails(
     assert re.search(r"(?i)\bno sealed\b", _only_error(resolution))
 
 
+def test_error_is_the_same_whatever_left_the_run_missing(tmp_path: Path) -> None:
+    """The host names no cause, because it knows only that it found no sealed run."""
+    unsealed = SavedRun(token=TOKEN, scope=PULL_REQUEST_SCOPE, sealed=False)
+    situations = [
+        (skill_command, runs)
+        for skill_command in (REVIEW, *OTHER_COMMANDS)
+        for runs in ([], [unsealed])
+    ]
+
+    errors = {
+        _only_error(
+            resolve_sealed_run(
+                tmp_path / f"situation-{number}",
+                skill_command=skill_command,
+                runs=runs,
+                agent_output="The review was refused.\n",
+            )
+        )
+        for number, (skill_command, runs) in enumerate(situations)
+    }
+
+    assert len(errors) == 1, errors
+
+
 @pytest.mark.parametrize("written", [1, SHOWN_LINES, SHOWN_LINES + 1, 3 * SHOWN_LINES])
 @pytest.mark.parametrize("skill_command", [REVIEW, *OTHER_COMMANDS])
 def test_error_carries_the_last_lines_of_the_agent(
@@ -81,7 +105,9 @@ def test_error_carries_the_last_lines_of_the_agent(
 
 
 @pytest.mark.parametrize("skill_command", [REVIEW, *OTHER_COMMANDS])
-def test_agent_lines_reach_the_error_escaped(skill_command: str, tmp_path: Path) -> None:
+def test_agent_lines_reach_the_error_escaped(
+    skill_command: str, tmp_path: Path
+) -> None:
     """A `%` or line break in the agent's output starts no second command."""
     agent_output = "100% done %0A\nreturn\r::warning::injected\n::error::injected\n"
 
