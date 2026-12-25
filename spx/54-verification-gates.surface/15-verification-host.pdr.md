@@ -1,6 +1,6 @@
 # Verification Host
 
-GOVERNS caller inputs, pre-agent authorization and scope filtering, the base-branch condition for a review, marketplace skill selection, and sealed verdict delivery for the pull-request verification host
+GOVERNS caller inputs, pre-agent authorization and scope filtering, the base-branch condition for every skill command, marketplace skill selection, and sealed verdict delivery for the pull-request verification host
 SO THAT consuming repositories and maintainers
 CAN RELY ON an agent-agnostic pull-request verification surface that executes caller-selected marketplace judgment only for authorized actors on in-scope changes whose head contains the tip of their base branch and publishes the sealed Review run without host-imposed decisions
 
