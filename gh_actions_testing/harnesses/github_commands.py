@@ -1,6 +1,8 @@
-"""Parse GitHub Actions file-command records emitted to GITHUB_OUTPUT and GITHUB_ENV."""
+"""Parse the commands a step sends to GitHub Actions, through files and through its log."""
 
 from __future__ import annotations
+
+import re
 
 
 def parse_github_file_commands(text: str) -> dict[str, str]:
@@ -61,3 +63,20 @@ def parse_heredoc_records(text: str) -> dict[str, str]:
         index += 1
         values[name] = "\n".join(block)
     return values
+
+def error_commands(output: str) -> list[str]:
+    """Read the data of each `::error::` command in a step's output, still escaped."""
+    prefix = "::error::"
+    return [
+        line.removeprefix(prefix)
+        for line in re.split(r"\r\n|\r|\n", output)
+        if line.startswith(prefix)
+    ]
+
+
+def unescape_command_data(data: str) -> str:
+    """Decode command data as the runner does, rejecting a `%` that encodes nothing."""
+    stray = re.search(r"%(?!25|0D|0A)", data)
+    if stray is not None:
+        raise ValueError(f"unescaped '%' at offset {stray.start()} in {data!r}")
+    return data.replace("%0D", "\r").replace("%0A", "\n").replace("%25", "%")
