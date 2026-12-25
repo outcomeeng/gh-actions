@@ -8,6 +8,9 @@
       },
       "tests/test_caller-workflows.compliance.l1.py": {
         "verdict": "not-run"
+      },
+      "tests/test_pinned-commit-accepts-caller.compliance.l2.py": {
+        "verdict": "not-run"
       }
     },
     "audit": {
@@ -45,6 +48,9 @@
         "verdict": "not-run"
       },
       "trusted-bots-adoption": {
+        "verdict": "not-run"
+      },
+      "verification-caller-ready-and-check": {
         "verdict": "not-run"
       }
     },

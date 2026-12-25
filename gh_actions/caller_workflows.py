@@ -15,6 +15,7 @@ MANIFEST_PATH: Final = Path("examples/caller-workflows/manifest.yaml")
 README_PATH: Final = Path("README.md")
 WORKFLOWS_DIR: Final = Path(".github/workflows")
 FULL_SHA_RE: Final = re.compile(r"^[0-9a-f]{40}$")
+MARKDOWN_FENCE: Final = "```"
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,15 @@ class CallerManifest:
 class Drift:
     path: Path
     message: str
+
+
+@dataclass(frozen=True)
+class PinnedCall:
+    """One caller job's pinned reference and the names it passes to the reusable."""
+
+    ref: str
+    inputs: frozenset[str]
+    secrets: frozenset[str]
 
 
 def find_repo_root(start: Path) -> Path:
@@ -202,7 +212,122 @@ def list_caller_examples(repo_root: Path) -> tuple[Path, ...]:
 def check_default_workspace() -> list[Drift]:
     repo_root = find_repo_root(Path.cwd())
     manifest = load_manifest(repo_root)
-    return check_workspace(repo_root, manifest.default_expected_sha)
+    return [
+        *check_workspace(repo_root, manifest.default_expected_sha),
+        *check_pinned_commits(repo_root, manifest),
+    ]
+
+
+def check_pinned_commits(repo_root: Path, manifest: CallerManifest) -> list[Drift]:
+    """Report every caller whose pinned commit cannot serve the call it makes."""
+    drifts: list[Drift] = []
+    for workflow in manifest.workflows:
+        for path in (workflow.example, README_PATH):
+            if not (repo_root / path).is_file():
+                continue
+            text = (repo_root / path).read_text(encoding="utf-8")
+            for call in read_pinned_calls(text, workflow.reusable, manifest):
+                drifts.extend(
+                    Drift(path=path, message=message)
+                    for message in _pinned_call_faults(
+                        repo_root, workflow.reusable, call
+                    )
+                )
+    return drifts
+
+
+def read_pinned_calls(
+    text: str, reusable: str, manifest: CallerManifest
+) -> tuple[PinnedCall, ...]:
+    """Read each release-lane call of ``reusable`` from a workflow or from Markdown."""
+    lines = text.splitlines()
+    calls: list[PinnedCall] = []
+    for match in _uses_pattern(reusable, manifest).finditer(text):
+        uses_line = text.count("\n", 0, match.start("ref"))
+        job = yaml.safe_load(_enclosing_mapping(lines, uses_line))
+        calls.append(
+            PinnedCall(
+                ref=match.group("ref"),
+                inputs=_mapping_keys(job.get("with")),
+                secrets=_mapping_keys(job.get("secrets")),
+            )
+        )
+    return tuple(calls)
+
+
+def _enclosing_mapping(lines: list[str], index: int) -> str:
+    """Return the lines of the YAML mapping that holds the key at ``index``."""
+    indent = _indent(lines[index])
+
+    def belongs(line: str) -> bool:
+        if line.startswith(MARKDOWN_FENCE):
+            return False
+        stripped = line.strip()
+        return not stripped or stripped.startswith("#") or _indent(line) >= indent
+
+    start = index
+    while start > 0 and belongs(lines[start - 1]):
+        start -= 1
+    end = index + 1
+    while end < len(lines) and belongs(lines[end]):
+        end += 1
+    return "\n".join(lines[start:end])
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def _mapping_keys(value: object) -> frozenset[str]:
+    # `secrets: inherit` is a string and names no secret.
+    if not isinstance(value, dict):
+        return frozenset()
+    return frozenset(str(key) for key in value)
+
+
+def _pinned_call_faults(repo_root: Path, reusable: str, call: PinnedCall) -> list[str]:
+    if not _history_contains(repo_root, call.ref):
+        return [f"{reusable} pins {call.ref}, which this repository's history lacks"]
+    pinned = _git(repo_root, "show", f"{call.ref}:{reusable}")
+    declared = _declared_names(pinned.stdout) if pinned.returncode == 0 else None
+    if declared is None:
+        return [f"{call.ref} holds no reusable workflow {reusable}"]
+    declared_inputs, declared_secrets = declared
+    return [
+        f"{reusable} at {call.ref} declares no {kind} {name}"
+        for kind, passed, declared in (
+            ("input", call.inputs, declared_inputs),
+            ("secret", call.secrets, declared_secrets),
+        )
+        for name in sorted(passed - declared)
+    ]
+
+
+def _history_contains(repo_root: Path, sha: str) -> bool:
+    return _git(repo_root, "merge-base", "--is-ancestor", sha, "HEAD").returncode == 0
+
+
+def _declared_names(
+    workflow_text: str,
+) -> tuple[frozenset[str], frozenset[str]] | None:
+    """Return the inputs and secrets a workflow declares, or None if none can call it."""
+    workflow = yaml.safe_load(workflow_text)
+    # YAML 1.1 reads the bare key `on` as the boolean true.
+    triggers = workflow.get("on", workflow.get(True))
+    if not isinstance(triggers, dict) or "workflow_call" not in triggers:
+        return None
+    call = triggers["workflow_call"] or {}
+    return _mapping_keys(call.get("inputs")), _mapping_keys(call.get("secrets"))
+
+
+def _git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args],
+        cwd=repo_root,
+        check=False,
+        text=True,
+        capture_output=True,
+    )
 
 
 def check_example(
@@ -482,7 +607,10 @@ def main(argv: list[str] | None = None) -> int:
         write_workspace(repo_root, expected_sha)
         return 0
 
-    drifts = check_workspace(repo_root, expected_sha)
+    drifts = [
+        *check_workspace(repo_root, expected_sha),
+        *check_pinned_commits(repo_root, manifest),
+    ]
     if drifts:
         for drift in drifts:
             print(f"{drift.path}: {drift.message}", file=sys.stderr)

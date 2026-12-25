@@ -18,23 +18,27 @@ from gh_actions_testing.generators.caller_manifests import (
     non_mapping_yaml_documents,
 )
 from gh_actions_testing.harnesses.caller_workspace import (
+    CallerRepository,
     stage_caller_workspace,
     stage_manifest_only,
 )
 
 
 def test_valid_manifest_and_cli_expected_sha_baseline(tmp_path: Path) -> None:
-    workspace = stage_caller_workspace(tmp_path, expected_sha=DEFAULT_VALID_SHA)
+    repository = CallerRepository(tmp_path)
+    workspace = stage_caller_workspace(tmp_path)
+    pinned_sha = repository.commit()
+    stage_caller_workspace(tmp_path, expected_sha=pinned_sha)
 
     loaded = load_manifest(workspace.root)
-    assert loaded.default_expected_sha == DEFAULT_VALID_SHA
+    assert loaded.default_expected_sha == pinned_sha
 
     check_exit = main(
         [
             "--check",
             "--repo-root",
             str(workspace.root),
-            f"--expected-sha={DEFAULT_VALID_SHA}",
+            f"--expected-sha={pinned_sha}",
         ]
     )
     assert check_exit == 0

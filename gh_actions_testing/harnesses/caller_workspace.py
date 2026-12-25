@@ -8,6 +8,8 @@ and verify zero file mutation on rejected runs.
 
 from __future__ import annotations
 
+import os
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -21,6 +23,7 @@ MANIFEST_REL_PATH: Final = Path("examples/caller-workflows/manifest.yaml")
 EXAMPLE_REL_PATH: Final = Path("examples/caller-workflows/example.yml")
 REUSABLE_REL_PATH: Final = Path(".github/workflows/example.yml")
 README_REL_PATH: Final = Path("README.md")
+CALL_TARGET: Final = "outcomeeng/gh-actions/.github/workflows/example.yml"
 
 
 @dataclass(frozen=True)
@@ -114,3 +117,67 @@ def stage_caller_workspace(
         readme_path=readme_path,
         expected_sha=expected_sha,
     )
+
+
+class CallerRepository:
+    """A Git repository whose callers pin one of its own commits."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self._git("init", "--quiet", "--initial-branch=main")
+
+    def commit(self) -> str:
+        """Commit every file, or nothing new, and return the full commit SHA."""
+        self._git("add", "--all")
+        self._git("commit", "--quiet", "--allow-empty", "--message=test commit")
+        return self._git("rev-parse", "HEAD")
+
+    def commit_reusable(self, text: str) -> str:
+        """Commit ``text`` as the reusable workflow and return the commit SHA."""
+        self._write(REUSABLE_REL_PATH, text)
+        return self.commit()
+
+    def commit_outside_history(self) -> str:
+        """Commit the current files on a branch that ``main`` does not contain."""
+        self._git("switch", "--quiet", "--create", "side")
+        sha = self.commit()
+        self._git("switch", "--quiet", "main")
+        return sha
+
+    def pin_callers(self, sha: str, *, template: str = "", readme: str = "") -> None:
+        """Pin both callers to ``sha``, each with extra lines for its calling job."""
+        stage_caller_workspace(self.root, expected_sha=sha)
+        example = self.root / EXAMPLE_REL_PATH
+        example.write_text(
+            example.read_text(encoding="utf-8") + template, encoding="utf-8"
+        )
+        self._write(
+            README_REL_PATH,
+            "Copy this caller:\n\n```yaml\njobs:\n  call:\n"
+            f"    uses: {CALL_TARGET}@{sha} # main\n{readme}```\n\n"
+            "Then set the secret.\n",
+        )
+
+    def _write(self, rel_path: Path, text: str) -> None:
+        path = self.root / rel_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def _git(self, *args: str) -> str:
+        return subprocess.run(
+            ["git", *args],
+            cwd=self.root,
+            check=True,
+            text=True,
+            capture_output=True,
+            env={
+                "PATH": os.environ.get("PATH", ""),
+                "HOME": str(self.root),
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_AUTHOR_NAME": "Tests",
+                "GIT_AUTHOR_EMAIL": "tests@example.invalid",
+                "GIT_COMMITTER_NAME": "Tests",
+                "GIT_COMMITTER_EMAIL": "tests@example.invalid",
+            },
+        ).stdout.strip()

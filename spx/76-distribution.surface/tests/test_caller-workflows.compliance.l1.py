@@ -247,8 +247,9 @@ def test_resolve_git_sha_rejects_non_sha_output(tmp_path: Path) -> None:
 def test_main_checks_workspace_with_expected_ref_and_repo_root(
     tmp_path: Path,
 ) -> None:
-    head_sha = _init_git_repo(tmp_path)
     workflow = _workflow(Path("examples/caller-workflows/example.yml"))
+    _write_reusable(tmp_path, workflow)
+    head_sha = _init_git_repo(tmp_path)
     _write_workspace_fixture(tmp_path, workflow, head_sha)
     _write_readme(tmp_path, workflow, head_sha)
 
@@ -596,7 +597,7 @@ def _init_git_repo(tmp_path: Path) -> str:
         check=True,
     )
     (tmp_path / "seed.txt").write_text("seed\n", encoding="utf-8")
-    subprocess.run(["git", "add", "seed.txt"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
     subprocess.run(
         ["git", "commit", "-q", "-m", "test seed"],
         cwd=tmp_path,
