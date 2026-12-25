@@ -39,7 +39,8 @@ jobs:
 
     # Authorization is automatic: the verification runs only when the PR
     # author has admin, maintain, or write permission on this repository
-    # (queried via the GitHub API). External contributors are skipped.
+    # (queried via the GitHub API), or is a bot that `trusted_bots` names.
+    # External contributors are skipped.
     #
     # Production callers keep both refs pinned: this reusable workflow pin
     # and the skill source `ref` below. Same-repo branch previews may set
@@ -90,6 +91,12 @@ jobs:
 
       # Wall-clock budget (minutes) for the verification skill run.
       timeout_minutes: ${{ vars.OUTCOMEENG_VERIFICATION_TIMEOUT_MINUTES || '30' }}
+
+      # Bots whose pull requests are verified too, such as `renovate[bot]`,
+      # separated by whitespace or commas. Empty = no bot. Uncomment once the
+      # commit pinned in `uses:` declares the input; GitHub refuses a caller
+      # that passes an undeclared one.
+      # trusted_bots: ${{ vars.OUTCOMEENG_VERIFICATION_TRUSTED_BOTS || '' }}
 
       # Beta-only escape hatch. Production callers leave this false.
       allow_branch_preview: ${{ vars.OUTCOMEENG_VERIFICATION_ALLOW_BRANCH_PREVIEW == 'true' }}
