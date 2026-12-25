@@ -57,14 +57,16 @@ name: Outcome Engineering Verification
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
 
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 jobs:
   outcomeeng-verification:
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
     # Release lane: pin to a full-length commit SHA — never @main or @v1. See "Security" below.
     uses: outcomeeng/gh-actions/.github/workflows/outcomeeng-verification.yml@cabc92386e8d1cc77ca1869b02cc032bbf9e3bfb # main
     secrets:
@@ -143,7 +145,7 @@ The host publishes the captured skill output and the review journal to the job s
 
 This repository's `.github/workflows/outcomeeng-verification-repo.yml` caller is intentionally branch-preview only. It passes `allow_branch_preview: true` and carries the required `# BETA TESTER:` marker, so maintainers can set `vars.OUTCOMEENG_VERIFICATION_SKILL_REF` to a skill branch while testing this workflow branch. Production callers must keep the workflow and skill refs SHA-pinned.
 
-Verification callers must grant the reusable `contents: read` and `pull-requests: write` at the caller-workflow level; GitHub refuses to start the workflow when the caller grants less. The reusable narrows each job from that maximum: only the `post-verdict` job holds `pull-requests: write`, and the agent's job holds `contents: read` alone. The verification host runs the agent only when the PR author's repository permission is `admin`, `maintain`, or `write`, or when the author is a bot the caller names in [`trusted_bots`](#trusted-bots), protecting the agent credential and token quota from fork and read-only PRs.
+Verification callers must grant the reusable `checks: read`, `contents: read`, and `pull-requests: write` on the calling job; GitHub refuses to start the workflow when the caller grants less, so a caller without `checks: read` gets no review at all. The reusable narrows each job from that maximum: only the `post-verdict` job holds `pull-requests: write`, and the agent's job holds `checks: read` and `contents: read` alone. The verification host runs the agent only when the PR author's repository permission is `admin`, `maintain`, or `write`, or when the author is a bot the caller names in [`trusted_bots`](#trusted-bots), protecting the agent credential and token quota from fork and read-only PRs.
 
 ## Configuration
 
@@ -193,24 +195,26 @@ The Claude-compatible variants are direct, self-contained reusables. They do not
 
 ### Verification host inputs (`outcomeeng-verification.yml`)
 
-| Input                  | Default              | Description                                                                                                                       |
-| ---------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `runner`               | `ubuntu-latest`      | Runner selection. Single label or JSON array string.                                                                              |
-| `skill`                | `product-graph`      | Skill name to invoke, without a leading slash.                                                                                    |
-| `skill_command`        | `review run`         | Skill command the agent runs with the pull request's `<base>..<head>` scope. Empty = the scope alone.                             |
-| `skill_repository`     | `outcomeeng/plugins` | GitHub repository containing the plugin source.                                                                                   |
-| `ref`                  | required             | Skill source ref. Production callers pass a full commit SHA; branch refs require the beta-preview exception.                      |
-| `skill_path`           | (empty)              | Plugin directory at `ref`. Empty = `claude/product-graph` or `codex/product-graph` for `product-graph` only.                      |
-| `agent`                | `claude-code`        | Agent adapter. Supported values: `claude-code`, `codex`.                                                                          |
-| `model`                | (empty)              | Model id for the selected adapter. Empty = explicit verification default (`sonnet` for `claude-code`, `gpt-6.2-sol` for `codex`). |
-| `paths`                | (empty)              | Optional newline-separated changed-path globs. Empty = every PR change is in scope.                                               |
-| `concurrency_suffix`   | (empty)              | Optional discriminator when one caller runs the same skill more than once on a PR.                                                |
-| `allow_branch_preview` | `false`              | Allows a same-repo beta caller with the marker comment to use a floating skill ref.                                               |
-| `trusted_bots`         | (empty)              | Bot logins, separated by whitespace or commas, whose same-repository PRs are verified. See [Trusted bots](#trusted-bots).         |
-| `spx_commit`           | Renovate-managed     | Full 40-character commit SHA of `outcomeeng/spx` to build and install.                                                            |
-| `claude_code_version`  | Renovate-managed     | Version of `@anthropic-ai/claude-code` to install.                                                                                |
-| `codex_version`        | Renovate-managed     | Version of `@openai/codex` to install when `agent` is `codex`.                                                                    |
-| `timeout_minutes`      | `"30"`               | Wall-clock budget for the verification skill run.                                                                                 |
+| Input                            | Default              | Description                                                                                                                       |
+| -------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `runner`                         | `ubuntu-latest`      | Runner selection. Single label or JSON array string.                                                                              |
+| `skill`                          | `product-graph`      | Skill name to invoke, without a leading slash.                                                                                    |
+| `skill_command`                  | `review run`         | Skill command the agent runs with the pull request's `<base>..<head>` scope. Empty = the scope alone.                             |
+| `skill_repository`               | `outcomeeng/plugins` | GitHub repository containing the plugin source.                                                                                   |
+| `ref`                            | required             | Skill source ref. Production callers pass a full commit SHA; branch refs require the beta-preview exception.                      |
+| `skill_path`                     | (empty)              | Plugin directory at `ref`. Empty = `claude/product-graph` or `codex/product-graph` for `product-graph` only.                      |
+| `agent`                          | `claude-code`        | Agent adapter. Supported values: `claude-code`, `codex`.                                                                          |
+| `model`                          | (empty)              | Model id for the selected adapter. Empty = explicit verification default (`sonnet` for `claude-code`, `gpt-6.2-sol` for `codex`). |
+| `paths`                          | (empty)              | Optional newline-separated changed-path globs. Empty = every PR change is in scope.                                               |
+| `concurrency_suffix`             | (empty)              | Optional discriminator when one caller runs the same skill more than once on a PR.                                                |
+| `allow_branch_preview`           | `false`              | Allows a same-repo beta caller with the marker comment to use a floating skill ref.                                               |
+| `trusted_bots`                   | (empty)              | Bot logins, separated by whitespace or commas, whose same-repository PRs are verified. See [Trusted bots](#trusted-bots).         |
+| `required_check`                 | (empty)              | Name of the check that must be green before the agent starts. See [Ready and green](#ready-and-green-before-the-agent).           |
+| `required_check_timeout_minutes` | `"30"`               | Whole minutes, 0 to 999, to wait for `required_check`. Each waiting minute is billed.                                             |
+| `spx_commit`                     | Renovate-managed     | Full 40-character commit SHA of `outcomeeng/spx` to build and install.                                                            |
+| `claude_code_version`            | Renovate-managed     | Version of `@anthropic-ai/claude-code` to install.                                                                                |
+| `codex_version`                  | Renovate-managed     | Version of `@openai/codex` to install when `agent` is `codex`.                                                                    |
+| `timeout_minutes`                | `"30"`               | Wall-clock budget for the verification skill run.                                                                                 |
 
 The three CLI pin defaults live in `.github/workflows/outcomeeng-verification.yml`, where Renovate keeps them current. The example caller template's fallbacks carry the same pins and move with them.
 
@@ -360,6 +364,20 @@ A bot is admitted only when its login equals an entry literally, upper and lower
 
 This repository's self-test caller reads a variable of its own, `OUTCOMEENG_VERIFICATION_SELF_TEST_TRUSTED_BOTS`, and that one stays unset, for the organization too. The self-test runs the reusable as the PR holds it, so a named bot would run its own unreviewed update of the reusable with the agent credential. A list that an organization sets for its consumers under the other name does not reach it.
 
+### Ready and green before the agent
+
+The verification host starts an agent only for a PR that is no draft and whose required check is green on that version. Both conditions are judged before the agent's credentials are in reach:
+
+- **Draft:** no agent runs, and `run-verification` and `post-verdict` are red. The caller starts on `ready_for_review` too, so the PR gets its review as soon as it is marked ready.
+- **Required check:** name it in the input `required_check`, exactly as the PR's Checks tab shows it. The agent starts once the check has concluded `success`. Any other conclusion, `skipped` and `neutral` included, ends the run red at once. Empty is the default and requires no check.
+- **Waiting:** the host asks every 15 seconds while the check has no run or is still running, for up to `required_check_timeout_minutes`. The runner stays occupied meanwhile, so each waiting minute is billed.
+
+A red `post-verdict` without a posted verdict means that no review took place. When a red required check turns green in a re-run, re-run the verification as well.
+
+The caller has to grant `checks: read` on the calling job. Do not name a check of the verification itself, because the host would wait for its own end.
+
+A caller reads the name from the repository variable `OUTCOMEENG_VERIFICATION_REQUIRED_CHECK`, once its pinned commit declares the input. This repository's self-test caller reads `OUTCOMEENG_VERIFICATION_SELF_TEST_REQUIRED_CHECK` instead. A check that an organization names for its consumers need not exist here, and the self-test would then wait for it in vain.
+
 ## Common gotchas
 
 One non-obvious behavior still surfaces during real installs.
@@ -452,7 +470,7 @@ For this repository's own `anthropics/claude-code-action` dependency, Renovate r
 
 ### Least-privilege `permissions:`
 
-The reusable workflows (`outcomeeng.yml`, `outcomeeng-verification.yml`, `claude.yml`, `claude-code-review.yml`) and `ci.yml` declare top-level `permissions: {}` and then grant per-job permissions explicitly. Caller workflows should declare top-level `permissions:` with the maximum the reusable needs. The quick-start examples list the exact permissions each reusable expects.
+The reusable workflows (`outcomeeng.yml`, `outcomeeng-verification.yml`, `claude.yml`, `claude-code-review.yml`) and `ci.yml` declare top-level `permissions: {}` and then grant per-job permissions explicitly. The caller of `outcomeeng-verification.yml` does the same and grants the maximum the reusable needs on its calling job. The other callers declare that maximum at the top level. The quick-start examples list the exact permissions each reusable expects.
 
 Grants visible in this repo's quick-start examples are the maximum a caller should declare; tighten further if your project doesn't need a given grant.
 

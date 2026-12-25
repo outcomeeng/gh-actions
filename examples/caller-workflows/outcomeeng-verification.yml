@@ -14,16 +14,19 @@ name: Outcome Engineering Verification
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
 
-# The reusable narrows each job below this maximum; only its verdict-posting
-# job holds `pull-requests: write`.
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 jobs:
   outcomeeng-verification:
+    # The reusable narrows each job below this maximum; only its verdict-posting
+    # job holds `pull-requests: write`. Without `checks: read` here, GitHub
+    # refuses to start the workflow.
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
     # Pin to a full-length commit SHA per GitHub's hardening guidance — never @main or @v1.
     # This example's release-lane SHA is rendered from examples/caller-workflows/manifest.yaml.
     # Consumer repos keep the copied SHA current with the Renovate preset in README "Security".

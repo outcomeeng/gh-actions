@@ -58,6 +58,14 @@ on:
         description: "Logins of bots, separated by whitespace or commas, whose pull requests from a branch of the same repository run without collaborator permission. Example: renovate[bot]. Entries match literally. Empty admits no bot."
         type: string
         default: ""
+      required_check:
+        description: "Name of the check that must conclude success on the pull-request head before the agent starts. Example: Lint and test. Empty requires no check."
+        type: string
+        default: ""
+      required_check_timeout_minutes:
+        description: "Whole minutes, 0 to 999, to wait for required_check to conclude. The runner is billed while it waits."
+        type: string
+        default: "30"
       spx_commit:
         description: "Full 40-character commit SHA of outcomeeng/spx to build and install."
         type: string
@@ -370,12 +378,85 @@ jobs:
       cancel-in-progress: true
     runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
     permissions:
+      checks: read
       contents: read
     outputs:
       scope: ${{ steps.review-run.outputs.scope }}
       verdict: ${{ steps.review-run.outputs.verdict }}
       reviewed_head: ${{ steps.review-run.outputs.reviewed_head }}
     steps:
+      # First step of the job on purpose: a draft and a red check end the job
+      # here, before the checkout and before any step that holds a credential.
+      - name: Require a ready pull request and a green check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          REQUIRED_CHECK: ${{ inputs.required_check }}
+          TIMEOUT_MINUTES: ${{ inputs.required_check_timeout_minutes || '30' }}
+        run: |
+          set -euo pipefail
+          interval=15
+          fail() {
+            echo "::error::$1 No agent ran, so this version has no verdict."
+            exit 1
+          }
+
+          if [[ "$IS_DRAFT" == "true" ]]; then
+            fail "This pull request is a draft. Mark it ready for review to start the verification."
+          fi
+          if [[ -z "${REQUIRED_CHECK//[[:space:]]/}" ]]; then
+            echo "The pull request is ready, and the caller names no required check."
+            exit 0
+          fi
+
+          # The name comes from the caller, so it reaches the error only escaped.
+          name="${REQUIRED_CHECK//%/%25}"
+          name="${name//$'\r'/%0D}"
+          name="${name//$'\n'/%0A}"
+          if ! [[ "$TIMEOUT_MINUTES" =~ ^[0-9]{1,3}$ ]]; then
+            fail "The check '$name' was not read, because required_check_timeout_minutes is no whole number from 0 to 999."
+          fi
+
+          deadline=$(($(date +%s) + 10#$TIMEOUT_MINUTES * 60))
+          while true; do
+            state="has no run"
+            green=false
+            open=false
+            if runs=$(gh api --method GET --paginate "repos/$REPO/commits/$HEAD_SHA/check-runs" \
+              -f check_name="$REQUIRED_CHECK" -f filter=latest -f per_page=100 \
+              --jq '.check_runs[] | if .status == "completed" then "concluded \(.conclusion)" else "open \(.status)" end'); then
+              while read -r phase result; do
+                case "$phase" in
+                  concluded)
+                    if [[ "$result" != "success" ]]; then
+                      fail "The check '$name' has concluded '$result'."
+                    fi
+                    green=true
+                    ;;
+                  open)
+                    open=true
+                    state="is '$result'"
+                    ;;
+                esac
+              done <<< "$runs"
+            else
+              state="could not be read"
+            fi
+            if [[ "$green" == "true" && "$open" == "false" ]]; then
+              echo "The pull request is ready, and its required check has concluded 'success'."
+              exit 0
+            fi
+
+            left=$((deadline - $(date +%s)))
+            if ((left <= 0)); then
+              fail "The check '$name' $state after $((10#$TIMEOUT_MINUTES)) minutes."
+            fi
+            echo "The required check $state; asking again."
+            sleep "$((left < interval ? left : interval))"
+          done
+
       - name: Validate spx commit
         env:
           SPX_COMMIT: ${{ inputs.spx_commit }}
@@ -915,12 +996,14 @@ jobs:
   # and the SPX_VERDICT_* sink contract exists only in its step environment.
   post-verdict:
     needs: run-verification
-    if: ${{ !cancelled() && needs.run-verification.outputs.verdict != '' }}
+    # A failed run fails this check too, because a skipped check reads as green.
+    if: ${{ !cancelled() && (needs.run-verification.result == 'failure' || (needs.run-verification.result == 'success' && needs.run-verification.outputs.verdict != '')) }}
     runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
     permissions:
       pull-requests: write
     steps:
       - name: Post review verdict to the pull request
+        if: needs.run-verification.outputs.verdict != ''
         env:
           SPX_VERDICT_SINK: pull-request
           SPX_VERDICT_REPO: ${{ github.repository }}
@@ -956,6 +1039,7 @@ jobs:
           echo "Posted the review verdict to the $SPX_VERDICT_SINK sink $SPX_VERDICT_REPO#$SPX_VERDICT_PR"
 
       - name: Gate check on sealed review verdict
+        if: needs.run-verification.outputs.verdict != ''
         env:
           HEAD_REF: ${{ github.event.pull_request.head.sha }}
           SCOPE: ${{ needs.run-verification.outputs.scope }}
@@ -997,3 +1081,9 @@ jobs:
             echo "::error::The sealed review run $safe_token for $safe_scope finished with terminalStatus=$safe_status (expected approved)." >&2
             exit 1
           fi
+
+      - name: Fail when the verification run failed
+        if: ${{ !cancelled() && needs.run-verification.result == 'failure' }}
+        run: |
+          echo "::error::The run-verification job failed, so this check fails too. The error of that job names the cause."
+          exit 1

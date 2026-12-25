@@ -6,16 +6,19 @@ name: Outcome Engineering Verification
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
 
-# The reusable narrows each job below this maximum; only its verdict-posting
-# job holds `pull-requests: write`.
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 jobs:
   outcomeeng-verification:
+    # The reusable narrows each job below this maximum; only its verdict-posting
+    # job holds `pull-requests: write`. Without `checks: read` here, GitHub
+    # refuses to start the workflow.
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
     # BETA TESTER: this in-repository caller deliberately allows branch refs
     # for the verification skill so maintainers can test a skill branch with
     # this workflow branch. Production callers must SHA-pin the skill ref.
@@ -40,3 +43,6 @@ jobs:
       # the reusable with the agent credential. The name differs from the one
       # consumers use, because `vars` also holds the organization's variables.
       trusted_bots: ${{ vars.OUTCOMEENG_VERIFICATION_SELF_TEST_TRUSTED_BOTS || '' }}
+      # A variable of its own here too: a check that the organization names for
+      # its consumers need not exist in this repository.
+      required_check: ${{ vars.OUTCOMEENG_VERIFICATION_SELF_TEST_REQUIRED_CHECK || '' }}
