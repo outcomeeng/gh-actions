@@ -36,8 +36,22 @@ def _assert_decision(admission: Admission, expected: list[str]) -> None:
         "dependabot[bot],renovate[bot]",
         "dependabot[bot], renovate[bot]",
         "\n  dependabot[bot]\n\trenovate[bot]\n",
+        "dependabot[bot]\r\nrenovate[bot]\r\n",
+        "renovate[bot]\r\ndependabot[bot]",
+        "dependabot[bot],renovate[bot]\r",
+        "dependabot[bot]\x0b\x0crenovate[bot]",
     ],
-    ids=["alone", "space", "comma", "comma-and-space", "lines-and-tab"],
+    ids=[
+        "alone",
+        "space",
+        "comma",
+        "comma-and-space",
+        "lines-and-tab",
+        "windows-lines",
+        "windows-line-before-the-end",
+        "carriage-return-at-the-end",
+        "other-whitespace",
+    ],
 )
 def test_named_bot_is_admitted(trusted_bots: str, tmp_path: Path) -> None:
     """The list takes whitespace and commas between its entries."""

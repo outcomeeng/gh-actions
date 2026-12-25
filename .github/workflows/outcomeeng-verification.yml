@@ -289,7 +289,7 @@ jobs:
           if [[ "$PERMISSION_AUTHORIZED" == "true" ]]; then
             authorized=true
           elif [[ -n "$PR_AUTHOR" && "$PR_AUTHOR_TYPE" == "Bot" && "$HEAD_REPO" == "$REPO" ]]; then
-            for entry in ${TRUSTED_BOTS//,/ }; do
+            for entry in ${TRUSTED_BOTS//[,[:space:]]/ }; do
               if [[ "$entry" == "$PR_AUTHOR" ]]; then
                 echo "::notice::The caller trusts the bot '$PR_AUTHOR'; verification authorized"
                 authorized=true

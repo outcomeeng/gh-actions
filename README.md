@@ -352,13 +352,13 @@ jobs:
 
 An app such as Renovate is no collaborator, so its PRs get no verification by default. `outcomeeng-verification.yml` takes the input `trusted_bots` for them: bot logins separated by whitespace or commas, such as `renovate[bot]`. It is empty by default and then admits no bot. The caller template reads it from the repository variable `OUTCOMEENG_VERIFICATION_TRUSTED_BOTS`; its line is commented out until the pinned commit declares the input.
 
-A bot is admitted only when its login equals an entry literally, GitHub reports the account as a bot, and the PR's branch stands in the same repository. Three limits remain:
+A bot is admitted only when its login equals an entry literally, upper and lower case included, GitHub reports the account as a bot, and the PR's branch stands in the same repository. Three limits remain:
 
 - A PR from a fork is never admitted through this list.
-- A PR that changes the caller workflow file gets no review, whoever opens it. That includes an update of the `outcomeeng/gh-actions` pin in that file, so review it by hand.
-- A PR by Dependabot gets no agent credential, because GitHub gives its runs none of the repository's Actions secrets.
+- A PR that changes the caller workflow file gets no review, whoever opens it. That includes an update of the `outcomeeng/gh-actions` pin in that file, so review it by hand. The one exception is a beta caller with `allow_branch_preview: true` and the `# BETA TESTER:` marker: there a named bot's change to the caller file runs with the agent credential.
+- A PR by Dependabot gets no agent credential from the repository's Actions secrets, because GitHub gives its runs Dependabot secrets only.
 
-Leave the variable unset in this repository. Its self-test caller runs the reusable as the PR holds it, so a named bot would run its own unreviewed update of the reusable with the agent credential.
+This repository's self-test caller reads a variable of its own, `OUTCOMEENG_VERIFICATION_SELF_TEST_TRUSTED_BOTS`, and that one stays unset, for the organization too. The self-test runs the reusable as the PR holds it, so a named bot would run its own unreviewed update of the reusable with the agent credential. A list that an organization sets for its consumers under the other name does not reach it.
 
 ## Common gotchas
 
