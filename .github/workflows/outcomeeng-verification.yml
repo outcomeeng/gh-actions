@@ -440,12 +440,17 @@ jobs:
           missing=$(git log --format='%h %s' "$HEAD_SHA..$tip")
           message="Head $HEAD_SHA lacks $count $noun of $BASE_BRANCH, whose tip is $tip. Merge $BASE_BRANCH into the pull request's branch, or rebase it onto $BASE_BRANCH, and push; rerunning this job fails the same way. Missing:"$'\n'"$missing"
           echo "::error::$(sanitize_cmd "$message")"
+          # A fence longer than any in the text keeps the text one block.
+          fence='```'
+          while [[ "$message" == *"$fence"* ]]; do
+            fence+='`'
+          done
           {
             echo "## The head lacks the tip of its base branch"
             echo
-            echo '```text'
+            echo "${fence}text"
             printf '%s\n' "$message"
-            echo '```'
+            echo "$fence"
           } >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
@@ -770,7 +775,7 @@ jobs:
             '```' \
             "${query_handoff_lines[@]+"${query_handoff_lines[@]}"}" \
             "" \
-            "Follow the skill's workflow for that command. Print the run token the command reports alone on the final line of your output.")
+            "Follow the skill's workflow for that command.")
           cd "$GITHUB_WORKSPACE"
           if [[ "$AGENT" == "claude-code" ]]; then
             plugin_name=$(jq -er '.name' "$SKILL_SOURCE_ROOT/$SKILL_PATH/.claude-plugin/plugin.json")
@@ -850,9 +855,9 @@ jobs:
           fi
 
       # The sealed run is the agent run's result record, so a run that seals none
-      # fails the job. The saved runs name it: the agent's text can leave the run
-      # token out or name another. For the review, emit the verdict and reviewed
-      # head here so post-verdict posts the comment before gating the check. An
+      # fails the job. The saved runs name it, and nothing here reads the agent's
+      # text for a run token. For the review, emit the verdict and reviewed head
+      # here so post-verdict posts the comment before gating the check. An
       # agent that failed or timed out may have sealed a run or not, so this step
       # runs after a failure too, and its shell ends early where no agent ran.
       - name: Resolve sealed review run
@@ -891,21 +896,25 @@ jobs:
           }
 
           fail_without_run() {
-            local final_lines="" message
+            local fence='```' final_lines="" message
             # An agent step that fails early writes no output file.
             if [[ -f "$output" ]]; then
               final_lines=$(tail -n 20 "$output")
             fi
             message="No sealed verification run was found. The agent's output ends with:"$'\n'"$final_lines"
             echo "::error::$(sanitize_cmd "$message")"
+            # A fence longer than any in the output keeps the output one block.
+            while [[ "$final_lines" == *"$fence"* ]]; do
+              fence+='`'
+            done
             {
               echo "## No sealed verification run was found"
               echo
               echo "The agent's output ends with:"
               echo
-              echo '```text'
+              echo "${fence}text"
               printf '%s\n' "$final_lines"
-              echo '```'
+              echo "$fence"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           }
