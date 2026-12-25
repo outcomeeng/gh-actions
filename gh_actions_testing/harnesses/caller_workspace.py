@@ -110,7 +110,9 @@ def stage_caller_workspace(
 
     readme_path = root / README_REL_PATH
     readme_path.write_text(
-        f"uses: outcomeeng/gh-actions/.github/workflows/example.yml@{expected_sha} # main\n",
+        "```yaml\n"
+        f"uses: outcomeeng/gh-actions/.github/workflows/example.yml@{expected_sha} # main\n"
+        "```\n",
         encoding="utf-8",
     )
 

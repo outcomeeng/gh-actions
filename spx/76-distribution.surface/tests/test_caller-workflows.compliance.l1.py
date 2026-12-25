@@ -579,7 +579,9 @@ def _write_readme(
     sha: str,
 ) -> None:
     (tmp_path / caller_workflows.README_PATH).write_text(
-        f"uses: outcomeeng/gh-actions/{workflow.reusable}@{sha} # main\n",
+        "```yaml\n"
+        f"uses: outcomeeng/gh-actions/{workflow.reusable}@{sha} # main\n"
+        "```\n",
         encoding="utf-8",
     )
 

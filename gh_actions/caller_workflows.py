@@ -256,11 +256,11 @@ def check_pinned_commits(repo_root: Path, manifest: CallerManifest) -> list[Drif
 def read_pinned_calls(document: str, repository: str) -> tuple[PinnedCall, ...]:
     """Read each job of a workflow, or of a part of one, that calls ``repository``."""
     try:
-        roots = list(yaml.compose_all(document, Loader=yaml.SafeLoader))
+        root = yaml.compose(document, Loader=yaml.SafeLoader)
     except yaml.YAMLError:
         return ()
     calls: list[PinnedCall] = []
-    for mapping in (mapping for root in roots for mapping in _mappings(root)):
+    for mapping in _mappings(root):
         inputs = _passed_names(mapping, "with")
         secrets = _passed_names(mapping, "secrets")
         # A key may repeat in a README snippet that lists references alone.
@@ -278,9 +278,6 @@ def _mappings(node: yaml.Node | None) -> Iterator[yaml.MappingNode]:
         yield node
         for _, value in node.value:
             yield from _mappings(value)
-    elif isinstance(node, yaml.SequenceNode):
-        for item in node.value:
-            yield from _mappings(item)
 
 
 def _passed_names(job: yaml.MappingNode, passed_by: str) -> frozenset[str]:

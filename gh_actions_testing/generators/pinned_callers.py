@@ -209,6 +209,8 @@ UNREADABLE_SNIPPETS: Final = {
     "indented-code": "Copy this:\n\n    uses: <pin> # main\n",
     "inline-code": "Write `uses: <pin>` there.\n",
     "broken-yaml": "```yaml\njobs: [\nuses: <pin> # main\n```\n",
+    "several-documents": "```yaml\na: b\n---\nuses: <pin> # main\n```\n",
+    "list-item": "```yaml\nsteps:\n  - uses: <pin> # main\n```\n",
 }
 
 
