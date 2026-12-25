@@ -54,6 +54,10 @@ on:
         description: "Allow a same-repo branch preview with a floating skill ref when the caller carries the BETA TESTER marker."
         type: boolean
         default: false
+      trusted_bots:
+        description: "Logins of bots, separated by whitespace or commas, whose pull requests from a branch of the same repository run without collaborator permission. Example: renovate[bot]. Entries match literally. Empty admits no bot."
+        type: string
+        default: ""
       spx_commit:
         description: "Full 40-character commit SHA of outcomeeng/spx to build and install."
         type: string
@@ -226,7 +230,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      authorized: ${{ steps.check.outputs.authorized }}
+      authorized: ${{ steps.admission.outputs.authorized }}
     steps:
       - name: Check PR author permission
         id: check
@@ -264,6 +268,36 @@ jobs:
               echo "authorized=false" >> "$GITHUB_OUTPUT"
               ;;
           esac
+
+      # An app is no collaborator, so the check above turns every bot away.
+      # This step joins that answer with the bots the caller names, and its
+      # output alone is the job's: no condition outside its shell decides.
+      - name: Admit trusted bot
+        id: admission
+        env:
+          PERMISSION_AUTHORIZED: ${{ steps.check.outputs.authorized }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+          TRUSTED_BOTS: ${{ inputs.trusted_bots }}
+        run: |
+          set -euo pipefail
+          # Without globbing, the brackets of an entry like renovate[bot] stay text.
+          set -f
+          authorized=false
+          if [[ "$PERMISSION_AUTHORIZED" == "true" ]]; then
+            authorized=true
+          elif [[ -n "$PR_AUTHOR" && "$PR_AUTHOR_TYPE" == "Bot" && "$HEAD_REPO" == "$REPO" ]]; then
+            for entry in ${TRUSTED_BOTS//,/ }; do
+              if [[ "$entry" == "$PR_AUTHOR" ]]; then
+                echo "::notice::The caller trusts the bot '$PR_AUTHOR'; verification authorized"
+                authorized=true
+                break
+              fi
+            done
+          fi
+          echo "authorized=$authorized" >> "$GITHUB_OUTPUT"
 
   filter-changes:
     needs: [authorize, validate-workflow]
