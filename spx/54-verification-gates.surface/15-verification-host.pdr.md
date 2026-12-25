@@ -1,8 +1,8 @@
 # Verification Host
 
-GOVERNS caller inputs, pre-agent authorization and scope filtering, marketplace skill selection, and sealed verdict delivery for the pull-request verification host
+GOVERNS caller inputs, pre-agent authorization and scope filtering, the base-branch condition for a review, marketplace skill selection, and sealed verdict delivery for the pull-request verification host
 SO THAT consuming repositories and maintainers
-CAN RELY ON an agent-agnostic pull-request verification surface that executes caller-selected marketplace judgment only for authorized actors on in-scope changes and publishes the sealed Review run without host-imposed decisions
+CAN RELY ON an agent-agnostic pull-request verification surface that executes caller-selected marketplace judgment only for authorized actors on in-scope changes whose head contains the tip of their base branch and publishes the sealed Review run without host-imposed decisions
 
 ## Verification
 
@@ -22,5 +22,5 @@ CAN RELY ON an agent-agnostic pull-request verification surface that executes ca
 - collaborator-permission-gate: ALWAYS: the verification host launches the agent only after the pull-request author's repository collaborator permission resolves to `admin`, `maintain`, or `write`.
 - no-untrusted-actor-spend: NEVER: a fork or read-only pull-request author consumes agent credentials or token quota through the verification host — unauthorized actors skip the agent run.
 - pre-agent-changed-file-filter: ALWAYS: a changed-file filter evaluates scope before the agent starts and skips the run on empty or out-of-scope pull requests.
-- current-base-before-agent: ALWAYS: the verification host starts the agent only when the pull-request head contains the tip of its base branch, and otherwise fails the check with an error that names the head, the tip, the commits the head lacks, and bringing the base branch into the pull request as the remedy.
+- current-base-before-agent: ALWAYS: for a pull request that has passed the caller-workflow comparison, the author's permission check, and the changed-file filter, the verification host starts the agent only when the pull-request head contains the tip of its base branch, and otherwise fails its `run-verification` check with an error that names the head, the tip, the commits the head lacks, and bringing the base branch into the pull request as the remedy.
 - unforgeable-filter-file-source: NEVER: a security-gating changed-file filter decides from a push event's changed-file list alone — it resolves changed files through a checkout- or pull-request-API source that the pull-request head cannot forge.
