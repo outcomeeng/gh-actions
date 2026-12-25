@@ -9,6 +9,9 @@
       "tests/test_claude-args-composition-agreement.compliance.l1.py": {
         "verdict": "not-run"
       },
+      "tests/test_head-contains-base-tip.compliance.l2.py": {
+        "verdict": "not-run"
+      },
       "tests/test_outcome-resolution.compliance.l1.py": {
         "verdict": "not-run"
       },
@@ -16,6 +19,12 @@
         "verdict": "not-run"
       },
       "tests/test_review-verdict-check-gating.compliance.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_sealed-result-for-every-command.compliance.l1.py": {
+        "verdict": "not-run"
+      },
+      "tests/test_sealed-review-discovery.compliance.l1.py": {
         "verdict": "not-run"
       },
       "tests/test_verification-model-default-resolution.compliance.l1.py": {
