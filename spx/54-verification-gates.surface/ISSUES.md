@@ -59,9 +59,8 @@ re-confirmed.
 defect, not product truth of its own. Retire it if the action gains an outcome
 that reflects `is_error`, or if the verification host of
 [`spx/54-verification-gates.surface/18-verification-host.adr.md`](spx/54-verification-gates.surface/18-verification-host.adr.md) supersedes these action-based surfaces —
-that host invokes the agent CLI directly and resolves the outcome of
-`review run` from the sealed run, so that command never inherits this defect.
-Entry 6 covers the host's other commands.
+that host invokes the agent CLI directly and passes a skill command only when
+the agent run saved a sealed verification run, so it never inherits this defect.
 
 ## 3. The posted verdict drops its findings when the verdict exceeds 60000 bytes
 
@@ -113,7 +112,8 @@ the `system/init` event under `--output-format stream-json`, and the per-model
 Resolve when a verification run states, for each supported agent, the model id
 its session reports beside the installed CLI version. Step
 `Run verification skill` then reads structured output, and step
-`Resolve sealed review run` still finds the run token in the agent's final text.
+`Resolve sealed review run` still shows the agent's final lines when the agent
+run saved no sealed run.
 `verification-model-and-cli-defaults` in
 [`spx/54-verification-gates.surface/verification-gates.spec.md`](spx/54-verification-gates.surface/verification-gates.spec.md)
 covers the model a run requests, so the reported model needs an Assertion of its
@@ -149,25 +149,3 @@ runner provides, a verification run completes on Node 26, and the hold in
 - Install Corepack before the step calls it.
 - Set up pnpm without Corepack, at the version the `packageManager` field of
   `spx` names.
-
-## 6. The verification host checks a result only for the command `review run`
-
-**Evidence:** `.github/workflows/outcomeeng-verification.yml` accepts any
-`skill_command` made of plain words, and an empty one. Step
-`Resolve sealed review run` fails the job when the agent reports no run token,
-or when the run is not sealed. It runs only under
-`if: inputs.skill_command == 'review run'`. For every other command, no step
-after `Run verification skill` checks a result. A failing exit code of the agent
-CLI still fails that step. That departs from
-`execution-record-outcome-resolution` in
-[`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md),
-which fails an agent-invoking job unless the run's record shows a completed run.
-This was read in the workflow and has not been run.
-
-**Impact:** A caller that sets another command, such as an audit, can get a
-green check from an agent run that sealed nothing. The in-repo caller and the
-caller template use `review run` unless a repository variable overrides it.
-
-**Settlement condition:** For every `skill_command` the host accepts, the job
-fails unless the agent run's record shows a completed run. For a command that
-seals a verification run, the job also fails unless that run is sealed.
