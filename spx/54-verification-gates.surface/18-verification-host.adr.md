@@ -1,7 +1,7 @@
 # Verification Host
 
 CONSTRAINS how the verification host constructs the isolated agent runtime, credentials, GitHub-context boundaries, verdict persistence, and 4.0 plugin tool and query handoff
-TO a process-level sanitized coding-agent CLI subprocess with a credential-free checkout, a separate host-owned persistence job, preparatory Codex subscription auth, `spx` CLI deterministic execution, and `Edit`-enabled scratch-context handoff
+TO a process-level sanitized coding-agent CLI subprocess with a credential-free checkout, a condition step ahead of that checkout and of every agent credential, a separate host-owned persistence job, preparatory Codex subscription auth, `spx` CLI deterministic execution, and `Edit`-enabled scratch-context handoff
 SO THAT verdict skills execute with identical environment and credential posture across local and CI runs, prevent token leaks, and support isolated 4.0 Verifier dispatch
 
 ## Verification
@@ -10,6 +10,7 @@ SO THAT verdict skills execute with identical environment and credential posture
 
 - sanitized-cli-subprocess: ALWAYS: the verification host launches the agent CLI in a child process with a cleared environment (`env -i`, never via `anthropics/claude-code-action`) admitting only `PATH`, `HOME`, `TMPDIR`/`TMP`, `SPX_VERIFY_BASE_REF`, `SPX_VERIFY_HEAD_REF`, and either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` for Claude or job-scoped `CODEX_HOME` for Codex, keeping `GITHUB_*`, `RUNNER_*`, `SPX_VERDICT_*`, and `CODEX_ACCESS_TOKEN` absent.
 - credential-free-checkout: ALWAYS: the verification host checks out the skill workspace with `persist-credentials: false` so no GitHub token is persisted to `.git/config` within reach of the agent subprocess.
+- condition-step-before-credentials: ALWAYS: the draft condition and the required check are judged in the first step of the job that runs the agent, before its checkout and before any step that holds an agent credential; that job holds `checks: read` beside `contents: read`, reads the check through the GitHub API with the job's own token, and passes that token to no agent subprocess.
 - separate-verdict-persistence-job: ALWAYS: the `spx` CLI handles diff computation, validation, and verdict rendering, and verdict persistence runs in a separate host-owned job after the agent job completes; that job alone holds `pull-requests: write` and the `SPX_VERDICT_*` sink contract (`SPX_VERDICT_SINK`, `SPX_VERDICT_REPO`, `SPX_VERDICT_PR`, `SPX_VERDICT_TOKEN`) and posts the rendered verdict via `gh pr comment`.
 - no-skill-github-env-or-sink: NEVER: a verdict skill reads GitHub-specific environment variables, receives `SPX_VERDICT_*` routing or write credentials, or invokes pull-request persistence directly.
 - preparatory-codex-subscription-auth: ALWAYS: when Codex is selected, `CODEX_ACCESS_TOKEN` is consumed only during preparatory `codex login` into job-scoped `CODEX_HOME` outside the checkout and is deleted by an `always()` cleanup step after success or failure before the job ends, with no cache or artifact carrying that state.
