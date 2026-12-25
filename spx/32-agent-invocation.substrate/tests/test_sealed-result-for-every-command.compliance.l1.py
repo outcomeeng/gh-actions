@@ -127,7 +127,7 @@ def test_other_command_passes_with_a_sealed_run_of_any_type(
     """A sealed run is a result for another command, a rejected one included."""
     run = SavedRun(
         token=TOKEN,
-        scope="spx/21-example.enabler/example.spec.md",
+        scope="docs/example.md",
         verification_type=verification_type,
         terminal_status="rejected",
     )
