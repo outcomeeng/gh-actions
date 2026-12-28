@@ -298,6 +298,35 @@ def test_the_last_result_entry_decides(
     assert (verify_agent_run(workflow, str(path)).returncode == 0) is accepted
 
 
+RUNS = {
+    "completed": '{"type": "result", "subtype": "success", "is_error": false}',
+    "flag": '{"type": "result", "subtype": "success", "is_error": true}',
+    "subtype": '{"type": "result", "subtype": "error_max_turns", "is_error": false}',
+    "both": '{"type": "result", "subtype": "error_max_turns", "is_error": true}',
+}
+
+
+@pytest.mark.parametrize("behind", ["", ', {"type": "system"}'], ids=["end", "inside"])
+@pytest.mark.parametrize("last", RUNS)
+@pytest.mark.parametrize("first", RUNS)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_every_pair_of_result_entries(
+    workflow: str, first: str, last: str, behind: str, tmp_path
+) -> None:
+    """The last result alone decides, also with another message behind it."""
+    path = tmp_path / "claude-execution-output.json"
+    path.write_text(
+        f'[{{"type": "system"}}, {RUNS[first]}, {RUNS[last]}{behind}]',
+        encoding="utf-8",
+    )
+
+    result = verify_agent_run(workflow, str(path))
+
+    completed = last == "completed"
+    assert (result.returncode == 0) is completed, result.stderr
+    assert ("::error::" in result.stderr) is not completed
+
+
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_absent_record_fails(workflow: str, tmp_path) -> None:
     """A record the agent never wrote fails the job with an actionable message."""

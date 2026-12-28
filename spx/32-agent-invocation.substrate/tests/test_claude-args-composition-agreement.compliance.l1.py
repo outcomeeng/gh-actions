@@ -124,17 +124,25 @@ def test_review_workflow_allowlist_composition_and_conflict_warning(
         assert "::warning::" not in result.stdout
 
 
+@pytest.mark.parametrize("flag", ["--allowed-tools", "--allowedTools"])
 @pytest.mark.parametrize(
-    "extra_args",
+    "arguments",
     [
-        "--max-turns 10 --allowed-tools Bash(ls:*)",
-        "--allowedTools Read",
+        "{flag} Read",
+        "--max-turns 10 {flag} Read",
+        "--max-turns 10 {flag} Read --debug",
+        "--max-turns 10 {flag}",
+        "{flag}=Read",
+        "--max-turns 10\n{flag} Read",
+        "{flag}",
     ],
+    ids=["first", "last", "middle", "at-the-end", "equals-sign", "next-line", "alone"],
 )
 def test_review_workflow_warns_when_extra_args_passes_allowed_tools(
-    extra_args: str, tmp_path
+    arguments: str, flag: str, tmp_path
 ) -> None:
-    """Review workflow warns when `EXTRA_ARGS` passes `--allowed-tools` or `--allowedTools`."""
+    """Review workflow warns about either spelling, wherever it stands."""
+    extra_args = arguments.format(flag=flag)
     result, outputs, step = compose_claude_args(
         REVIEW_WORKFLOW, tmp_path, extra_args=extra_args
     )
@@ -183,3 +191,46 @@ def test_review_workflow_does_not_warn_about_similar_arguments(
     assert result.returncode == 0, result.stderr
     assert outputs["args"].endswith(f" {extra_args}")
     assert "::warning::" not in result.stdout
+
+
+@pytest.mark.parametrize("model", ["", "sonnet"])
+@pytest.mark.parametrize(
+    ("extra_args", "flagged"),
+    [("", False), ("--debug", False), ("--debug --allowedTools Read", True)],
+)
+@pytest.mark.parametrize(
+    ("append", "override", "listed", "both"),
+    [
+        ("", "", "{baseline}", False),
+        ("Read", "", "{baseline},Read", False),
+        ("", "Grep", "Grep", False),
+        ("Read", "Grep", "Grep", True),
+    ],
+)
+def test_every_combination_of_the_review_inputs(
+    append: str,
+    override: str,
+    listed: str,
+    both: bool,
+    extra_args: str,
+    flagged: bool,
+    model: str,
+    tmp_path,
+) -> None:
+    """Each input keeps its place and its own warning beside all the others."""
+    result, outputs, step = compose_claude_args(
+        REVIEW_WORKFLOW,
+        tmp_path,
+        model=model,
+        extra_args=extra_args,
+        append_allow_list=append,
+        override_allow_list=override,
+    )
+
+    assert result.returncode == 0, result.stderr
+    allowed = listed.format(baseline=step.env["BASELINE_ALLOW_LIST"])
+    parts = [f'--allowed-tools "{allowed}"']
+    parts += [f"--model {model}"] if model else []
+    parts += [extra_args] if extra_args else []
+    assert outputs == {"args": " ".join(parts)}
+    assert result.stdout.count("::warning::") == both + flagged

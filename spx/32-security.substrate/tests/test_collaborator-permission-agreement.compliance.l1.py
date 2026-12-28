@@ -180,16 +180,26 @@ def test_empty_identity_emits_notice_and_false_without_api_call(
     assert calls == []
 
 
+@pytest.mark.parametrize(
+    "error",
+    [
+        http_error("Not Found", 404),
+        GhRoute(
+            returncode=1,
+            stderr="gh: a first line\ngh: Not Found (HTTP 404)\ngh: a last line\n",
+        ),
+        GhRoute(returncode=1, stdout="admin\n", stderr="gh: Not Found (HTTP 404)\n"),
+    ],
+    ids=["alone", "among-other-lines", "beside-a-permission"],
+)
 @pytest.mark.parametrize(("workflow", "step_name", "identity_var"), ALL_CASES)
 def test_not_found_404_emits_notice_and_false(
-    workflow: str, step_name: str, identity_var: str, tmp_path
+    workflow: str, step_name: str, identity_var: str, error: GhRoute, tmp_path
 ) -> None:
     """A 404 `Not Found` collaborator lookup fails closed as `authorized=false` with notice."""
     actor = "outsider"
     routes = {
-        (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): (
-            http_error("Not Found", 404)
-        )
+        (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): error
     }
 
     result, outputs, _ = check_permission(
@@ -211,6 +221,9 @@ def test_not_found_404_emits_notice_and_false(
         GhRoute(returncode=1, stderr="error connecting to api.github.com\n"),
         GhRoute(returncode=4, stderr="To get started with GitHub CLI, please run:\n"),
         http_error("Upstream Not Found", 502),
+        http_error("Not Found", 400),
+        http_error("Not Found", 410),
+        GhRoute(returncode=1, stdout="admin\n", stderr="gh: Bad Gateway (HTTP 502)\n"),
     ],
     ids=[
         "server-error",
@@ -220,6 +233,9 @@ def test_not_found_404_emits_notice_and_false(
         "no-connection",
         "no-sign-in",
         "not-found-in-another-error",
+        "not-found-400",
+        "not-found-410",
+        "error-beside-a-permission",
     ],
 )
 @pytest.mark.parametrize(("workflow", "step_name", "identity_var"), ALL_CASES)

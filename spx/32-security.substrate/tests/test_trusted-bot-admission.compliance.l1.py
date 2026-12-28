@@ -187,3 +187,50 @@ def test_collaborator_stays_admitted(
             permission_authorized="true",
         )
     ).decision == ADMITTED
+
+
+@pytest.mark.parametrize("separator", list(", \t\n\r\v\f"), ids=repr)
+@pytest.mark.parametrize("place", [0, 1, 2], ids=["first", "middle", "last"])
+def test_every_separator_alone_parts_the_entries(
+    place: int, separator: str, tmp_path: Path
+) -> None:
+    """The named bot is found at each place of a list of three."""
+    entries = ["dependabot[bot]", "github-actions[bot]"]
+    entries.insert(place, "renovate[bot]")
+
+    admission = admit(tmp_path, RENOVATE, trusted_bots=separator.join(entries))
+
+    assert admission.decision == ADMITTED
+
+
+@pytest.mark.parametrize("sign", list(";|/\\+:&#'\"."), ids=repr)
+def test_no_other_sign_parts_the_entries(sign: str, tmp_path: Path) -> None:
+    """Two logins with another sign between them are one entry, and no login."""
+    trusted_bots = f"dependabot[bot]{sign}renovate[bot]{sign}x"
+
+    assert admit(tmp_path, RENOVATE, trusted_bots=trusted_bots).decision == REFUSED
+
+
+@pytest.mark.parametrize("listed", [True, False], ids=["listed", "not-listed"])
+@pytest.mark.parametrize("bot", [True, False], ids=["bot", "person"])
+@pytest.mark.parametrize("same_repo", [True, False], ids=["same-repo", "fork"])
+@pytest.mark.parametrize("permitted", ["true", "false"], ids=["permitted", "not"])
+def test_every_combination_of_the_conditions(
+    permitted: str, same_repo: bool, bot: bool, listed: bool, tmp_path: Path
+) -> None:
+    """The permission admits alone; without it all three other conditions must hold."""
+    pull_request = PullRequest(
+        author="renovate[bot]",
+        author_type="Bot" if bot else "User",
+        head_repo="acme/widget" if same_repo else "mallory/widget",
+    )
+
+    admission = admit(
+        tmp_path,
+        pull_request,
+        trusted_bots="renovate[bot]" if listed else "dependabot[bot]",
+        permission_authorized=permitted,
+    )
+
+    admitted = permitted == "true" or (same_repo and bot and listed)
+    assert admission.decision == (ADMITTED if admitted else REFUSED)

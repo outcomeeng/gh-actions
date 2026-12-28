@@ -328,3 +328,50 @@ def test_two_runs_close_the_records_with_different_delimiters(
     first, second = delimiters
     assert first.keys() == second.keys() == {"plugins", "marketplaces"}
     assert not set(first.values()) & set(second.values())
+
+
+@pytest.mark.parametrize(
+    ("enabled", "extra_plugins", "expected"),
+    [
+        ({SPEC_TREE: True, PRODUCT_TREE: False}, "", SUCCESSORS),
+        ({SPEC_TREE: False, PRODUCT_TREE: True}, "", SUCCESSORS),
+        ({SPEC_TREE: False}, SPEC_TREE, SUCCESSORS),
+        ({SPEC_TREE: False}, "lint@acme", ("lint@acme",)),
+        (
+            {SPEC_TREE: True, SUCCESSORS[0]: False, SUCCESSORS[1]: False},
+            "",
+            SUCCESSORS,
+        ),
+        ({SUCCESSORS[0]: True, PRODUCT_TREE: True}, "", SUCCESSORS),
+        ({SUCCESSORS[1]: True}, SPEC_TREE, SUCCESSORS),
+        ({"lint@acme": True}, f"lint@acme {PRODUCT_TREE}", ("lint@acme", *SUCCESSORS)),
+        ({"lint@acme": False}, "lint@acme", ("lint@acme",)),
+    ],
+    ids=[
+        "one-retired-id-of-two",
+        "the-other-one-of-two",
+        "disabled-but-named-by-the-caller",
+        "disabled-beside-another-plugin",
+        "successors-disabled",
+        "one-successor-enabled",
+        "the-other-successor-enabled",
+        "named-on-both-sides",
+        "other-plugin-disabled-but-named",
+    ],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_settings_and_caller_together_give_each_plugin_once(
+    workflow: str,
+    enabled: dict[str, bool],
+    extra_plugins: str,
+    expected: tuple[str, ...],
+    tmp_path,
+) -> None:
+    """Each source counts for itself, and what both name is listed once."""
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"enabledPlugins": enabled}), encoding="utf-8")
+
+    derived = derive_plugins(workflow, tmp_path, settings, extra_plugins=extra_plugins)
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert sorted(derived.plugins) == sorted(expected)

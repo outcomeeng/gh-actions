@@ -329,3 +329,81 @@ def test_two_runs_close_the_reviewed_head_with_different_delimiters(
         delimiters.append(record_delimiters(written)["reviewed_head"])
 
     assert delimiters[0] != delimiters[1]
+
+
+@pytest.mark.parametrize("status", ["approved", "rejected"])
+@pytest.mark.parametrize("reviewed_head", [HEAD_SHA, STALE_SHA], ids=["head", "stale"])
+@pytest.mark.parametrize("named", [HEAD_SHA, STALE_SHA, None], ids=["h", "s", "none"])
+def test_every_combination_of_status_and_heads(
+    status: str, reviewed_head: str, named: str | None
+) -> None:
+    """The head of the run counts, whatever head the verdict itself names."""
+    verdict: dict[str, object] = {"runToken": RUN_TOKEN, "terminalStatus": status}
+    if named:
+        verdict["headCommit"] = named
+
+    result = gate_on_verdict(verdict=json.dumps(verdict), reviewed_head=reviewed_head)
+
+    passes = status == "approved" and reviewed_head == HEAD_SHA
+    assert (result.returncode == 0) is passes, result.stderr
+    assert ("::error::" in result.stderr) is not passes
+
+
+@pytest.mark.parametrize(
+    "agent_output",
+    [
+        RUN_TOKEN,
+        f"`{RUN_TOKEN}`\n",
+        f"token={RUN_TOKEN}.\n",
+        f"{OTHER_TOKEN} {RUN_TOKEN}\n",
+        f"{OTHER_TOKEN}\n{RUN_TOKEN}\nDone.\n",
+        f"\x1b[1m{RUN_TOKEN}\x1b[0m\r\n",
+    ],
+    ids=[
+        "alone",
+        "code-span",
+        "in-a-sentence",
+        "same-line",
+        "not-last-line",
+        "colored",
+    ],
+)
+def test_token_is_found_wherever_the_agent_prints_it(
+    agent_output: str, tmp_path: Path
+) -> None:
+    resolved = resolve_run(tmp_path, {"runToken": RUN_TOKEN} | APPROVED, agent_output)
+    assert resolved.process.returncode == 0, resolved.process.stdout
+    assert json.loads(resolved.outputs["verdict"])["runToken"] == RUN_TOKEN
+
+
+@pytest.mark.parametrize("field", ["runToken", "terminalStatus", "scope", "head"])
+def test_no_field_of_the_verdict_starts_a_line_of_the_error(field: str) -> None:
+    """Every line break and percent sign of each printed value is escaped."""
+    forged = "x\n::warning::a\r::notice::b\n::debug::c%0A%0D"
+    escaped = "x%0A::warning::a%0D::notice::b%0A::debug::c%250A%250D"
+    verdict = {"runToken": RUN_TOKEN, "terminalStatus": "rejected"}
+    if field in verdict:
+        verdict[field] = forged
+    result = gate_on_verdict(
+        verdict=json.dumps(verdict),
+        scope=forged if field == "scope" else "base..head",
+        reviewed_head=forged if field == "head" else HEAD_SHA,
+    )
+    assert result.returncode != 0
+    [error] = result.stderr.splitlines()
+    assert error.startswith("::error::")
+    assert escaped in error
+
+
+@pytest.mark.parametrize(("size", "kept"), [(50_000, True), (70_000, False)])
+def test_verdict_is_emitted_also_when_its_findings_are_too_long(
+    size: int, kept: bool, tmp_path: Path
+) -> None:
+    """The comment can post in both cases, and says so when findings are left out."""
+    journal = {"runToken": RUN_TOKEN, "findings": ["x" * size]} | APPROVED
+    resolved = resolve_run(tmp_path, journal)
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    verdict = json.loads(resolved.outputs["verdict"])
+    assert verdict["terminalStatus"] == "approved"
+    assert ("findings" in verdict) is kept
+    assert ("findingsOmitted" in verdict) is not kept

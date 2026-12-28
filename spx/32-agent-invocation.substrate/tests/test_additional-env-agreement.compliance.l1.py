@@ -11,6 +11,7 @@ preserve stringified and multiline values.
 from __future__ import annotations
 
 import json
+import string
 
 import pytest
 
@@ -116,6 +117,75 @@ def test_rejects_invalid_posix_env_var_keys_with_error_and_exit_one(
     assert env_text == ""
 
 
+WORD = string.ascii_letters + string.digits + "_"
+OTHER_SIGNS = [chr(code) for code in range(128) if chr(code) not in WORD]
+
+
+@pytest.mark.parametrize("place", ["first", "inside", "last"])
+@pytest.mark.parametrize("sign", OTHER_SIGNS, ids=repr)
+def test_no_other_ascii_sign_stands_in_a_key(sign: str, place: str, tmp_path) -> None:
+    """One copy of the step; the others are shown to be the same."""
+    key = {"first": f"{sign}AB", "inside": f"A{sign}B", "last": f"AB{sign}"}[place]
+
+    result, env_text = apply_additional_env(
+        WORKFLOWS[0], json.dumps({key: "value"}), tmp_path
+    )
+
+    assert result.returncode == 1, f"accepted the key {key!r}"
+    assert result.stdout.startswith("::error::")
+    assert env_text == ""
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_every_letter_digit_and_underscore_stands_in_a_key(
+    workflow: str, tmp_path
+) -> None:
+    """Letters and underscores begin a key; behind them any order is a key."""
+    keys = [
+        *(f"{sign}X" for sign in string.ascii_letters + "_"),
+        *(f"K{sign}" for sign in WORD),
+        "X509_CERT",
+        "a1b2C3_4d",
+        "A9a",
+        "__9__a",
+        "k" * 200,
+    ]
+
+    result, env_text = apply_additional_env(
+        workflow, json.dumps(dict.fromkeys(keys, "v")), tmp_path
+    )
+
+    assert result.returncode == 0, result.stdout
+    assert parse_heredoc_records(env_text) == dict.fromkeys(keys, "v")
+
+
+@pytest.mark.parametrize("digit", string.digits)
+def test_no_digit_begins_a_key(digit: str, tmp_path) -> None:
+    result, env_text = apply_additional_env(
+        WORKFLOWS[0], json.dumps({f"{digit}A": "value"}), tmp_path
+    )
+
+    assert result.returncode == 1
+    assert env_text == ""
+
+
+@pytest.mark.parametrize("bad", [{"A-B": "x"}, {"B": "one\u0000"}])
+@pytest.mark.parametrize("place", [0, 1, 2], ids=["first", "middle", "last"])
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_one_bad_entry_at_any_place_keeps_all_from_the_file(
+    workflow: str, place: int, bad: dict[str, str], tmp_path
+) -> None:
+    entries = [{"FIRST": "1"}, {"SECOND": "2"}]
+    entries.insert(place, bad)
+    payload = {key: value for entry in entries for key, value in entry.items()}
+
+    result, env_text = apply_additional_env(workflow, json.dumps(payload), tmp_path)
+
+    assert result.returncode != 0
+    assert "::error::" in result.stdout
+    assert env_text == ""
+
+
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_invalid_key_beside_valid_ones_writes_nothing(workflow: str, tmp_path) -> None:
     """The valid keys before and after an invalid one are not exported either."""
@@ -157,6 +227,10 @@ def test_value_with_a_nul_is_refused_and_writes_nothing(
         ".",
         "one..",
         "one\u0001two\u007f",
+        "OTHER=1\nOTHER<<END\nx\nEND",
+        "$(echo ran) `echo ran` $HOME",
+        "-n",
+        "\\",
     ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)

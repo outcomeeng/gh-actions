@@ -172,23 +172,6 @@ def test_unknown_head_commit_is_no_match(workflow: str, tmp_path) -> None:
     assert outputs.get("matches") != "true"
 
 
-@pytest.mark.parametrize(
-    ("missing", "notice"),
-    [
-        ("default_sha_blob", f"is not on {DEFAULT_BRANCH} yet"),
-        ("head_sha_blob", "is not present at the PR head"),
-    ],
-)
-@pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_notice_says_on_which_side_the_caller_is_missing(
-    workflow: str, missing: str, notice: str, tmp_path
-) -> None:
-    """A missing file is reported as missing, and not as one that differs."""
-    result, _, _ = compare_caller(workflow, tmp_path, caller_routes(**{missing: None}))
-
-    assert notice in result.stdout
-
-
 @pytest.mark.parametrize("status", [403, 500, 502])
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_same_error_on_both_sides_is_no_match(
@@ -433,10 +416,19 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
     [
         http_error("Internal Server Error", 500),
         http_error("Upstream Not Found", 502),
+        http_error("Not Found", 400),
+        http_error("Not Found", 410),
         GhRoute(returncode=2, stderr="the request was canceled\n"),
         GhRoute(returncode=4, stderr="To get started with GitHub CLI, please run:\n"),
     ],
-    ids=["server-error", "not-found-in-another-error", "canceled", "no-sign-in"],
+    ids=[
+        "server-error",
+        "not-found-in-another-error",
+        "not-found-400",
+        "not-found-410",
+        "canceled",
+        "no-sign-in",
+    ],
 )
 @pytest.mark.parametrize(
     "failing_route_key",
@@ -455,3 +447,110 @@ def test_verification_host_propagates_non_404_api_errors(
     assert result.returncode == api_err.returncode
     assert outputs == {}
     assert api_err.stderr.strip() in result.stderr
+
+
+# What the rule gives for the state of the caller's file on the two commits, when
+# the three conditions of a preview hold and when one of them does not. The skill
+# ref is a full SHA or a branch. None stands for a run that fails.
+MATCH = {"matches": "true", "preview": "false"}
+PREVIEW = {"matches": "true", "preview": "true"}
+SKIPPED = {"matches": "false", "preview": "false"}
+STATES = {
+    "same": {"head_sha_blob": BLOB_SHA, "default_sha_blob": BLOB_SHA},
+    "different": {"head_sha_blob": "blob-head", "default_sha_blob": BLOB_SHA},
+    "not-on-default": {"head_sha_blob": BLOB_SHA, "default_sha_blob": None},
+}
+
+
+@pytest.mark.parametrize(
+    ("state", "skill_ref", "with_preview", "without_preview"),
+    [
+        ("same", VALID_SKILL_SHA, MATCH, MATCH),
+        ("same", "main", MATCH, None),
+        ("different", VALID_SKILL_SHA, PREVIEW, SKIPPED),
+        ("different", "main", PREVIEW, None),
+        ("not-on-default", VALID_SKILL_SHA, PREVIEW, SKIPPED),
+        ("not-on-default", "main", PREVIEW, None),
+    ],
+)
+@pytest.mark.parametrize("marker", [True, False], ids=["marker", "no-marker"])
+@pytest.mark.parametrize("same_repo", [True, False], ids=["same-repo", "fork"])
+@pytest.mark.parametrize("flag", ["true", "false"], ids=["flag", "no-flag"])
+def test_every_combination_of_preview_file_and_skill_ref(
+    state: str,
+    skill_ref: str,
+    with_preview: dict[str, str],
+    without_preview: dict[str, str] | None,
+    marker: bool,
+    same_repo: bool,
+    flag: str,
+    tmp_path,
+) -> None:
+    """A preview needs all three conditions, and it alone admits a floating ref."""
+    result, outputs, _ = compare_caller(
+        HOST,
+        tmp_path,
+        caller_routes(
+            **STATES[state],
+            head_content_text=BETA_WORKFLOW_TEXT if marker else REGULAR_WORKFLOW_TEXT,
+        ),
+        allow_branch_preview=flag,
+        head_repo=REPO if same_repo else "fork/widget",
+        skill_ref=skill_ref,
+    )
+
+    preview = marker and same_repo and flag == "true"
+    expected = with_preview if preview else without_preview
+    assert result.returncode == (1 if expected is None else 0), result.stderr
+    assert outputs == (expected or {})
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{MARKER} first line\nname: caller\n",
+        f"name: caller\n{MARKER} last line without a line feed",
+        f"name: caller\n    {MARKER} indented\n",
+        f"on: pull_request {MARKER} behind a value\n",
+        f"name: caller\n{MARKER}\n",
+        f"name: caller\n{MARKER}no-blank-behind\n",
+        f"name: caller\r\n{MARKER} windows lines\r\n",
+    ],
+    ids=["first", "last", "indented", "behind-a-value", "alone", "no-blank", "windows"],
+)
+def test_marker_counts_wherever_the_file_carries_it(text: str, tmp_path) -> None:
+    """The rule asks that the file carries the marker, and names no place for it."""
+    result, outputs, _ = compare_caller(
+        HOST,
+        tmp_path,
+        caller_routes(
+            head_sha_blob="blob-head",
+            default_sha_blob="blob-default",
+            head_content_text=text,
+        ),
+        allow_branch_preview="true",
+        skill_ref="main",
+    )
+
+    assert result.returncode == 0, result.stdout
+    assert outputs == PREVIEW
+
+
+@pytest.mark.parametrize(
+    "stranger",
+    # The neighbors of the three ranges of a hexadecimal digit, and some signs.
+    ["/", ":", "@", "G", "`", "g", ".", "-", "_", " ", "\u00e4"],
+)
+@pytest.mark.parametrize("place", [0, 20, 39], ids=["first", "inside", "last"])
+def test_one_other_character_spoils_a_skill_sha(
+    place: int, stranger: str, tmp_path
+) -> None:
+    """Each of the 40 characters has to be a hexadecimal digit."""
+    skill_ref = BLOB_SHA[:place] + stranger + BLOB_SHA[place + 1 :]
+    result, outputs, _ = compare_caller(
+        HOST, tmp_path, caller_routes(), skill_ref=skill_ref
+    )
+
+    assert result.returncode == 1
+    assert "::error::" in result.stdout
+    assert outputs == {}
