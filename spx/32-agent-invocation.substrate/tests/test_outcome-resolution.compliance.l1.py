@@ -172,7 +172,18 @@ def test_error_flag_other_than_false_fails(workflow: str, flag: str, tmp_path) -
 
 @pytest.mark.parametrize(
     "subtype",
-    [*near_values("success").values(), "", None, False, True, 1, ["success"], {}],
+    [
+        *near_values("success").values(),
+        "success\u0000",
+        "\u0000success",
+        "",
+        None,
+        False,
+        True,
+        1,
+        ["success"],
+        {},
+    ],
     ids=repr,
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -392,6 +403,82 @@ def test_command_in_a_field_of_a_completed_run_does_not_run(
 
     assert not trace.exists(), f"{workflow}: ran the command in {field}"
     assert result.returncode == 0, result.stderr
+
+
+WORKFLOW_COMMAND_PAYLOADS = [
+    "x\n::notice::injected",
+    "x\n  ::warning::injected",
+    "x\r::error::injected",
+    "##[error]injected",
+    "prefix ##[add-mask]secret",
+    "x\n##[warning]injected",
+]
+
+
+@pytest.mark.parametrize("payload", WORKFLOW_COMMAND_PAYLOADS, ids=repr)
+@pytest.mark.parametrize(
+    "field", ["subtype", "is_error", "num_turns", "total_cost_usd", "duration_ms"]
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_no_field_of_a_failed_record_starts_a_workflow_command(
+    workflow: str, field: str, payload: str, tmp_path
+) -> None:
+    """No printed field of a failed record emits `::command::` or `##[command]`."""
+    entry: dict[str, object] = {
+        "type": "result",
+        "subtype": "error_during_execution",
+        "is_error": True,
+        "num_turns": 2,
+        "total_cost_usd": 0.1,
+        "duration_ms": 100,
+    }
+    entry[field] = payload
+    path = tmp_path / "claude-execution-output.json"
+    path.write_text(json.dumps([entry]), encoding="utf-8")
+
+    result = verify_agent_run(workflow, str(path))
+
+    assert result.returncode != 0
+    combined = result.stdout + result.stderr
+    assert "##[" not in combined, f"{workflow}: leaked ##[ from {field}: {combined!r}"
+    for line in result.stdout.splitlines():
+        assert not line.lstrip().startswith("::"), (
+            f"{workflow}: stdout command from {field}: {line!r}"
+        )
+    stderr_lines = [line for line in result.stderr.splitlines() if line.strip()]
+    command_lines = [line for line in stderr_lines if line.lstrip().startswith("::")]
+    assert command_lines == [
+        "::error::The agent run reported an error, so this check does not stand for a completed agent run."
+    ]
+
+
+@pytest.mark.parametrize("payload", WORKFLOW_COMMAND_PAYLOADS, ids=repr)
+@pytest.mark.parametrize("field", ["num_turns", "total_cost_usd"])
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_no_field_of_a_completed_record_starts_a_workflow_command(
+    workflow: str, field: str, payload: str, tmp_path
+) -> None:
+    """No printed field of a completed record emits `::command::` or `##[command]`."""
+    entry: dict[str, object] = {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "num_turns": 1,
+        "total_cost_usd": 0.1,
+    }
+    entry[field] = payload
+    path = tmp_path / "claude-execution-output.json"
+    path.write_text(json.dumps([entry]), encoding="utf-8")
+
+    result = verify_agent_run(workflow, str(path))
+
+    assert result.returncode == 0, result.stderr
+    combined = result.stdout + result.stderr
+    assert "##[" not in combined, f"{workflow}: leaked ##[ from {field}: {combined!r}"
+    for line in combined.splitlines():
+        assert not line.lstrip().startswith("::"), (
+            f"{workflow}: command line from {field}: {line!r}"
+        )
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)

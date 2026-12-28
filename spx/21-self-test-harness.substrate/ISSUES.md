@@ -28,11 +28,15 @@ The test files carry a level all the same. For example,
 `spx/32-security.substrate/tests/test_trusted-bot-admission.compliance.l1.py`
 runs extracted shell with `/bin/bash` over temporary files and is named `l1`, and
 `spx/76-distribution.surface/tests/test_caller-manifest-and-sha-error-paths.property.l2.py`
-runs Python of `gh_actions` over temporary files and is named `l2`.
+runs Python of `gh_actions` over temporary files and is named `l2`. Entry 3 of
+[`spx/76-distribution.surface/ISSUES.md`](spx/76-distribution.surface/ISSUES.md) and entry 3 of
+[`spx/43-review-findings.capability/ISSUES.md`](spx/43-review-findings.capability/ISSUES.md)
+already hold tests to a boundary of `l1` that no record states.
 
 **Impact:** Nobody can tell from this product's own records whether a test
 carries the right level, so two audits of one file can judge its name
 differently.
 
 **Settlement condition:** A Decision Record of this product says what `l1`, `l2`
-and `l3` mean, and the name of every test file matches it.
+and `l3` mean, and the name of every test file matches it, and the two entries
+named above are judged by it.

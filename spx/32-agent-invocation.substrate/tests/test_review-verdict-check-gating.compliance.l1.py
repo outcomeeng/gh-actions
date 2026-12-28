@@ -1,4 +1,4 @@
-"""Compliance evidence: verification host check fails on rejected or stale sealed review verdicts."""
+"""Compliance evidence: verification host resolves sealed runs to a file and gates on them."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from gh_actions_testing.harnesses.review_run import (
 )
 
 
-def test_approved_matching_head_passes() -> None:
+def test_approved_matching_head_passes(tmp_path: Path) -> None:
     verdict = json.dumps(
         {
             "runToken": RUN_TOKEN,
@@ -32,7 +32,7 @@ def test_approved_matching_head_passes() -> None:
             "sealed": True,
         }
     )
-    result = gate_on_verdict(verdict=verdict, reviewed_head=HEAD_SHA)
+    result = gate_on_verdict(tmp_path, verdict=verdict, reviewed_head=HEAD_SHA)
     assert result.returncode == 0, result.stderr
 
 
@@ -42,7 +42,7 @@ def test_approved_matching_head_passes() -> None:
     ids=["no-reviewed-head", "no-pull-request-head", "neither"],
 )
 def test_missing_head_fails_closed_even_when_scope_matches_head(
-    head_ref: str, reviewed_head: str
+    head_ref: str, reviewed_head: str, tmp_path: Path
 ) -> None:
     """Two missing heads are equal and still show nothing about what was reviewed."""
     verdict = json.dumps(
@@ -53,6 +53,7 @@ def test_missing_head_fails_closed_even_when_scope_matches_head(
         }
     )
     result = gate_on_verdict(
+        tmp_path,
         verdict=verdict,
         head_ref=head_ref,
         reviewed_head=reviewed_head,
@@ -63,7 +64,9 @@ def test_missing_head_fails_closed_even_when_scope_matches_head(
 
 
 @pytest.mark.parametrize("status", ["rejected", "failed", "pending", ""])
-def test_non_approved_verdict_fails_with_actionable_error(status: str) -> None:
+def test_non_approved_verdict_fails_with_actionable_error(
+    status: str, tmp_path: Path
+) -> None:
     verdict = json.dumps(
         {
             "runToken": RUN_TOKEN,
@@ -71,14 +74,14 @@ def test_non_approved_verdict_fails_with_actionable_error(status: str) -> None:
             "sealed": True,
         }
     )
-    result = gate_on_verdict(verdict=verdict, reviewed_head=HEAD_SHA)
+    result = gate_on_verdict(tmp_path, verdict=verdict, reviewed_head=HEAD_SHA)
     assert result.returncode != 0
     assert "::error::" in result.stderr
     assert "expected approved" in result.stderr
     assert f"terminalStatus={status}" in result.stderr
 
 
-def test_stale_reviewed_head_fails_with_actionable_error() -> None:
+def test_stale_reviewed_head_fails_with_actionable_error(tmp_path: Path) -> None:
     verdict = json.dumps(
         {
             "runToken": RUN_TOKEN,
@@ -86,7 +89,7 @@ def test_stale_reviewed_head_fails_with_actionable_error() -> None:
             "sealed": True,
         }
     )
-    result = gate_on_verdict(verdict=verdict, reviewed_head=STALE_SHA)
+    result = gate_on_verdict(tmp_path, verdict=verdict, reviewed_head=STALE_SHA)
     assert result.returncode != 0
     assert "::error::" in result.stderr
     assert STALE_SHA in result.stderr
@@ -97,6 +100,8 @@ def test_stale_reviewed_head_fails_with_actionable_error() -> None:
     "status",
     [
         *near_values("approved").values(),
+        "approved\u0000",
+        "\u0000approved",
         None,
         False,
         True,
@@ -106,48 +111,104 @@ def test_stale_reviewed_head_fails_with_actionable_error() -> None:
     ],
     ids=repr,
 )
-def test_status_that_only_resembles_approved_fails(status: object) -> None:
-    """Only the word itself approves, whatever type the value has."""
+def test_status_that_only_resembles_approved_fails(
+    status: object, tmp_path: Path
+) -> None:
+    """Only the word itself approves, whatever type or NUL byte the value has."""
     verdict = json.dumps(
         {"runToken": RUN_TOKEN, "terminalStatus": status, "sealed": True}
     )
-    result = gate_on_verdict(verdict=verdict)
+    result = gate_on_verdict(tmp_path, verdict=verdict)
     assert result.returncode != 0
     assert "expected approved" in result.stderr
 
 
 @pytest.mark.parametrize("side", ["reviewed_head", "head_ref", "verdict"])
 @pytest.mark.parametrize("near", near_values(HEAD_SHA).values(), ids=repr)
-def test_head_that_only_resembles_the_other_fails(near: str, side: str) -> None:
+def test_head_that_only_resembles_the_other_fails(
+    near: str, side: str, tmp_path: Path
+) -> None:
     """The two heads are compared whole, wherever the reviewed one is read from."""
     approved: dict[str, object] = {"runToken": RUN_TOKEN, **APPROVED}
     if side == "verdict":
         verdict = json.dumps(approved | {"headCommit": near})
-        result = gate_on_verdict(verdict=verdict, reviewed_head="")
+        result = gate_on_verdict(tmp_path, verdict=verdict, reviewed_head="")
     elif side == "reviewed_head":
-        result = gate_on_verdict(verdict=json.dumps(approved), reviewed_head=near)
+        result = gate_on_verdict(
+            tmp_path, verdict=json.dumps(approved), reviewed_head=near
+        )
     else:
-        result = gate_on_verdict(verdict=json.dumps(approved), head_ref=near)
+        result = gate_on_verdict(
+            tmp_path, verdict=json.dumps(approved), head_ref=near
+        )
     assert result.returncode != 0
     assert "does not match pull-request head" in result.stderr
 
 
-def test_head_the_verdict_itself_names_counts_when_no_other_is_given() -> None:
+@pytest.mark.parametrize(
+    "head_commit",
+    [f"{HEAD_SHA}\u0000", f"\u0000{HEAD_SHA}"],
+    ids=["trailing-nul", "leading-nul"],
+)
+def test_verdict_head_with_nul_fails(head_commit: str, tmp_path: Path) -> None:
+    """A NUL byte in the verdict's headCommit is not dropped before comparison."""
+    verdict = json.dumps(
+        {"runToken": RUN_TOKEN, "headCommit": head_commit, **APPROVED}
+    )
+    result = gate_on_verdict(tmp_path, verdict=verdict, reviewed_head="")
+    assert result.returncode != 0
+    assert "does not match pull-request head" in result.stderr
+
+
+def test_head_the_verdict_itself_names_counts_when_no_other_is_given(
+    tmp_path: Path,
+) -> None:
     verdict = json.dumps({"runToken": RUN_TOKEN, "headCommit": HEAD_SHA, **APPROVED})
-    result = gate_on_verdict(verdict=verdict, reviewed_head="")
+    result = gate_on_verdict(tmp_path, verdict=verdict, reviewed_head="")
     assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize(
-    "verdict", ["not-json", "", "null", "true", "1", '"approved"', "[]", "[{}]"]
+    "verdict",
+    [
+        None,
+        "not-json",
+        "",
+        "null",
+        "true",
+        "1",
+        '"approved"',
+        "[]",
+        "[{}]",
+        '{"terminalStatus":"approved"}{"terminalStatus":"approved"}',
+    ],
 )
-def test_malformed_verdict_json_fails_with_actionable_error(verdict: str) -> None:
-    result = gate_on_verdict(verdict=verdict)
+def test_malformed_or_missing_verdict_fails_with_actionable_error(
+    verdict: str | None, tmp_path: Path
+) -> None:
+    result = gate_on_verdict(tmp_path, verdict=verdict)
     assert result.returncode != 0
     assert "::error::The sealed review verdict is not a JSON object" in result.stderr
 
 
-def test_resolve_sealed_review_run_emits_verdict_and_cloud_event_head_for_rejected_run(
+@pytest.mark.parametrize("status", ["approved", "rejected"])
+def test_gate_handles_large_verdict_file_above_env_limit(
+    status: str, tmp_path: Path
+) -> None:
+    """Reading the verdict from disk handles verdicts well past 131,072 bytes."""
+    verdict = {
+        "runToken": RUN_TOKEN,
+        "sealed": True,
+        "terminalStatus": status,
+        "findings": [{"id": f"F-{i}", "detail": "d" * 200} for i in range(1000)],
+    }
+    raw = json.dumps(verdict)
+    assert len(raw.encode("utf-8")) > 150_000
+    result = gate_on_verdict(tmp_path, verdict=raw, reviewed_head=HEAD_SHA)
+    assert (result.returncode == 0) is (status == "approved"), result.stderr
+
+
+def test_resolve_sealed_review_run_writes_verdict_file_and_outputs(
     tmp_path: Path,
 ) -> None:
     journal = {
@@ -161,11 +222,15 @@ def test_resolve_sealed_review_run_emits_verdict_and_cloud_event_head_for_reject
             }
         ],
     }
-    resolved = resolve_run(tmp_path, journal)
+    resolved = resolve_run(tmp_path, journal, run_attempt="3")
     assert resolved.process.returncode == 0, resolved.process.stderr
-    assert resolved.outputs["scope"] == f"{BASE_SHA}..{HEAD_SHA}"
-    assert resolved.outputs["reviewed_head"] == HEAD_SHA
-    assert json.loads(resolved.outputs["verdict"]) == {
+    assert resolved.outputs == {
+        "scope": f"{BASE_SHA}..{HEAD_SHA}",
+        "run_attempt": "3",
+        "reviewed_head": HEAD_SHA,
+    }
+    assert resolved.verdict_file.exists()
+    assert json.loads(resolved.verdict_file.read_text(encoding="utf-8")) == {
         "runToken": RUN_TOKEN,
         "sealed": True,
         "terminalStatus": "rejected",
@@ -189,7 +254,10 @@ def test_resolve_sealed_review_run_preserves_stale_head_from_cloud_event(
     resolved = resolve_run(tmp_path, journal)
     assert resolved.process.returncode == 0, resolved.process.stderr
     assert resolved.outputs["reviewed_head"] == STALE_SHA
-    assert json.loads(resolved.outputs["verdict"])["terminalStatus"] == "approved"
+    assert (
+        json.loads(resolved.verdict_file.read_text(encoding="utf-8"))["terminalStatus"]
+        == "approved"
+    )
 
 
 def test_resolve_sealed_review_run_emits_empty_reviewed_head_when_absent(
@@ -262,8 +330,8 @@ def test_first_run_context_that_names_a_head_counts(
 
 
 def test_head_of_the_journal_writes_no_other_output(tmp_path: Path) -> None:
-    """The head is data of the run and cannot replace the verdict."""
-    forged = f'{HEAD_SHA}\nverdict={{"terminalStatus":"approved"}}'
+    """The head is data of the run and cannot overwrite another output."""
+    forged = f"{HEAD_SHA}\nrun_attempt=99"
     journal = {
         "runToken": RUN_TOKEN,
         "sealed": True,
@@ -272,9 +340,9 @@ def test_head_of_the_journal_writes_no_other_output(tmp_path: Path) -> None:
             {"type": "sh.spx.verify.run-context", "data": {"headCommit": forged}}
         ],
     }
-    resolved = resolve_run(tmp_path, journal)
+    resolved = resolve_run(tmp_path, journal, run_attempt="2")
     assert resolved.process.returncode == 0, resolved.process.stderr
-    assert json.loads(resolved.outputs["verdict"])["terminalStatus"] == "rejected"
+    assert resolved.outputs["run_attempt"] == "2"
     assert resolved.outputs["reviewed_head"] == forged
 
 
@@ -285,7 +353,10 @@ def test_resolve_takes_the_last_run_token_the_agent_printed(tmp_path: Path) -> N
         tmp_path, journal, f"Earlier run {OTHER_TOKEN}\nRun token: {RUN_TOKEN}\n"
     )
     assert resolved.process.returncode == 0, resolved.process.stderr
-    assert json.loads(resolved.outputs["verdict"])["runToken"] == RUN_TOKEN
+    assert (
+        json.loads(resolved.verdict_file.read_text(encoding="utf-8"))["runToken"]
+        == RUN_TOKEN
+    )
 
 
 @pytest.mark.parametrize(
@@ -318,16 +389,19 @@ def test_resolve_takes_the_last_run_token_the_agent_printed(tmp_path: Path) -> N
 def test_resolve_without_a_sealed_run_fails_and_emits_no_verdict(
     journal: dict[str, object], agent_output: str | None, message: str, tmp_path: Path
 ) -> None:
-    """Only a run that `spx` renders as sealed counts as a verdict."""
+    """Only a run that `spx` renders as sealed writes an output or verdict file."""
     resolved = resolve_run(tmp_path, journal, agent_output)
     assert resolved.process.returncode != 0
     [error] = [line for line in resolved.process.stdout.splitlines() if line.strip()]
     assert error.startswith("::error::")
     assert message in error
     assert resolved.outputs == {}
+    assert not resolved.verdict_file.exists()
 
 
-def test_gate_sanitizes_workflow_command_injection_in_error_output() -> None:
+def test_gate_sanitizes_workflow_command_injection_in_error_output(
+    tmp_path: Path,
+) -> None:
     verdict = json.dumps(
         {
             "runToken": f"{RUN_TOKEN}%0A::debug::x\n::add-mask::secret",
@@ -335,7 +409,7 @@ def test_gate_sanitizes_workflow_command_injection_in_error_output() -> None:
             "sealed": True,
         }
     )
-    result = gate_on_verdict(verdict=verdict, reviewed_head=HEAD_SHA)
+    result = gate_on_verdict(tmp_path, verdict=verdict, reviewed_head=HEAD_SHA)
     assert result.returncode != 0
     lines = [line for line in result.stderr.splitlines() if line.strip()]
     assert len(lines) == 1
@@ -348,14 +422,16 @@ def test_gate_sanitizes_workflow_command_injection_in_error_output() -> None:
 @pytest.mark.parametrize("reviewed_head", [HEAD_SHA, STALE_SHA], ids=["head", "stale"])
 @pytest.mark.parametrize("named", [HEAD_SHA, STALE_SHA, None], ids=["h", "s", "none"])
 def test_every_combination_of_status_and_heads(
-    status: str, reviewed_head: str, named: str | None
+    status: str, reviewed_head: str, named: str | None, tmp_path: Path
 ) -> None:
     """The head of the run counts, whatever head the verdict itself names."""
     verdict: dict[str, object] = {"runToken": RUN_TOKEN, "terminalStatus": status}
     if named:
         verdict["headCommit"] = named
 
-    result = gate_on_verdict(verdict=json.dumps(verdict), reviewed_head=reviewed_head)
+    result = gate_on_verdict(
+        tmp_path, verdict=json.dumps(verdict), reviewed_head=reviewed_head
+    )
 
     passes = status == "approved" and reviewed_head == HEAD_SHA
     assert (result.returncode == 0) is passes, result.stderr
@@ -386,13 +462,18 @@ def test_token_is_found_wherever_the_agent_prints_it(
 ) -> None:
     resolved = resolve_run(tmp_path, {"runToken": RUN_TOKEN} | APPROVED, agent_output)
     assert resolved.process.returncode == 0, resolved.process.stdout
-    assert json.loads(resolved.outputs["verdict"])["runToken"] == RUN_TOKEN
+    assert (
+        json.loads(resolved.verdict_file.read_text(encoding="utf-8"))["runToken"]
+        == RUN_TOKEN
+    )
 
 
 @pytest.mark.parametrize(
     "field", ["runToken", "terminalStatus", "headCommit", "scope", "head"]
 )
-def test_no_field_of_the_verdict_starts_a_line_of_the_error(field: str) -> None:
+def test_no_field_of_the_verdict_starts_a_line_of_the_error(
+    field: str, tmp_path: Path
+) -> None:
     """Line breaks, carriage returns and percent signs of each value are escaped."""
     forged = "x\n::warning::a\r::notice::b\n::debug::c%0A%0D"
     escaped = "x%0A::warning::a%0D::notice::b%0A::debug::c%250A%250D"
@@ -400,6 +481,7 @@ def test_no_field_of_the_verdict_starts_a_line_of_the_error(field: str) -> None:
     if field in ("runToken", "terminalStatus", "headCommit"):
         verdict[field] = forged
     result = gate_on_verdict(
+        tmp_path,
         verdict=json.dumps(verdict),
         scope=forged if field == "scope" else "base..head",
         reviewed_head={"head": forged, "headCommit": ""}.get(field, HEAD_SHA),
@@ -411,9 +493,12 @@ def test_no_field_of_the_verdict_starts_a_line_of_the_error(field: str) -> None:
 
 
 @pytest.mark.parametrize("reviewed_head", ["", HEAD_SHA], ids=["missing", "other"])
-def test_pull_request_head_starts_no_line_of_the_error(reviewed_head: str) -> None:
+def test_pull_request_head_starts_no_line_of_the_error(
+    reviewed_head: str, tmp_path: Path
+) -> None:
     """Both errors that show this head escape it."""
     result = gate_on_verdict(
+        tmp_path,
         verdict=json.dumps(APPROVED),
         head_ref="x\n::warning::a\r::notice::b%0A",
         reviewed_head=reviewed_head,
@@ -429,12 +514,13 @@ def test_pull_request_head_starts_no_line_of_the_error(reviewed_head: str) -> No
 def test_verdict_keeps_findings_regardless_of_size(
     size: int, sign: str, tmp_path: Path
 ) -> None:
-    """Large verdicts keep every finding unchanged, with only events removed."""
+    """Large verdicts keep every finding unchanged in the verdict file."""
     journal = journal_of_size(size, sign)
     log = [{"type": "sh.spx.verify.finding", "data": {"text": "x" * 70_000}}]
     resolved = resolve_run(tmp_path, journal | {"events": log})
     assert resolved.process.returncode == 0, resolved.process.stderr
-    verdict = json.loads(resolved.outputs["verdict"])
+    assert "verdict" not in resolved.outputs
+    verdict = json.loads(resolved.verdict_file.read_text(encoding="utf-8"))
     assert "findingsOmitted" not in verdict
     assert verdict == journal
 
@@ -443,7 +529,7 @@ def test_verdict_keeps_findings_regardless_of_size(
 def test_verdict_keeps_many_findings_whatever_its_terminal_status(
     status: str, tmp_path: Path
 ) -> None:
-    """Every finding stays intact regardless of count or terminal status."""
+    """Every finding stays intact in the verdict file regardless of count or status."""
     findings = [
         {"id": f"F-{index:04d}", "severity": "BLOCKING", "detail": "d" * 160}
         for index in range(1050)
@@ -457,7 +543,8 @@ def test_verdict_keeps_many_findings_whatever_its_terminal_status(
     log = [{"type": "sh.spx.verify.run-context", "data": {"headCommit": HEAD_SHA}}]
     resolved = resolve_run(tmp_path, journal | {"events": log})
     assert resolved.process.returncode == 0, resolved.process.stderr
-    verdict = json.loads(resolved.outputs["verdict"])
+    assert "verdict" not in resolved.outputs
+    verdict = json.loads(resolved.verdict_file.read_text(encoding="utf-8"))
     assert "findingsOmitted" not in verdict
     assert verdict == journal
     assert resolved.outputs["reviewed_head"] == HEAD_SHA

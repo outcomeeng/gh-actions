@@ -38,6 +38,11 @@ def test_verification_model_resolution(
 
 
 @pytest.mark.parametrize(
+    "model",
+    ["", " ", "\t", "\n", "  \t\r\n  "],
+    ids=["empty", "space", "tab", "newline", "mixed-blanks"],
+)
+@pytest.mark.parametrize(
     "agent",
     [
         "unknown-agent",
@@ -48,9 +53,9 @@ def test_verification_model_resolution(
     ids=repr,
 )
 def test_unsupported_agent_with_empty_model_fails_closed(
-    agent: str, tmp_path: Path
+    agent: str, model: str, tmp_path: Path
 ) -> None:
-    result, output = resolve_model(tmp_path, agent=agent, model="")
+    result, output = resolve_model(tmp_path, agent=agent, model=model)
     assert result.returncode != 0
     assert output == {}
     assert "::error::" in result.stderr

@@ -87,12 +87,10 @@ the persistence boundary that
 (`review-verdict-posted`) names.
 
 The 60000-byte bound exists because one pull-request comment holds at most
-65536 characters. It is measured on the pretty-printed verdict while the comment
-carries the compact form, so the findings drop before the comment would reach
-that limit. Resolve by persisting the complete verdict without removing any
-finding, for example through one comment that links to the rendered verdict in
-full; splitting it across several comments would first need
-`review-verdict-posted`, which names one comment, amended.
+65536 characters. It is measured on the pretty-printed verdict, the form in which
+the comment carries it. Resolve when the comment follows `long-verdict-cut-openly` of
+[`spx/54-verification-gates.surface/15-verification-host.pdr.md`](spx/54-verification-gates.surface/15-verification-host.pdr.md)
+and step `Resolve sealed review run` keeps every finding.
 
 ## 4. A verification run does not state the model id its session ran
 
