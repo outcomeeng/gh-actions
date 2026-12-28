@@ -1,33 +1,22 @@
-# Lists for the second Round of the evidence Audits of #2132
+# Lists for the evidence Audits of #2132
 
-> **State on 28 December, 05:42 UTC.** The lists below describe `c953190`, which the
-> second Round judged and rejected. They are to be brought to the final head.
-> `breaks.py` is newer: it holds 372 breaks for `6e543e3` on
-> `work/change-2132-old-faults-2`, and has not run whole since `ea90dc2`.
+> **State on 28 December, after the whole run at `995ea05`.** The gate is green there
+> with 2229 tests, and of 391 breaks 381 are caught. The ten others stand below with
+> their reasons; none shows a gap.
+>
 > `applies.py <breaks.py> <tree> <empty folder>` shows in a few seconds whether each
 > break applies and leaves valid shell; it needs PyYAML.
 >
-> The last whole run, at `ea90dc2`: 347 breaks, 341 caught. Not caught: the empty
-> login and any 404 as no permission, for the reasons below; three in the caller
-> comparison that only change which notice appears (one lookup's error text kept, a
-> file missing on the default branch not seen, one missing at the head not seen); and
-> one that changed nothing, corrected since.
->
-> Two breaks of the permission check are expected to pass now, because the tests ask
-> for no exit code or error text the rule does not name: "exit code lost" and "error
-> text lost".
->
 > For the older faults, by order of the Maintainer: the surplus warning of `Compose
 > claude_args` for `--allowed-tools-file` and for a flag named inside another
-> argument, and the baseline allow list that no rule states. No test tells which of
-> two run-context events counts; `spx` writes one for each run.
+> argument, and the baseline allow list that no rule states.
 
 Both lists cover the old tests and steps of `spx/32-security.substrate` and
 `spx/32-agent-invocation.substrate`, on `work/change-2132-old-faults-2` at
-`c953190b7fd3b7df5f6733c6c30d2a97ad841eaa`. That branch holds the commits of
-`work/change-2132-old-faults` unchanged on main `b873544`; the commits named below
-are those of `work/change-2132-old-faults`. This branch holds the lists and the
-script behind the second one. It is no part of the product and is not merged.
+`995ea05`. The commits of `work/change-2132-old-faults` stand there on main `b873544`;
+the commits named below up to `af5fd48` are those of `work/change-2132-old-faults`.
+This branch holds the lists and the script behind the second one. It is no part of
+the product and is not merged.
 
 ## 1. Stand-ins
 
@@ -59,15 +48,11 @@ run on bash 5 here; CI does that.
 
 `breaks.py <tree> <empty folder> <python>` breaks one part of a rule at a time in
 a copy of the tree, in every workflow that carries the text, and runs the test of
-that rule. The whole run was made at `303e1dc`. 274 runs: 10 controls, 264 breaks. All 10 controls passed. 262 breaks
-were caught, 2 were not, none was left unapplied. "NOT CAUGHT" beside `control` is
-the wanted result. The shell of every break was checked with `bash -n`, so none is
-caught for a syntax error of the shell. A test that cannot be set up no longer
-counts as a catch.
-
-After the last repair the breaks of `outcome` ran again at `af5fd48`, with 14 new
-ones: 45 breaks, all caught. The three workflows and the test they use are the same
-at `c953190`. `breaks.py` holds 278 breaks now.
+that rule. The whole run was made at `995ea05`: 402 runs, 11 controls and 391 breaks.
+All 11 controls passed. 381 breaks were caught, 10 were not, none was left
+unapplied. "NOT CAUGHT" beside `control` is the wanted result. The shell of every
+break was checked with `bash -n`, so none is caught for a syntax error of the shell.
+A test that cannot be set up does not count as a catch.
 
 ### Not caught
 
@@ -75,13 +60,18 @@ at `c953190`. `breaks.py` holds 278 breaks now.
 | --- | --- | --- |
 | `trusted-bot-admission` | the login may be empty | No case can tell the two apart. The condition `-n "$PR_AUTHOR"` is a second guard. The loop goes over the unquoted list, and word splitting never yields an empty entry, so no entry equals an empty login. With and without the condition an empty login gives `authorized=false`, exit 0 and the same output. `test_missing_author_is_refused` shows that result. |
 | `collaborator-permission-agreement` | any 404 counts as no permission | It does not break the rule. The rule gives `Not Found` (404) an `authorized=false` with exit 0, and a failure that is no 404 a non-zero exit. For a 404 of another wording, such as "... is not a user", it names no exit code. The step exits 1, the break exits 0 with `authorized=false`, and `test_unknown_login_is_never_authorized` holds for both. |
+| the same | an empty actor, and an empty author, is asked for (two breaks) | It does not break the rule. GitHub answers with a 404, and the step ends with the notice, `authorized=false` and exit 0, as the rule asks. |
+| the same | the exit code of another failure is lost | The rule asks for a non-zero exit and names no code. |
+| the same | the error text of another failure is lost | The rule asks for no text. |
+| `caller-workflow-validation-agreement` | the error output of one lookup is kept; a file missing on the default branch is not seen; one missing at the head is not seen (three breaks) | Each only changes which notice appears. The outputs and the exit code stay as the rule names them. |
+| `additional-env-agreement` | no document passes | The break changes nothing. Without a document the second half of the condition, that the first one is an object, is false as well. |
 
 ### The Maintainer's eight
 
 | Break | Caught now by |
 | --- | --- |
 | an object or an array in `additional_env` is dropped | `test_exports_valid_keys_with_stringified_and_multiline_heredoc_records` |
-| fixed delimiter in `Apply additional env`, `Compose claude_args`, `Resolve verification model` | a test in each file that runs the step twice; the plugin list, the marketplaces and the reviewed head have one too |
+| fixed delimiter in `Apply additional env`, `Compose claude_args`, `Resolve verification model` | `test_record-delimiters.compliance.l1.py`, which runs each of the five steps twice |
 | any true-like value enables a plugin | `test_entry_is_enabled_by_true_alone` |
 | a longer head repository gets the preview | `test_condition_that_only_resembles_a_preview_admits_none` |
 | a skill SHA in capitals is refused | `test_verification_host_admits_every_full_commit_sha` |
@@ -148,22 +138,23 @@ asks for `::error::` now, and no longer by a failing case.
 
 ## 3. State of the tests
 
-All 1538 tests of the repository pass with `just check-verify` at `c953190`, 1216 of
-them of both Nodes. `spx validation all` passed at `303e1dc`; it has only the
-Markdown check to run here, and no Markdown changed since. Every test that reads `GITHUB_OUTPUT` or `GITHUB_ENV` takes the bytes,
-through `read_file_commands`.
+All 2229 tests of the repository pass with `just check-verify` at `995ea05`, 1907 of
+them of both Nodes, and `spx validation all` passes there. Every test that reads
+`GITHUB_OUTPUT` or `GITHUB_ENV` takes the bytes, through `read_file_commands`.
 
 ## 4. New cases against the old steps
 
-Measured at `7b6409e`, before the last eleven commits. With
+Measured at `7b6409e` and not again since. With
 the workflows of main at `527d549`, 101 of the 586 tests of then fail, among them
 every group of cases written for a repair of a step. Cases that pass on the old
 steps too are those that only close a gap in the evidence.
 
 ## 5. Seen and left alone
 
-- `Derive Claude plugins and marketplaces` reads only the first line of
-  `extra_plugins`. The input is documented as separated by spaces.
+`Derive Claude plugins and marketplaces` read only the first line of `extra_plugins`
+and `plugin_marketplaces`, and left a carriage return on an entry. Both are repaired,
+in `6f65826` and `25f266c`.
+
 - `Resolve skill plugin path` of the verification host writes the caller's
   `skill_path` on one line, so a line break in it can write another output of that
   step. No linked test of the two Nodes runs that step.
