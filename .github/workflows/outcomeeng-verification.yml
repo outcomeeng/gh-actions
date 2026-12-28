@@ -480,9 +480,14 @@ jobs:
           corepack pnpm install --frozen-lockfile --ignore-scripts
           corepack pnpm run build
           # Only the lock file names versions. `npm install` would take the
-          # newest release each version range allows.
+          # newest release each version range allows. A fresh folder keeps out
+          # what only the build needed; pnpm would leave it below .pnpm.
+          rm -rf node_modules
           corepack pnpm install --prod --frozen-lockfile --ignore-scripts
-          rm -rf .git
+          # The scripts below .bin and the state file of pnpm name the build
+          # folder, and spx uses neither.
+          find node_modules -type d -name .bin -prune -exec rm -rf {} +
+          rm -rf .git node_modules/.pnpm-workspace-state*
           cd "$GITHUB_WORKSPACE"
           # The package and its link stand where `npm install --global` puts
           # them, so npm can still replace them on a runner that is used again.
