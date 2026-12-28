@@ -19,6 +19,18 @@ STALE_SHA = "3333333333333333333333333333333333333333"
 RUN_TOKEN = "2026-01-02" + "_" + "03-04-05-678-deadbeef"
 OTHER_TOKEN = "2026-01-02" + "_" + "03-04-05-111-0badcafe"
 
+APPROVED: dict[str, object] = {"sealed": True, "terminalStatus": "approved"}
+# What `spx` 0.11.0 renders for a run that was started and never finished: no
+# terminal status, the seal false, and the head already in the run context.
+UNSEALED: dict[str, object] = {
+    "runToken": RUN_TOKEN,
+    "findingCount": 0,
+    "sealed": False,
+    "driveMode": "caller",
+    "nextActions": ["scope add", "finding add", "finish"],
+    "events": [{"type": "sh.spx.verify.run-context", "data": {"headCommit": HEAD_SHA}}],
+}
+
 
 def _run_gate(
     *,
@@ -58,7 +70,15 @@ def test_approved_matching_head_passes() -> None:
     assert result.returncode == 0, result.stderr
 
 
-def test_missing_reviewed_head_fails_closed_even_when_scope_matches_head() -> None:
+@pytest.mark.parametrize(
+    ("head_ref", "reviewed_head"),
+    [(HEAD_SHA, ""), ("", HEAD_SHA), ("", "")],
+    ids=["no-reviewed-head", "no-pull-request-head", "neither"],
+)
+def test_missing_head_fails_closed_even_when_scope_matches_head(
+    head_ref: str, reviewed_head: str
+) -> None:
+    """Two missing heads are equal and still show nothing about what was reviewed."""
     verdict = json.dumps(
         {
             "runToken": RUN_TOKEN,
@@ -66,9 +86,14 @@ def test_missing_reviewed_head_fails_closed_even_when_scope_matches_head() -> No
             "sealed": True,
         }
     )
-    result = _run_gate(verdict=verdict, reviewed_head="", scope=f"{BASE_SHA}..{HEAD_SHA}")
+    result = _run_gate(
+        verdict=verdict,
+        head_ref=head_ref,
+        reviewed_head=reviewed_head,
+        scope=f"{BASE_SHA}..{HEAD_SHA}",
+    )
     assert result.returncode != 0
-    assert "::error::" in result.stderr
+    assert "::error::Cannot verify sealed review head" in result.stderr
 
 
 @pytest.mark.parametrize("status", ["rejected", "failed", "pending", ""])
@@ -195,30 +220,40 @@ def test_resolve_takes_the_last_run_token_the_agent_printed(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize(
-    ("journal", "agent_output"),
+    ("journal", "agent_output", "message"),
     [
-        ({"sealed": True, "terminalStatus": "approved"}, None),
-        ({"sealed": True, "terminalStatus": "approved"}, "The agent stopped.\n"),
-        ({"sealed": True, "terminalStatus": "approved"}, f"{OTHER_TOKEN}\n"),
-        ({"sealed": False, "terminalStatus": "approved"}, f"{RUN_TOKEN}\n"),
-        ({"terminalStatus": "approved"}, f"{RUN_TOKEN}\n"),
+        (APPROVED, None, "reported no review run token"),
+        (APPROVED, "The agent stopped.\n", "reported no review run token"),
+        (APPROVED, f"{OTHER_TOKEN}\n", "Unable to render the review run"),
+        (UNSEALED, f"{RUN_TOKEN}\n", "is not sealed"),
+        (APPROVED | {"sealed": False}, f"{RUN_TOKEN}\n", "is not sealed"),
+        ({"terminalStatus": "approved"}, f"{RUN_TOKEN}\n", "is not sealed"),
     ],
-    ids=["no-output", "no-token", "unknown-run", "unsealed", "no-seal-field"],
+    ids=[
+        "no-output",
+        "no-token",
+        "unknown-run",
+        "unsealed",
+        "unsealed-yet-approved",
+        "no-seal-field",
+    ],
 )
 def test_resolve_without_a_sealed_run_fails_and_emits_no_verdict(
-    journal: dict[str, object], agent_output: str | None, tmp_path: Path
+    journal: dict[str, object], agent_output: str | None, message: str, tmp_path: Path
 ) -> None:
     """Only a run that `spx` renders as sealed counts as a verdict."""
     resolved = _run_resolve(tmp_path, journal, agent_output)
     assert resolved.process.returncode != 0
-    assert "::error::" in resolved.process.stdout
+    [error] = [line for line in resolved.process.stdout.splitlines() if line.strip()]
+    assert error.startswith("::error::")
+    assert message in error
     assert resolved.outputs == {}
 
 
 def test_gate_sanitizes_workflow_command_injection_in_error_output() -> None:
     verdict = json.dumps(
         {
-            "runToken": f"{RUN_TOKEN}\n::add-mask::secret",
+            "runToken": f"{RUN_TOKEN}%0A::debug::x\n::add-mask::secret",
             "terminalStatus": "rejected\r\n::warning::injected",
             "sealed": True,
         }
@@ -228,5 +263,5 @@ def test_gate_sanitizes_workflow_command_injection_in_error_output() -> None:
     lines = [line for line in result.stderr.splitlines() if line.strip()]
     assert len(lines) == 1
     assert lines[0].startswith("::error::")
-    assert "%0A::add-mask::secret" in lines[0]
+    assert "%250A::debug::x%0A::add-mask::secret" in lines[0]
     assert "%0D%0A::warning::injected" in lines[0]
