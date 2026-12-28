@@ -171,3 +171,24 @@ caller template use `review run` unless a repository variable overrides it.
 **Settlement condition:** For every `skill_command` the host accepts, the job
 fails unless the agent run's record shows a completed run. For a command that
 seals a verification run, the job also fails unless that run is sealed.
+
+## 9. A sealed verdict is not posted when the agent step fails after it printed its run token
+
+**Evidence:** In `.github/workflows/outcomeeng-verification.yml`, step
+`Resolve sealed review run` finds the run token in the agent's output and hands
+the sealed verdict to the job `post-verdict`. Its condition is
+`inputs.skill_command == 'review run'`, with no status function, so GitHub skips
+the step after a failed one. Step `Run verification skill` fails when the agent
+CLI ends with an error or reaches `timeout_minutes`. When the agent sealed its
+run and printed the token before that, the output holds the token and nobody
+reads it. `post-verdict` then gets no verdict and does not run. This was read in
+the workflow and has not been run.
+
+**Impact:** The check is red, and the pull request gets no comment, although a
+sealed verdict exists. A `rejected` verdict and its findings stay in the job
+summary's output at best. That breaks `review-verdict-posted` in
+[`spx/54-verification-gates.surface/verification-gates.spec.md`](spx/54-verification-gates.surface/verification-gates.spec.md).
+
+**Settlement condition:** A run whose agent printed the token of a sealed Review
+run before its step failed posts that verdict to the pull request, and its check
+stays red. A canceled run posts nothing.
