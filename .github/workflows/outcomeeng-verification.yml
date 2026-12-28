@@ -661,7 +661,10 @@ jobs:
             echo "::error::Unsupported agent '$AGENT' for verification model resolution." >&2
             exit 1
           fi
-          echo "model=$resolved_model" >> "$GITHUB_OUTPUT"
+          # A block with a delimiter of its own keeps a line break in the
+          # caller's value from writing another output.
+          delim="MODEL_${RANDOM}${RANDOM}${RANDOM}"
+          printf 'model<<%s\n%s\n%s\n' "$delim" "$resolved_model" "$delim" >> "$GITHUB_OUTPUT"
 
       - name: Run verification skill
         id: verify
@@ -847,10 +850,13 @@ jobs:
           if ((verdict_size > 60000)); then
             verdict=$(jq -c 'del(.findings) + {findingsOmitted: "The findings exceed the comment size limit; read them in the job summary."}' <<< "$verdict")
           fi
+          # The journal's head is text of the run, so it gets a delimiter that
+          # keeps a line break in it from writing another output.
+          delim="HEAD_${RANDOM}${RANDOM}${RANDOM}"
           {
             echo "scope=$scope"
             echo "verdict=$verdict"
-            echo "reviewed_head=$reviewed_head"
+            printf 'reviewed_head<<%s\n%s\n%s\n' "$delim" "$reviewed_head" "$delim"
           } >> "$GITHUB_OUTPUT"
 
       - name: Clean up Codex adapter
