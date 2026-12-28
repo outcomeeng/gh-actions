@@ -268,7 +268,10 @@ def test_command_in_a_field_of_the_record_does_not_run(
     """The record is data, also where the step compares a number of it."""
     trace = tmp_path / "trace"
     entry = {"type": "result", "subtype": "success", "is_error": True}
-    entry |= {"num_turns": 1, "total_cost_usd": 0, field: f"a[$(touch {trace})0]"}
+    # An index of a variable that is set: for an unset one `set -u` ends the
+    # shell before it reads the index.
+    command = f"PATH[$(touch {trace})0]"
+    entry |= {"num_turns": 1, "total_cost_usd": 0, field: command}
     path = tmp_path / "claude-execution-output.json"
     path.write_text(json.dumps([entry]), encoding="utf-8")
 
