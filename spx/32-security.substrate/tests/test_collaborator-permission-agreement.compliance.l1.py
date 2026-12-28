@@ -223,6 +223,7 @@ def test_not_found_404_emits_notice_and_false(
         http_error("Bad credentials", 401),
         GhRoute(returncode=1, stderr="error connecting to api.github.com\n"),
         GhRoute(returncode=4, stderr="To get started with GitHub CLI, please run:\n"),
+        http_error("Upstream Not Found", 502),
     ],
     ids=[
         "server-error",
@@ -231,6 +232,7 @@ def test_not_found_404_emits_notice_and_false(
         "bad-token",
         "no-connection",
         "no-sign-in",
+        "not-found-in-another-error",
     ],
 )
 @pytest.mark.parametrize(("workflow", "step_name", "identity_var"), ALL_CASES)
