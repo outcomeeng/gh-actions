@@ -126,7 +126,7 @@ jobs:
           set -euo pipefail
           prefix="$REPO/"
           path="${WORKFLOW_REF#"$prefix"}"
-          path="${path%@*}"
+          path="${path%%@refs/*}"
           echo "Caller workflow file: $path"
 
           default_branch=$(gh api "repos/$REPO" --jq '.default_branch')
@@ -134,16 +134,18 @@ jobs:
           read_content_field() {
             local ref="$1"
             local field="$2"
-            local err status=0
+            local err out status=0
             err=$(mktemp)
-            gh api "repos/$REPO/contents/$path?ref=$ref" --jq ".$field" 2>"$err" || status=$?
+            out=$(gh api "repos/$REPO/contents/$path?ref=$ref" --jq ".$field" 2>"$err") || status=$?
             if [[ "$status" == "0" ]]; then
+              printf '%s' "$out"
               rm -f "$err"
               return 0
             fi
-            if grep -q 'Not Found' "$err"; then
+            if grep -Fxq 'gh: Not Found (HTTP 404)' "$err"; then
               rm -f "$err"
-              return 2
+              # A status `gh` itself never ends with.
+              return 44
             fi
             cat "$err" >&2
             rm -f "$err"
@@ -152,7 +154,7 @@ jobs:
 
           head_content_status=0
           head_content=$(read_content_field "$HEAD_SHA" content) || head_content_status=$?
-          if [[ "$head_content_status" == "2" ]]; then
+          if [[ "$head_content_status" == "44" ]]; then
             head_content=""
           elif [[ "$head_content_status" != "0" ]]; then
             exit "$head_content_status"
@@ -160,7 +162,7 @@ jobs:
 
           head_sha_blob_status=0
           head_sha_blob=$(read_content_field "$HEAD_SHA" sha) || head_sha_blob_status=$?
-          if [[ "$head_sha_blob_status" == "2" ]]; then
+          if [[ "$head_sha_blob_status" == "44" ]]; then
             head_sha_blob=""
           elif [[ "$head_sha_blob_status" != "0" ]]; then
             exit "$head_sha_blob_status"
@@ -168,7 +170,7 @@ jobs:
 
           default_sha_blob_status=0
           default_sha_blob=$(read_content_field "$default_branch" sha) || default_sha_blob_status=$?
-          if [[ "$default_sha_blob_status" == "2" ]]; then
+          if [[ "$default_sha_blob_status" == "44" ]]; then
             default_sha_blob=""
           elif [[ "$default_sha_blob_status" != "0" ]]; then
             exit "$default_sha_blob_status"
@@ -249,7 +251,7 @@ jobs:
           perm_status=0
           perm=$(gh api "repos/$REPO/collaborators/$PR_AUTHOR/permission" --jq '.permission' 2>"$err") || perm_status=$?
           if [[ "$perm_status" != "0" ]]; then
-            if grep -q 'Not Found' "$err"; then
+            if grep -Fxq 'gh: Not Found (HTTP 404)' "$err"; then
               perm="none"
             else
               cat "$err" >&2

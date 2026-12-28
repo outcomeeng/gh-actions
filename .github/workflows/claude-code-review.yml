@@ -175,12 +175,46 @@ jobs:
           # github.workflow_ref is "<owner>/<repo>/<path>@<ref>".
           prefix="$REPO/"
           path="${WORKFLOW_REF#"$prefix"}"
-          path="${path%@*}"
+          path="${path%%@refs/*}"
           echo "Caller workflow file: $path"
 
           default_branch=$(gh api "repos/$REPO" --jq '.default_branch')
-          head_sha_blob=$(gh api "repos/$REPO/contents/$path?ref=$HEAD_SHA" --jq '.sha' 2>/dev/null || echo "")
-          default_sha_blob=$(gh api "repos/$REPO/contents/$path?ref=$default_branch" --jq '.sha' 2>/dev/null || echo "")
+
+          read_content_sha() {
+            local ref="$1"
+            local err out status=0
+            err=$(mktemp)
+            out=$(gh api "repos/$REPO/contents/$path?ref=$ref" --jq '.sha' 2>"$err") || status=$?
+            if [[ "$status" == "0" ]]; then
+              printf '%s' "$out"
+              rm -f "$err"
+              return 0
+            fi
+            if grep -Fxq 'gh: Not Found (HTTP 404)' "$err"; then
+              rm -f "$err"
+              # A status `gh` itself never ends with.
+              return 44
+            fi
+            cat "$err" >&2
+            rm -f "$err"
+            return "$status"
+          }
+
+          head_sha_blob_status=0
+          head_sha_blob=$(read_content_sha "$HEAD_SHA") || head_sha_blob_status=$?
+          if [[ "$head_sha_blob_status" == "44" ]]; then
+            head_sha_blob=""
+          elif [[ "$head_sha_blob_status" != "0" ]]; then
+            exit "$head_sha_blob_status"
+          fi
+
+          default_sha_blob_status=0
+          default_sha_blob=$(read_content_sha "$default_branch") || default_sha_blob_status=$?
+          if [[ "$default_sha_blob_status" == "44" ]]; then
+            default_sha_blob=""
+          elif [[ "$default_sha_blob_status" != "0" ]]; then
+            exit "$default_sha_blob_status"
+          fi
 
           if [[ -z "$default_sha_blob" ]]; then
             echo "::notice::Workflow file '$path' is not on $default_branch yet. The Anthropic action requires the caller workflow file to exist on the default branch with identical content. Merge this PR (or a workflow-only PR that lands the file first) into $default_branch, then subsequent PRs will be reviewed automatically."
@@ -247,7 +281,7 @@ jobs:
           perm_status=0
           perm=$(gh api "repos/$REPO/collaborators/$PR_AUTHOR/permission" --jq '.permission' 2>"$err") || perm_status=$?
           if [[ "$perm_status" != "0" ]]; then
-            if grep -q 'Not Found' "$err"; then
+            if grep -Fxq 'gh: Not Found (HTTP 404)' "$err"; then
               perm="none"
             else
               cat "$err" >&2
