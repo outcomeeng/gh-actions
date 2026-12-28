@@ -1,9 +1,9 @@
 """Run the verification host's steps that read the sealed review run.
 
 `spx` is replaced by a stand-in that answers `spx verification run render` as
-the real CLI does: it prints the journal of the run it is asked for and exits 0,
-whether that run is sealed or not, and for a run it does not know it prints nothing to standard output, says so on
-standard error and exits 1.
+the real CLI does: it prints the journal of the run it is asked for and exits
+0, whether that run is sealed or not, and for a run it does not know it prints
+nothing to standard output, says so on standard error, and exits 1.
 """
 
 from __future__ import annotations

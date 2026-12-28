@@ -43,9 +43,11 @@ PASSING_RECORDS = [
 ]
 
 # What each message says, and no other one.
+NO_RECORD = "The agent wrote no execution record"
 REPORTED_ERROR = "The agent run reported an error"
 NO_RESULT = "carries no result entry"
 NO_ARRAY = "is not a JSON array of messages"
+ALL_CONDITIONS = (NO_RECORD, REPORTED_ERROR, NO_RESULT, NO_ARRAY)
 
 REJECTED_RECORDS = [
     (
@@ -92,10 +94,11 @@ def test_completed_run_passes(workflow: str, fixture: str, condition: str) -> No
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-@pytest.mark.parametrize("fixture,condition,message", REJECTED_RECORDS)
-def test_incomplete_run_fails(
-    workflow: str, fixture: str, condition: str, message: str
-) -> None:
+@pytest.mark.parametrize(
+    "fixture,condition",
+    [(fixture, condition) for fixture, condition, _ in REJECTED_RECORDS],
+)
+def test_incomplete_run_fails(workflow: str, fixture: str, condition: str) -> None:
     """Every record that does not show a completed run fails the job."""
     result = verify_agent_run(workflow, str(fixture_path(fixture)))
 
@@ -457,10 +460,11 @@ def test_absent_record_fails(workflow: str, tmp_path) -> None:
     result = verify_agent_run(workflow, str(tmp_path / "claude-execution-output.json"))
 
     assert result.returncode != 0, f"{workflow}: accepted an absent record"
-    assert "::error::The agent wrote no execution record" in result.stderr, (
+    assert f"::error::{NO_RECORD}" in result.stderr, (
         f"{workflow}: rejected an absent record without an actionable message\n"
         f"stderr: {result.stderr}"
     )
+    assert [m for m in ALL_CONDITIONS if m in result.stderr] == [NO_RECORD]
 
 
 @pytest.mark.parametrize("execution_file", ["", None], ids=["empty", "unset"])
@@ -475,10 +479,11 @@ def test_unset_record_path_fails(workflow: str, execution_file: str | None) -> N
     result = verify_agent_run(workflow, execution_file)
 
     assert result.returncode != 0, f"{workflow}: accepted an empty record path"
-    assert "::error::The agent wrote no execution record" in result.stderr, (
+    assert f"::error::{NO_RECORD}" in result.stderr, (
         f"{workflow}: rejected an empty record path without an actionable "
         f"message\nstderr: {result.stderr}"
     )
+    assert [m for m in ALL_CONDITIONS if m in result.stderr] == [NO_RECORD]
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -512,5 +517,5 @@ def test_rejection_names_the_condition(
         f"{workflow}: rejected {condition} ({fixture}) without an actionable "
         f"message\nstderr: {result.stderr}"
     )
-    named = [m for m in (REPORTED_ERROR, NO_RESULT, NO_ARRAY) if m in result.stderr]
+    named = [m for m in ALL_CONDITIONS if m in result.stderr]
     assert named == [message]

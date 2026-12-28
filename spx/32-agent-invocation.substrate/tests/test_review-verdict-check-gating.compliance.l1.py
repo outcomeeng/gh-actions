@@ -425,7 +425,7 @@ def test_pull_request_head_starts_no_line_of_the_error(reviewed_head: str) -> No
 
 
 @pytest.mark.parametrize("sign", ["x", "\u00e9"], ids=["one-byte", "two-bytes"])
-@pytest.mark.parametrize("size", [60_000, 60_001, 100_000])
+@pytest.mark.parametrize("size", [60_000, 60_001, 100_000, 150_000])
 def test_verdict_keeps_findings_regardless_of_size(
     size: int, sign: str, tmp_path: Path
 ) -> None:
@@ -445,8 +445,8 @@ def test_verdict_keeps_many_findings_whatever_its_terminal_status(
 ) -> None:
     """Every finding stays intact regardless of count or terminal status."""
     findings = [
-        {"id": f"F-{index:04d}", "severity": "BLOCKING", "detail": "d" * 400}
-        for index in range(200)
+        {"id": f"F-{index:04d}", "severity": "BLOCKING", "detail": "d" * 160}
+        for index in range(1050)
     ]
     journal = {
         "runToken": RUN_TOKEN,
