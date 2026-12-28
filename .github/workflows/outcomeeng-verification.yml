@@ -842,7 +842,9 @@ jobs:
             exit 1
           fi
 
-          reviewed_head=$(jq -r '([.events[]? | select(.type == "sh.spx.verify.run-context") | .data.headCommit // empty] | first) // .headCommit // empty' "$journal")
+          # The dot keeps a line feed at the end from the command substitution.
+          reviewed_head=$(jq -r '([.events[]? | select(.type == "sh.spx.verify.run-context") | .data.headCommit // empty] | first) // .headCommit // "" | tostring + "."' "$journal")
+          reviewed_head="${reviewed_head%.}"
 
           # The event log stays in the job summary. A pull-request comment
           # holds 65536 characters, so oversized findings stay there too.
@@ -981,11 +983,15 @@ jobs:
             echo "::error::The sealed review verdict is not a JSON object." >&2
             exit 1
           fi
-          status=$(jq -r '.terminalStatus // ""' <<< "$VERDICT")
+          # The dot keeps a line feed at the end of a value from the command
+          # substitution, so that the comparisons below see the whole value.
+          status=$(jq -r '.terminalStatus // "" | tostring + "."' <<< "$VERDICT")
+          status="${status%.}"
           token=$(jq -r '.runToken // ""' <<< "$VERDICT")
           reviewed_head="$REVIEWED_HEAD"
           if [[ -z "$reviewed_head" ]]; then
-            reviewed_head=$(jq -r '.headCommit // ""' <<< "$VERDICT")
+            reviewed_head=$(jq -r '.headCommit // "" | tostring + "."' <<< "$VERDICT")
+            reviewed_head="${reviewed_head%.}"
           fi
           safe_head_ref=$(sanitize_cmd "$HEAD_REF")
           safe_reviewed_head=$(sanitize_cmd "$reviewed_head")
