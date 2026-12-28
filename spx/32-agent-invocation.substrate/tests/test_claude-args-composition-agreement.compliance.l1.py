@@ -1,72 +1,21 @@
 """Compliance evidence: `Compose claude_args` agrees across all workflows.
 
-Both mention workflows (`claude.yml`, `outcomeeng.yml`) carry byte-identical
-copies of `Compose claude_args`, while `claude-code-review.yml` agrees on
-whitespace-trimmed `MODEL`/`EXTRA_ARGS` composition and heredoc `GITHUB_OUTPUT`
-formatting while prepending `--allowed-tools "<allowlist>"` and warning on
-conflicting tool-allowlist inputs.
+`Compose claude_args` of every workflow trims `MODEL` and `EXTRA_ARGS`, joins
+them and writes a heredoc `GITHUB_OUTPUT` record. `claude-code-review.yml` also
+prepends `--allowed-tools "<allowlist>"` and warns on conflicting
+tool-allowlist inputs.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from gh_actions_testing.harnesses.github_commands import parse_heredoc_records
-from gh_actions_testing.harnesses.workflow_steps import (
-    drifted_copies,
-    read_step_shell,
-    run_step_shell,
-    workflows_carrying_step,
+from gh_actions_testing.harnesses.claude_args import (
+    MENTION_WORKFLOWS,
+    REVIEW_WORKFLOW,
+    WORKFLOWS,
+    compose_claude_args,
 )
-
-STEP_NAME = "Compose claude_args"
-WORKFLOWS = workflows_carrying_step(STEP_NAME)
-MENTION_WORKFLOWS = ["claude.yml", "outcomeeng.yml"]
-REVIEW_WORKFLOW = "claude-code-review.yml"
-
-
-def _run_compose(
-    workflow: str,
-    tmp_path,
-    *,
-    model: str = "",
-    extra_args: str = "",
-    append_allow_list: str = "",
-    override_allow_list: str = "",
-):
-    output_file = tmp_path / "github_output"
-    output_file.touch()
-    step = read_step_shell(workflow, STEP_NAME)
-
-    env = {
-        "MODEL": model,
-        "EXTRA_ARGS": extra_args,
-        "GITHUB_OUTPUT": str(output_file),
-    }
-    if workflow == REVIEW_WORKFLOW:
-        env.update(
-            {
-                "BASELINE_ALLOW_LIST": step.env["BASELINE_ALLOW_LIST"],
-                "APPEND_ALLOW_LIST": append_allow_list,
-                "OVERRIDE_ALLOW_LIST": override_allow_list,
-            }
-        )
-
-    result = run_step_shell(step, env, working_directory=tmp_path)
-    outputs = parse_heredoc_records(output_file.read_text(encoding="utf-8"))
-    return result, outputs, step
-
-
-def test_step_is_carried_by_expected_workflows() -> None:
-    """All three action-invoking workflows carry `Compose claude_args`."""
-    assert WORKFLOWS == ["claude-code-review.yml", "claude.yml", "outcomeeng.yml"]
-
-
-def test_mention_workflows_are_byte_identical() -> None:
-    """Mention workflows carry byte-identical copies of `Compose claude_args`."""
-    drifted = drifted_copies(STEP_NAME, MENTION_WORKFLOWS)
-
-    assert not drifted, f"Compose claude_args drifted in {drifted}"
 
 
 @pytest.mark.parametrize(
@@ -76,6 +25,11 @@ def test_mention_workflows_are_byte_identical() -> None:
         ("   \t\n ", "\n   \t", ""),
         ("  claude-opus-4-7 \n", "", "--model claude-opus-4-7"),
         ("  \t ", "  --max-turns 20  ", "--max-turns 20"),
+        (
+            "\r\n\v\f sonnet \v\f\r\n",
+            "\r\n\v\f --debug  --x\r\n--y \v\f\r\n",
+            "--model sonnet --debug  --x\r\n--y",
+        ),
         (
             "  claude-opus-4-7\n",
             "\t --max-turns 20 --debug  ",
@@ -92,7 +46,7 @@ def test_model_and_extra_args_trimming_and_heredoc_output(
     tmp_path,
 ) -> None:
     """All workflows trim `MODEL`/`EXTRA_ARGS` and emit heredoc-delimited `args`."""
-    result, outputs, step = _run_compose(
+    result, outputs, step = compose_claude_args(
         workflow, tmp_path, model=model, extra_args=extra_args
     )
 
@@ -126,7 +80,7 @@ def test_review_workflow_allowlist_composition_and_conflict_warning(
     tmp_path,
 ) -> None:
     """Review workflow selects override > append > baseline and warns when both are set."""
-    result, outputs, step = _run_compose(
+    result, outputs, step = compose_claude_args(
         REVIEW_WORKFLOW,
         tmp_path,
         model="  claude-opus-4-7  ",
@@ -154,18 +108,26 @@ def test_review_workflow_allowlist_composition_and_conflict_warning(
         assert "::warning::" not in result.stdout
 
 
+@pytest.mark.parametrize("flag", ["--allowed-tools", "--allowedTools"])
 @pytest.mark.parametrize(
-    "extra_args",
+    "arguments",
     [
-        "--max-turns 10 --allowed-tools Bash(ls:*)",
-        "--allowedTools Read",
+        "{flag} Read",
+        "--max-turns 10 {flag} Read",
+        "--max-turns 10 {flag} Read --debug",
+        "--max-turns 10 {flag}",
+        "{flag}=Read",
+        "--max-turns 10\n{flag} Read",
+        "{flag}",
     ],
+    ids=["first", "last", "middle", "at-the-end", "equals-sign", "next-line", "alone"],
 )
 def test_review_workflow_warns_when_extra_args_passes_allowed_tools(
-    extra_args: str, tmp_path
+    arguments: str, flag: str, tmp_path
 ) -> None:
-    """Review workflow warns when `EXTRA_ARGS` passes `--allowed-tools` or `--allowedTools`."""
-    result, outputs, step = _run_compose(
+    """Review workflow warns about either spelling, wherever it stands."""
+    extra_args = arguments.format(flag=flag)
+    result, outputs, step = compose_claude_args(
         REVIEW_WORKFLOW, tmp_path, extra_args=extra_args
     )
 
@@ -173,3 +135,73 @@ def test_review_workflow_warns_when_extra_args_passes_allowed_tools(
     baseline = step.env["BASELINE_ALLOW_LIST"]
     assert outputs["args"] == f'--allowed-tools "{baseline}" {extra_args}'
     assert "::warning::" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "extra_args",
+    [
+        "--disallowed-tools Bash",
+        "--disallowedTools Bash",
+        "--allowed tools",
+        "--ALLOWED-TOOLS Read",
+        "-allowed-tools Read",
+        "allowedTools",
+    ],
+)
+def test_review_workflow_does_not_warn_about_similar_arguments(
+    extra_args: str, tmp_path
+) -> None:
+    """Only the two spellings of the flag itself touch the composed allowlist."""
+    result, outputs, _ = compose_claude_args(
+        REVIEW_WORKFLOW, tmp_path, extra_args=extra_args
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["args"].endswith(f" {extra_args}")
+    assert "::warning::" not in result.stdout
+
+
+@pytest.mark.parametrize("model", ["", "sonnet"])
+@pytest.mark.parametrize(
+    ("extra_args", "flagged"),
+    [("", False), ("--debug", False), ("--debug --allowedTools Read", True)],
+)
+@pytest.mark.parametrize(
+    ("append", "override", "listed", "both"),
+    [
+        ("", "", "{baseline}", False),
+        ("Read", "", "{baseline},Read", False),
+        ("", "Grep", "Grep", False),
+        ("Read", "Grep", "Grep", True),
+        (" \t\n", "Grep", "Grep", False),
+        ("Read", " \t\n", "{baseline},Read", False),
+        (" \t\n", " \t\n", "{baseline}", False),
+    ],
+)
+def test_every_combination_of_the_review_inputs(
+    append: str,
+    override: str,
+    listed: str,
+    both: bool,
+    extra_args: str,
+    flagged: bool,
+    model: str,
+    tmp_path,
+) -> None:
+    """Each input keeps its place and its own warning beside all the others."""
+    result, outputs, step = compose_claude_args(
+        REVIEW_WORKFLOW,
+        tmp_path,
+        model=model,
+        extra_args=extra_args,
+        append_allow_list=append,
+        override_allow_list=override,
+    )
+
+    assert result.returncode == 0, result.stderr
+    allowed = listed.format(baseline=step.env["BASELINE_ALLOW_LIST"])
+    parts = [f'--allowed-tools "{allowed}"']
+    parts += [f"--model {model}"] if model else []
+    parts += [extra_args] if extra_args else []
+    assert outputs == {"args": " ".join(parts)}
+    assert result.stdout.count("::warning::") == both + flagged

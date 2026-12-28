@@ -16,9 +16,9 @@ plugins of the same names from another marketplace.
 
 The expected plugins besides the successors come from the fixture a case
 supplies, so the evidence does not restate which plugins a consumer enabled.
-The shell under test is read from the workflow file it ships in, and every
-workflow carrying the step is exercised, which also establishes that the copies
-still agree.
+The shell under test is read from the workflow file it ships in. The workflows
+that install plugins are named in the harness, so one that loses the step fails
+the evidence.
 """
 
 from __future__ import annotations
@@ -27,22 +27,13 @@ import json
 
 import pytest
 
+from gh_actions_testing.generators.near_values import near_values
 from gh_actions_testing.harnesses.plugin_derivation import (
-    PLUGIN_DERIVATION_STEP,
-    DerivedPlugins,
+    WORKFLOWS,
     derive_plugins,
+    enabled_plugins,
 )
-from gh_actions_testing.harnesses.workflow_steps import (
-    drifted_copies,
-    fixture_path,
-    workflows_carrying_step,
-)
-
-# Discovered, not listed by hand, so a workflow that gains the step later is
-# covered without anyone remembering to add it. test_step_is_carried guards the
-# discovery: an empty list would let every parametrized case pass by running
-# nothing.
-WORKFLOWS = workflows_carrying_step(PLUGIN_DERIVATION_STEP)
+from gh_actions_testing.harnesses.workflow_steps import fixture_path
 
 SPEC_TREE = "spec-tree@outcomeeng"
 PRODUCT_TREE = "product-tree@outcomeeng"
@@ -66,37 +57,6 @@ RETIRED_EXTRA_PLUGINS = (
 )
 
 
-def _enabled(fixture: str) -> list[str]:
-    """The plugins a settings fixture enables, read from the fixture itself."""
-    payload = json.loads(fixture_path(fixture).read_text(encoding="utf-8"))
-    return [name for name, enabled in payload["enabledPlugins"].items() if enabled]
-
-
-def _assert_retired_replaced(derived: DerivedPlugins) -> None:
-    """No retired id survives, and each successor is listed exactly once."""
-    assert derived.returncode == 0, (
-        f"{derived.workflow}: the step failed\n{derived.stderr}"
-    )
-    carried = [name for name in RETIRED if name in derived.plugins]
-    assert not carried, (
-        f"{derived.workflow}: the derived list {derived.plugins} carries the "
-        f"retired ids {carried}"
-    )
-    for successor in SUCCESSORS:
-        assert derived.plugins.count(successor) == 1, (
-            f"{derived.workflow}: the derived list {derived.plugins} carries "
-            f"{successor} {derived.plugins.count(successor)} times, not once"
-        )
-
-
-def test_step_is_carried() -> None:
-    """The step exists somewhere, so the parametrized evidence runs at all."""
-    assert WORKFLOWS, (
-        f"no workflow carries a step named {PLUGIN_DERIVATION_STEP!r}; the "
-        "parametrized cases below would all pass vacuously"
-    )
-
-
 @pytest.mark.parametrize("fixture", RETIRED_SETTINGS)
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_enabled_retired_id_installs_each_successor_once(
@@ -104,8 +64,10 @@ def test_enabled_retired_id_installs_each_successor_once(
 ) -> None:
     derived = derive_plugins(workflow, tmp_path, fixture_path(fixture))
 
-    _assert_retired_replaced(derived)
-    kept = [name for name in _enabled(fixture) if name not in RETIRED]
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert not set(RETIRED) & set(derived.plugins), derived.plugins
+    assert [derived.plugins.count(name) for name in SUCCESSORS] == [1, 1]
+    kept = [name for name in enabled_plugins(fixture) if name not in RETIRED]
     missing = [name for name in kept if name not in derived.plugins]
     assert not missing, (
         f"{workflow}: the derived list {derived.plugins} dropped {missing}"
@@ -119,7 +81,154 @@ def test_extra_plugins_retired_id_installs_each_successor_once(
 ) -> None:
     derived = derive_plugins(workflow, tmp_path, None, extra_plugins=extra_plugins)
 
-    _assert_retired_replaced(derived)
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert not set(RETIRED) & set(derived.plugins), derived.plugins
+    assert [derived.plugins.count(name) for name in SUCCESSORS] == [1, 1]
+
+
+@pytest.mark.parametrize(
+    ("extra_plugins", "expected"),
+    [
+        ("prose@outcomeeng", ["prose@outcomeeng"]),
+        (
+            f"prose@outcomeeng {SPEC_TREE} lint@acme",
+            ["prose@outcomeeng", *SUCCESSORS, "lint@acme"],
+        ),
+        (
+            f"{PRODUCT_TREE} spec-tree@acme product-tree@acme",
+            [*SUCCESSORS, "spec-tree@acme", "product-tree@acme"],
+        ),
+        (
+            f"my-{SPEC_TREE} {PRODUCT_TREE}-next",
+            [f"my-{SPEC_TREE}", f"{PRODUCT_TREE}-next"],
+        ),
+        ("prose@outcomeeng  prose@outcomeeng", ["prose@outcomeeng"]),
+        (f"lint@acme\n{SPEC_TREE}", ["lint@acme", *SUCCESSORS]),
+        (
+            f"{PRODUCT_TREE} a@acme\nb@acme\nlint@acme",
+            [*SUCCESSORS, "a@acme", "b@acme", "lint@acme"],
+        ),
+        ("lint@acme\n", ["lint@acme"]),
+        ("lint@acme\n\nprose@acme", ["lint@acme", "prose@acme"]),
+        (f"{SPEC_TREE}\r\nlint@acme", [*SUCCESSORS, "lint@acme"]),
+        ("prose@acme\r\n\r\nlint@acme\r", ["prose@acme", "lint@acme"]),
+        ("\n", []),
+        ("\r\n", []),
+        ("", []),
+    ],
+    ids=[
+        "one-other",
+        "others-around-a-retired-id",
+        "same-names-of-another-marketplace",
+        "names-that-hold-a-retired-id",
+        "named-twice",
+        "retired-id-on-the-second-line",
+        "another-plugin-on-the-last-line",
+        "line-feed-at-the-end",
+        "empty-line-between",
+        "retired-id-before-a-windows-line-end",
+        "carriage-return-at-the-end",
+        "line-feed-alone",
+        "windows-line-end-alone",
+        "empty",
+    ],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_other_extra_plugins_stay_in_the_list(
+    workflow: str, extra_plugins: str, expected: list[str], tmp_path
+) -> None:
+    """Only a retired id is replaced; every other entry of the caller is kept."""
+    derived = derive_plugins(workflow, tmp_path, None, extra_plugins=extra_plugins)
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert sorted(derived.plugins) == sorted(expected)
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_extra_plugins_join_the_enabled_ones(workflow: str, tmp_path) -> None:
+    """The caller's entries come on top of the plugins the settings enable."""
+    fixture = "consumer_settings_successor_plugins.json"
+
+    derived = derive_plugins(
+        workflow, tmp_path, fixture_path(fixture), extra_plugins="lint@acme"
+    )
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert sorted(derived.plugins) == sorted([*enabled_plugins(fixture), "lint@acme"])
+
+
+@pytest.mark.parametrize(
+    "value",
+    [False, None, 0, 1, "", "true", "yes", "false", [], [True], {}, {"enabled": True}],
+    ids=repr,
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_entry_is_enabled_by_true_alone(workflow: str, value: object, tmp_path) -> None:
+    """No other value enables a plugin, be it a retired one or not."""
+    settings = tmp_path / "settings.json"
+    entries = {SPEC_TREE: value, "lint@acme": value, "prose@acme": True}
+    settings.write_text(json.dumps({"enabledPlugins": entries}), encoding="utf-8")
+
+    derived = derive_plugins(workflow, tmp_path, settings)
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert derived.plugins == ("prose@acme",)
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [[SPEC_TREE], SPEC_TREE, 1, True],
+    ids=["array", "text", "number", "true"],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_entries_that_are_no_object_enable_nothing(
+    workflow: str, entries: object, tmp_path
+) -> None:
+    """Such entries name no plugin, and the caller's own ones stay."""
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"enabledPlugins": entries}), encoding="utf-8")
+
+    derived = derive_plugins(workflow, tmp_path, settings, extra_plugins="lint@acme")
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert derived.plugins == ("lint@acme",)
+
+
+@pytest.mark.parametrize("retired", RETIRED)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_id_that_only_resembles_a_retired_one_stays(
+    workflow: str, retired: str, tmp_path
+) -> None:
+    """A retired id is replaced only as a whole and in its own letter case."""
+    # Blanks separate the entries, so none can stand at the end of one.
+    near = near_values(
+        retired, without=("blank-before", "blank-after", "line-feed-after")
+    ).values()
+
+    derived = derive_plugins(workflow, tmp_path, None, extra_plugins=" ".join(near))
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert sorted(derived.plugins) == sorted(near)
+
+
+@pytest.mark.parametrize(
+    "switch", ["false", "", "1", "yes", *near_values("true").values()], ids=repr
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_settings_count_only_when_the_caller_opts_in(
+    workflow: str, switch: str, tmp_path
+) -> None:
+    """Without the word `true`, the caller's own entries are the whole list."""
+    derived = derive_plugins(
+        workflow,
+        tmp_path,
+        fixture_path("consumer_settings_retired_plugins.json"),
+        extra_plugins=f"lint@acme {SPEC_TREE}",
+        use_project_plugins=switch,
+    )
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert sorted(derived.plugins) == sorted(["lint@acme", *SUCCESSORS])
 
 
 @pytest.mark.parametrize(
@@ -139,8 +248,10 @@ def test_retired_id_in_settings_and_extra_plugins_installs_each_successor_once(
         workflow, tmp_path, fixture_path(fixture), extra_plugins=extra_plugins
     )
 
-    _assert_retired_replaced(derived)
-    kept = [name for name in _enabled(fixture) if name not in RETIRED]
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert not set(RETIRED) & set(derived.plugins), derived.plugins
+    assert [derived.plugins.count(name) for name in SUCCESSORS] == [1, 1]
+    kept = [name for name in enabled_plugins(fixture) if name not in RETIRED]
     missing = [name for name in kept if name not in derived.plugins]
     assert not missing, (
         f"{workflow}: the derived list {derived.plugins} dropped {missing}"
@@ -153,10 +264,12 @@ def test_enabled_successors_alone_stay_as_listed(workflow: str, tmp_path) -> Non
 
     derived = derive_plugins(workflow, tmp_path, fixture_path(fixture))
 
-    _assert_retired_replaced(derived)
-    assert sorted(derived.plugins) == sorted(_enabled(fixture)), (
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert not set(RETIRED) & set(derived.plugins), derived.plugins
+    assert [derived.plugins.count(name) for name in SUCCESSORS] == [1, 1]
+    assert sorted(derived.plugins) == sorted(enabled_plugins(fixture)), (
         f"{workflow}: the derived list {derived.plugins} differs from the "
-        f"enabled plugins {_enabled(fixture)}"
+        f"enabled plugins {enabled_plugins(fixture)}"
     )
 
 
@@ -174,9 +287,9 @@ def test_disabled_retired_ids_install_nothing_in_their_place(
         f"{workflow}: the derived list {derived.plugins} installs {installed} "
         "for disabled entries"
     )
-    assert sorted(derived.plugins) == sorted(_enabled(fixture)), (
+    assert sorted(derived.plugins) == sorted(enabled_plugins(fixture)), (
         f"{workflow}: the derived list {derived.plugins} differs from the "
-        f"enabled plugins {_enabled(fixture)}"
+        f"enabled plugins {enabled_plugins(fixture)}"
     )
 
 
@@ -189,21 +302,54 @@ def test_same_name_plugins_of_another_marketplace_stay_as_listed(
     derived = derive_plugins(workflow, tmp_path, fixture_path(fixture))
 
     assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
-    assert sorted(derived.plugins) == sorted(_enabled(fixture)), (
+    assert sorted(derived.plugins) == sorted(enabled_plugins(fixture)), (
         f"{workflow}: the derived list {derived.plugins} differs from the "
-        f"enabled plugins {_enabled(fixture)}"
+        f"enabled plugins {enabled_plugins(fixture)}"
     )
 
 
-def test_every_copy_of_the_step_is_identical() -> None:
-    """The step's shell agrees across every workflow that carries it.
+@pytest.mark.parametrize(
+    ("enabled", "extra_plugins", "expected"),
+    [
+        ({SPEC_TREE: True, PRODUCT_TREE: False}, "", SUCCESSORS),
+        ({SPEC_TREE: False, PRODUCT_TREE: True}, "", SUCCESSORS),
+        ({SPEC_TREE: False}, SPEC_TREE, SUCCESSORS),
+        ({SPEC_TREE: False}, "lint@acme", ("lint@acme",)),
+        (
+            {SPEC_TREE: True, SUCCESSORS[0]: False, SUCCESSORS[1]: False},
+            "",
+            SUCCESSORS,
+        ),
+        ({SUCCESSORS[0]: True, PRODUCT_TREE: True}, "", SUCCESSORS),
+        ({SUCCESSORS[1]: True}, SPEC_TREE, SUCCESSORS),
+        ({"lint@acme": True}, f"lint@acme {PRODUCT_TREE}", ("lint@acme", *SUCCESSORS)),
+        ({"lint@acme": False}, "lint@acme", ("lint@acme",)),
+    ],
+    ids=[
+        "one-retired-id-of-two",
+        "the-other-one-of-two",
+        "disabled-but-named-by-the-caller",
+        "disabled-beside-another-plugin",
+        "successors-disabled",
+        "one-successor-enabled",
+        "the-other-successor-enabled",
+        "named-on-both-sides",
+        "other-plugin-disabled-but-named",
+    ],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_settings_and_caller_together_give_each_plugin_once(
+    workflow: str,
+    enabled: dict[str, bool],
+    extra_plugins: str,
+    expected: tuple[str, ...],
+    tmp_path,
+) -> None:
+    """Each source counts for itself, and what both name is listed once."""
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"enabledPlugins": enabled}), encoding="utf-8")
 
-    The step is duplicated so a consumer pins one self-contained file. Nothing
-    else establishes that a fix applied to one copy reached the others.
-    """
-    drifted = drifted_copies(PLUGIN_DERIVATION_STEP, WORKFLOWS)
+    derived = derive_plugins(workflow, tmp_path, settings, extra_plugins=extra_plugins)
 
-    assert not drifted, (
-        f"the step's shell differs in {drifted} from {WORKFLOWS[0]}, so a change "
-        "reached some workflows and not others"
-    )
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert sorted(derived.plugins) == sorted(expected)
