@@ -43,10 +43,9 @@ jobs:
         env:
           FIRST: ${{ steps.verify.outcome }}
           SECOND: ${{ steps.review-run.outcome }}
-          CANCELLED: ${{ cancelled() }}
         run: |
           set -euo pipefail
-          echo "first=$FIRST second=$SECOND cancelled=$CANCELLED"
+          echo "first=$FIRST second=$SECOND"
 
   skipped:
     runs-on: ubuntu-latest
