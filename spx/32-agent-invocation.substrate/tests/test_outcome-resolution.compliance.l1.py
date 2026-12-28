@@ -26,8 +26,11 @@ are named here, so one that loses the step fails the evidence.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
+from gh_actions_testing.harnesses.near_values import near_values
 from gh_actions_testing.harnesses.workflow_steps import (
     drifted_copies,
     fixture_path,
@@ -144,7 +147,9 @@ def test_file_that_is_not_one_record_fails(
     assert "::error::" in result.stderr
 
 
-@pytest.mark.parametrize("flag", ["true", "1", "0", "null", '"false"', '""', "[]"])
+@pytest.mark.parametrize(
+    "flag", ["true", "1", "0", "null", '"false"', '""', "[]", "{}"]
+)
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_error_flag_other_than_false_fails(workflow: str, flag: str, tmp_path) -> None:
     """Only `false` says that the run reported no error."""
@@ -158,6 +163,61 @@ def test_error_flag_other_than_false_fails(workflow: str, flag: str, tmp_path) -
 
     assert result.returncode != 0, f"{workflow}: accepted is_error {flag}"
     assert "::error::" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "subtype",
+    [*near_values("success").values(), "", None, False, True, 1, ["success"], {}],
+    ids=repr,
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_subtype_other_than_success_fails(
+    workflow: str, subtype: object, tmp_path
+) -> None:
+    """Only the word `success` itself says that the run completed."""
+    path = tmp_path / "claude-execution-output.json"
+    entry = {"type": "result", "subtype": subtype, "is_error": False}
+    path.write_text(json.dumps([entry]), encoding="utf-8")
+
+    result = _run(workflow, str(path))
+
+    assert result.returncode != 0, f"{workflow}: accepted the subtype {subtype!r}"
+    assert "::error::" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [*near_values("result").values(), None, True, 1, ["result"], {"result": True}],
+    ids=repr,
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_entry_of_another_type_is_no_result(
+    workflow: str, kind: object, tmp_path
+) -> None:
+    """A message that only resembles a result entry reports no outcome."""
+    path = tmp_path / "claude-execution-output.json"
+    entry = {"type": kind, "subtype": "success", "is_error": False}
+    path.write_text(json.dumps([entry]), encoding="utf-8")
+
+    result = _run(workflow, str(path))
+
+    assert result.returncode != 0, f"{workflow}: took the type {kind!r} for a result"
+    assert "carries no result entry" in result.stderr
+
+
+@pytest.mark.parametrize("element", ["1", '"text"', "null", "true", "[]"])
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_element_that_is_no_message_fails(
+    workflow: str, element: str, tmp_path
+) -> None:
+    """A good result does not vouch for an element that is no object."""
+    path = tmp_path / "claude-execution-output.json"
+    path.write_text(f"[{element}, {GOOD}]", encoding="utf-8")
+
+    result = _run(workflow, str(path))
+
+    assert result.returncode != 0, f"{workflow}: accepted the element {element}"
+    assert "is not a JSON array of messages" in result.stderr
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
