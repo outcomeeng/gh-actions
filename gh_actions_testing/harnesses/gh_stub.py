@@ -19,6 +19,19 @@ class GhRoute:
     stderr: str = ""
 
 
+def http_error(message: str, status: int) -> GhRoute:
+    """What `gh api` does when GitHub answers with an error.
+
+    It prints the error body to standard output, also under `--jq`, names the
+    message and the status on standard error, and exits 1.
+    """
+    return GhRoute(
+        returncode=1,
+        stdout=json.dumps({"message": message, "status": str(status)}),
+        stderr=f"gh: {message} (HTTP {status})\n",
+    )
+
+
 def stage_command_stubs(bin_dir: Path, commands: Iterable[str]) -> Path:
     """Create executable stub binaries for the named commands inside `bin_dir`."""
     bin_dir.mkdir(parents=True, exist_ok=True)

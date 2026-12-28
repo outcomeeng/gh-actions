@@ -179,8 +179,10 @@ jobs:
           echo "Caller workflow file: $path"
 
           default_branch=$(gh api "repos/$REPO" --jq '.default_branch')
-          head_sha_blob=$(gh api "repos/$REPO/contents/$path?ref=$HEAD_SHA" --jq '.sha' 2>/dev/null || echo "")
-          default_sha_blob=$(gh api "repos/$REPO/contents/$path?ref=$default_branch" --jq '.sha' 2>/dev/null || echo "")
+          # A failed `gh api` prints the error body to standard output. Its output
+          # is dropped, so that two failed lookups never look like equal files.
+          head_sha_blob=$(gh api "repos/$REPO/contents/$path?ref=$HEAD_SHA" --jq '.sha' 2>/dev/null) || head_sha_blob=""
+          default_sha_blob=$(gh api "repos/$REPO/contents/$path?ref=$default_branch" --jq '.sha' 2>/dev/null) || default_sha_blob=""
 
           if [[ -z "$default_sha_blob" ]]; then
             echo "::notice::Workflow file '$path' is not on $default_branch yet. The Anthropic action requires the caller workflow file to exist on the default branch with identical content. Merge this PR (or a workflow-only PR that lands the file first) into $default_branch, then subsequent PRs will be reviewed automatically."

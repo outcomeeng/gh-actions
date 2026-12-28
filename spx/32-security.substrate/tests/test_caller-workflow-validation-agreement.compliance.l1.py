@@ -5,7 +5,9 @@ Both `claude-code-review.yml` and `outcomeeng-verification.yml` carry
 that tamper with caller inputs outside an authorized exception. Extracted-shell
 execution with a mocked `gh` CLI exercises path extraction, matching/missing/
 mismatched blob checks, `SKILL_REF` SHA enforcement, same-repo `# BETA TESTER:`
-preview handling, fork rejection, and non-404 API error propagation.
+preview handling, fork rejection, and non-404 API error propagation. The mocked
+CLI answers an error as the real one does, with the error body on standard
+output, so a step that keeps that output cannot pass for one that found a file.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import pytest
 
 from gh_actions_testing.harnesses.gh_stub import (
     GhRoute,
+    http_error,
     read_gh_calls,
     stage_gh_api_stub,
 )
@@ -41,7 +44,10 @@ BETA_WORKFLOW_TEXT = "name: caller\n# BETA TESTER: preview enabled\non: pull_req
 
 
 def _b64(text: str) -> str:
-    return base64.b64encode(text.encode("utf-8")).decode("ascii") + "\n"
+    """The `content` field: base64 in lines of 60 characters, then an empty line."""
+    encoded = base64.b64encode(text.encode("utf-8")).decode("ascii")
+    lines = [encoded[start : start + 60] for start in range(0, len(encoded), 60)]
+    return "\n".join(lines) + "\n\n"
 
 
 def _routes(
@@ -56,7 +62,7 @@ def _routes(
 ) -> dict[tuple[str, str | None], GhRoute]:
     head_endpoint = f"repos/{REPO}/contents/{CALLER_PATH}?ref={HEAD_SHA}"
     default_endpoint = f"repos/{REPO}/contents/{CALLER_PATH}?ref={DEFAULT_BRANCH}"
-    not_found = GhRoute(returncode=1, stderr="gh: Not Found (HTTP 404)\n")
+    not_found = http_error("Not Found", 404)
 
     routes: dict[tuple[str, str | None], GhRoute] = {
         (f"repos/{REPO}", ".default_branch"): repo_route
@@ -166,6 +172,14 @@ def test_matching_caller_blobs_emit_matches_true_and_extract_path(
             "mismatched blobs",
             {"head_sha_blob": "blob-head", "default_sha_blob": "blob-default"},
         ),
+        (
+            "missing on both sides",
+            {
+                "head_sha_blob": None,
+                "head_content_text": None,
+                "default_sha_blob": None,
+            },
+        ),
     ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -182,6 +196,52 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
     if workflow == "outcomeeng-verification.yml":
         assert outputs["preview"] == "false"
     assert "::notice::" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("missing", "notice"),
+    [
+        ("default_sha_blob", f"is not on {DEFAULT_BRANCH} yet"),
+        ("head_sha_blob", "is not present at the PR head"),
+    ],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_notice_says_on_which_side_the_caller_is_missing(
+    workflow: str, missing: str, notice: str, tmp_path
+) -> None:
+    """A missing file is reported as missing, and not as one that differs."""
+    result, _, _ = _run_compare(workflow, tmp_path, _routes(**{missing: None}))
+
+    assert notice in result.stdout
+
+
+@pytest.mark.parametrize("status", [403, 500, 502])
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_same_error_on_both_sides_is_no_match(
+    workflow: str, status: int, tmp_path
+) -> None:
+    """Two failed lookups return the same text and say nothing about the file."""
+    error = http_error("Server Error", status)
+    _, outputs, _ = _run_compare(
+        workflow,
+        tmp_path,
+        _routes(
+            head_content_route=error, head_sha_route=error, default_sha_route=error
+        ),
+    )
+
+    assert outputs.get("matches") != "true"
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_unknown_default_branch_fails_without_a_match(workflow: str, tmp_path) -> None:
+    """Without the default branch there is nothing to compare with."""
+    result, outputs, _ = _run_compare(
+        workflow, tmp_path, _routes(repo_route=http_error("Server Error", 502))
+    )
+
+    assert result.returncode != 0
+    assert outputs == {}
 
 
 @pytest.mark.parametrize(
@@ -224,7 +284,22 @@ def test_verification_host_admits_beta_tester_same_repo_preview(
     [
         ("false", REPO, BETA_WORKFLOW_TEXT),
         ("true", "fork/widget", BETA_WORKFLOW_TEXT),
+        ("true", "", BETA_WORKFLOW_TEXT),
         ("true", REPO, REGULAR_WORKFLOW_TEXT),
+        ("true", REPO, "name: caller\n# BETA: preview\non: pull_request\n"),
+        ("true", REPO, "name: caller\n# beta tester: preview\non: pull_request\n"),
+        ("true", REPO, "name: BETA TESTER\non: pull_request\n"),
+        ("", REPO, BETA_WORKFLOW_TEXT),
+    ],
+    ids=[
+        "no-flag",
+        "fork",
+        "deleted-head-repository",
+        "no-marker",
+        "shorter-marker",
+        "marker-in-small-letters",
+        "marker-as-a-name",
+        "empty-flag",
     ],
 )
 def test_verification_host_rejects_incomplete_preview_conditions(
@@ -297,7 +372,7 @@ def test_verification_host_propagates_non_404_api_errors(
     failing_route_key: str, tmp_path
 ) -> None:
     """Non-404 `gh api` failures propagate non-zero exit codes without authorizing."""
-    api_err = GhRoute(returncode=1, stderr="gh: Internal Server Error (HTTP 500)\n")
+    api_err = http_error("Internal Server Error", 500)
     result, outputs, _ = _run_compare(
         "outcomeeng-verification.yml",
         tmp_path,
