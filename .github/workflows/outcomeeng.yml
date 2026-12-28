@@ -256,13 +256,15 @@ jobs:
           # glob against the workspace). The `${arr[@]+...}` guard keeps an
           # empty input from tripping `set -u` on bash before 4.4, which a
           # self-hosted macOS runner still ships as /bin/bash.
-          read -ra extras <<< "$EXTRA_PLUGINS"
+          # `read` stops at the first line feed and leaves a carriage return on
+          # the entry before it, so both become spaces.
+          read -ra extras <<< "${EXTRA_PLUGINS//[$'\r\n']/ }"
           for p in ${extras[@]+"${extras[@]}"}; do
             [[ -z "$p" ]] && continue
             plugins=$(printf '%s\n%s' "$plugins" "$p")
           done
 
-          read -ra markets <<< "$PLUGIN_MARKETPLACES"
+          read -ra markets <<< "${PLUGIN_MARKETPLACES//[$'\r\n']/ }"
           for m in ${markets[@]+"${markets[@]}"}; do
             [[ -z "$m" ]] && continue
             repo=${m%@*}
@@ -343,19 +345,34 @@ jobs:
             echo "No additional env to apply"
             exit 0
           fi
-          # Validate JSON object before exporting; reject non-objects.
-          echo "$ADDITIONAL_ENV" | jq -e 'type == "object"' >/dev/null
+          # Validate before exporting anything. Slurping reads every document,
+          # so a second one behind the first object is refused too.
+          if ! echo "$ADDITIONAL_ENV" | jq -es 'length == 1 and (.[0] | type == "object")' >/dev/null; then
+            echo "::error::additional_env is not one JSON object"
+            exit 1
+          fi
+          # Reject keys that aren't valid POSIX env var names so a malformed
+          # input can't silently inject garbage. jq judges them, because a
+          # command substitution would drop a line feed at the end. The message
+          # shows the key as JSON, on one line.
+          bad_key=$(echo "$ADDITIONAL_ENV" | jq -c 'first(keys_unsorted[] | select(test("\\A[A-Za-z_][A-Za-z0-9_]*\\z") | not))')
+          if [[ -n "$bad_key" ]]; then
+            echo "::error::additional_env key $bad_key is not a valid env var name"
+            exit 1
+          fi
+          # No environment variable can hold a NUL, and the shell would drop it.
+          nul_key=$(echo "$ADDITIONAL_ENV" | jq -r 'first(to_entries[] | select(.value | tostring | explode | any(. == 0)) | .key)')
+          if [[ -n "$nul_key" ]]; then
+            echo "::error::additional_env value of $nul_key holds a NUL character"
+            exit 1
+          fi
           # Emit each key as a heredoc-delimited GITHUB_ENV record so multiline
-          # values (JSON, cert material, etc.) survive unmangled. Reject keys
-          # that aren't valid POSIX env var names so a malformed input can't
-          # silently inject garbage.
+          # values (JSON, cert material, etc.) survive unmangled. The dot keeps
+          # the line feeds at a value's end from the command substitution.
           while IFS= read -r entry; do
             key=$(printf '%s' "$entry" | jq -r '.key')
-            if ! [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-              echo "::error::additional_env key '$key' is not a valid env var name"
-              exit 1
-            fi
-            value=$(printf '%s' "$entry" | jq -r '.value | tostring')
+            value=$(printf '%s' "$entry" | jq -r '(.value | tostring) + "."')
+            value="${value%.}"
             delim="ENV_${RANDOM}${RANDOM}${RANDOM}"
             {
               printf '%s<<%s\n' "$key" "$delim"
@@ -422,8 +439,9 @@ jobs:
           # top level is not the array of messages the reader below iterates
           # would make that reader throw. Reject both here so every malformed
           # record produces the same actionable message rather than a raw jq
-          # error under `set -e`.
-          if ! jq -e 'type == "array" and all(.[]; type == "object")' "$EXECUTION_FILE" >/dev/null 2>&1; then
+          # error under `set -e`. Slurping reads every document, so that a good
+          # one does not hide another beside it.
+          if ! jq -es 'length == 1 and (.[0] | type == "array" and all(.[]; type == "object"))' "$EXECUTION_FILE" >/dev/null 2>&1; then
             echo "::error::The agent's execution record is not a JSON array of messages, so the run ended before finishing its log. Inspect the preceding step's log." >&2
             exit 1
           fi
@@ -434,13 +452,16 @@ jobs:
             exit 1
           fi
 
-          is_error=$(printf '%s' "$result" | jq -r '.is_error // false')
-          subtype=$(printf '%s' "$result" | jq -r '.subtype // ""')
+          # Only `false` and a missing flag say that the run reported no error.
+          is_error=$(printf '%s' "$result" | jq -r 'has("is_error") and .is_error != false')
+          # The dot keeps a line feed at the end from the command substitution.
+          subtype=$(printf '%s' "$result" | jq -r '.subtype // "" | tostring + "."')
+          subtype="${subtype%.}"
 
           if [[ "$is_error" == "true" || "$subtype" != "success" ]]; then
             printf '%s\n' "$result" | jq -r '
               "Agent run did not complete: subtype=\(.subtype // "none") " +
-              "is_error=\(.is_error // false) turns=\(.num_turns // 0) " +
+              "is_error=\(.is_error | tojson) turns=\(.num_turns // 0) " +
               "cost_usd=\(.total_cost_usd // 0) duration_ms=\(.duration_ms // 0)"
             ' >&2
             echo "::error::The agent run reported an error, so this check does not stand for a completed agent run." >&2
@@ -450,9 +471,9 @@ jobs:
             # This reads only inside the failure branch above, so a legitimate
             # run that happens to finish in one turn at no cost never reaches
             # it — such a run reports no error and passes further up.
-            turns=$(printf '%s' "$result" | jq -r '.num_turns // 0')
-            cost=$(printf '%s' "$result" | jq -r '.total_cost_usd // 0')
-            if [[ "$turns" -le 1 ]] && [[ "$cost" == "0" ]]; then
+            # jq judges both fields: an arithmetic comparison of the shell would
+            # run a command written into one.
+            if printf '%s' "$result" | jq -e '(.num_turns // 0) as $turns | ($turns | type) == "number" and $turns <= 1 and (.total_cost_usd // 0) == 0' >/dev/null; then
               echo "::error::The run was rejected before it began — one turn at zero cost. Verify the agent credential this workflow receives is present and unexpired." >&2
             fi
             exit 1

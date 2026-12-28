@@ -661,7 +661,10 @@ jobs:
             echo "::error::Unsupported agent '$AGENT' for verification model resolution." >&2
             exit 1
           fi
-          echo "model=$resolved_model" >> "$GITHUB_OUTPUT"
+          # A block with a delimiter of its own keeps a line break in the
+          # caller's value from writing another output.
+          delim="MODEL_${RANDOM}${RANDOM}${RANDOM}"
+          printf 'model<<%s\n%s\n%s\n' "$delim" "$resolved_model" "$delim" >> "$GITHUB_OUTPUT"
 
       - name: Run verification skill
         id: verify
@@ -838,19 +841,20 @@ jobs:
             exit 1
           fi
 
-          reviewed_head=$(jq -r '([.events[]? | select(.type == "sh.spx.verify.run-context") | .data.headCommit // empty] | first) // .headCommit // empty' "$journal")
+          # The dot keeps a line feed at the end from the command substitution.
+          reviewed_head=$(jq -r '([.events[]? | select(.type == "sh.spx.verify.run-context") | .data.headCommit // empty] | first) // .headCommit // "" | tostring + "."' "$journal")
+          reviewed_head="${reviewed_head%.}"
 
-          # The event log stays in the job summary. A pull-request comment
-          # holds 65536 characters, so oversized findings stay there too.
+          # The event log stays in the job summary; the verdict keeps every
+          # finding unchanged.
           verdict=$(jq -c 'del(.events)' "$journal")
-          verdict_size=$(jq . <<< "$verdict" | wc -c)
-          if ((verdict_size > 60000)); then
-            verdict=$(jq -c 'del(.findings) + {findingsOmitted: "The findings exceed the comment size limit; read them in the job summary."}' <<< "$verdict")
-          fi
+          # The journal's head is text of the run, so it gets a delimiter that
+          # keeps a line break in it from writing another output.
+          delim="HEAD_${RANDOM}${RANDOM}${RANDOM}"
           {
             echo "scope=$scope"
             echo "verdict=$verdict"
-            echo "reviewed_head=$reviewed_head"
+            printf 'reviewed_head<<%s\n%s\n%s\n' "$delim" "$reviewed_head" "$delim"
           } >> "$GITHUB_OUTPUT"
 
       - name: Clean up Codex adapter
@@ -974,11 +978,15 @@ jobs:
             echo "::error::The sealed review verdict is not a JSON object." >&2
             exit 1
           fi
-          status=$(jq -r '.terminalStatus // ""' <<< "$VERDICT")
+          # The dot keeps a line feed at the end of a value from the command
+          # substitution, so that the comparisons below see the whole value.
+          status=$(jq -r '.terminalStatus // "" | tostring + "."' <<< "$VERDICT")
+          status="${status%.}"
           token=$(jq -r '.runToken // ""' <<< "$VERDICT")
           reviewed_head="$REVIEWED_HEAD"
           if [[ -z "$reviewed_head" ]]; then
-            reviewed_head=$(jq -r '.headCommit // ""' <<< "$VERDICT")
+            reviewed_head=$(jq -r '.headCommit // "" | tostring + "."' <<< "$VERDICT")
+            reviewed_head="${reviewed_head%.}"
           fi
           safe_head_ref=$(sanitize_cmd "$HEAD_REF")
           safe_reviewed_head=$(sanitize_cmd "$reviewed_head")
