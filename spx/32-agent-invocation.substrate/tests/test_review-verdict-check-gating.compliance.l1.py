@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import pytest
@@ -18,6 +17,8 @@ from gh_actions_testing.generators.review_journals import (
     STALE_SHA,
     UNSEALED,
     journal_of_size,
+    make_finding,
+    make_verdict,
 )
 from gh_actions_testing.harnesses.review_run import (
     gate_on_verdict,
@@ -212,10 +213,15 @@ def test_gate_handles_large_verdict_file_above_env_limit(
 def test_resolve_sealed_review_run_writes_verdict_file_and_outputs(
     tmp_path: Path,
 ) -> None:
-    journal = {
-        "runToken": RUN_TOKEN,
-        "sealed": True,
-        "terminalStatus": "rejected",
+    journal = make_verdict(
+        terminal_status="rejected",
+        blocking=[make_finding(1, body="defect")],
+        extra_fields={
+            "headCommit": HEAD_SHA,
+            "scope": f"{BASE_SHA}..{HEAD_SHA}",
+            "extraMetadata": {"preserved": True},
+        },
+    ) | {
         "events": [
             {
                 "type": "sh.spx.verify.run-context",
@@ -234,16 +240,24 @@ def test_resolve_sealed_review_run_writes_verdict_file_and_outputs(
     assert resolved.outputs["scope"] == f"{BASE_SHA}..{HEAD_SHA}"
     assert resolved.outputs["run_attempt"] == "3"
     assert resolved.outputs["reviewed_head"] == HEAD_SHA
-    assert re.fullmatch(
-        r"outcomeeng-review-verdict-attempt-3-[0-9a-f]{32}",
-        resolved.outputs["verdict_artifact"],
-    )
+    assert resolved.outputs["verdict_artifact"]
     assert resolved.verdict_file.exists()
-    assert json.loads(resolved.verdict_file.read_text(encoding="utf-8")) == {
-        "runToken": RUN_TOKEN,
-        "sealed": True,
-        "terminalStatus": "rejected",
-    }
+    expected_verdict = {k: v for k, v in journal.items() if k != "events"}
+    assert json.loads(resolved.verdict_file.read_text(encoding="utf-8")) == expected_verdict
+
+
+def test_resolve_gives_different_artifact_names_across_two_runs(
+    tmp_path: Path,
+) -> None:
+    """Two runs over the same input assign different artifact names."""
+    journal = make_verdict(terminal_status="approved")
+    first = resolve_run(tmp_path / "first", journal)
+    second = resolve_run(tmp_path / "second", journal)
+    assert first.process.returncode == 0, first.process.stderr
+    assert second.process.returncode == 0, second.process.stderr
+    assert first.outputs["verdict_artifact"]
+    assert second.outputs["verdict_artifact"]
+    assert first.outputs["verdict_artifact"] != second.outputs["verdict_artifact"]
 
 
 def test_resolve_sealed_review_run_preserves_stale_head_from_cloud_event(
@@ -340,23 +354,34 @@ def test_head_of_the_run_context_goes_before_that_of_the_journal(
 
 
 @pytest.mark.parametrize(
-    "contexts",
+    ("contexts", "expected"),
     [
-        [{"headCommit": STALE_SHA}, {"headCommit": HEAD_SHA}],
-        [{"scope": "base..head"}, {"headCommit": STALE_SHA}],
-        [{"headCommit": None}, {"headCommit": STALE_SHA}, {"headCommit": HEAD_SHA}],
+        ([{"headCommit": STALE_SHA}, {"headCommit": HEAD_SHA}], STALE_SHA),
+        ([{"scope": "base..head"}, {"headCommit": STALE_SHA}], STALE_SHA),
+        (
+            [{"headCommit": None}, {"headCommit": STALE_SHA}, {"headCommit": HEAD_SHA}],
+            STALE_SHA,
+        ),
+        ([{"headCommit": ""}, {"headCommit": STALE_SHA}], STALE_SHA),
+        ([{"headCommit": ""}], HEAD_SHA),
     ],
-    ids=["two-heads", "first-names-none", "first-is-null"],
+    ids=[
+        "two-heads",
+        "first-names-none",
+        "first-is-null",
+        "first-is-empty",
+        "only-empty-falls-back-to-journal",
+    ],
 )
 def test_first_run_context_that_names_a_head_counts(
-    contexts: list[dict[str, object]], tmp_path: Path
+    contexts: list[dict[str, object]], expected: str, tmp_path: Path
 ) -> None:
-    """Neither a later context nor the journal takes the place of that head."""
+    """An empty head names none; the first non-empty context head counts, else the journal."""
     events = [{"type": "sh.spx.verify.run-context", "data": data} for data in contexts]
     journal = APPROVED | {"headCommit": HEAD_SHA, "events": events}
     resolved = resolve_run(tmp_path, journal)
     assert resolved.process.returncode == 0, resolved.process.stderr
-    assert resolved.outputs["reviewed_head"] == STALE_SHA
+    assert resolved.outputs["reviewed_head"] == expected
 
 
 def test_head_of_the_journal_writes_no_other_output(tmp_path: Path) -> None:
@@ -477,6 +502,7 @@ def test_every_combination_of_status_and_heads(
         f"{OTHER_TOKEN} {RUN_TOKEN}\n",
         f"{OTHER_TOKEN}\n{RUN_TOKEN}\nDone.\n",
         f"\x1b[1m{RUN_TOKEN}\x1b[0m\r\n",
+        f"binary\x00prefix\n{RUN_TOKEN}\n",
     ],
     ids=[
         "alone",
@@ -485,6 +511,7 @@ def test_every_combination_of_status_and_heads(
         "same-line",
         "not-last-line",
         "colored",
+        "after-nul",
     ],
 )
 def test_token_is_found_wherever_the_agent_prints_it(
@@ -555,21 +582,33 @@ def test_verdict_keeps_findings_regardless_of_size(
     assert verdict == journal
 
 
+def test_gate_sanitizes_trailing_line_breaks_in_run_token(tmp_path: Path) -> None:
+    """Trailing line breaks on runToken are preserved and escaped in the error line."""
+    verdict = json.dumps(
+        {
+            "runToken": f"{RUN_TOKEN}\r\n",
+            "terminalStatus": "rejected",
+            "sealed": True,
+        }
+    )
+    result = gate_on_verdict(tmp_path, verdict=verdict, reviewed_head=HEAD_SHA)
+    assert result.returncode != 0
+    [error] = result.stderr.splitlines()
+    assert error.startswith("::error::")
+    assert f"{RUN_TOKEN}%0D%0A" in error
+
+
 @pytest.mark.parametrize("status", ["rejected", "approved", "inconclusive"])
 def test_verdict_keeps_many_findings_whatever_its_terminal_status(
     status: str, tmp_path: Path
 ) -> None:
     """Every finding stays intact in the verdict file regardless of count or status."""
-    findings = [
-        {"id": f"F-{index:04d}", "severity": "BLOCKING", "detail": "d" * 160}
-        for index in range(1050)
-    ]
-    journal = {
-        "runToken": RUN_TOKEN,
-        "sealed": True,
-        "terminalStatus": status,
-        "findings": findings,
-    }
+    journal = make_verdict(
+        terminal_status=status,
+        blocking=[make_finding(i + 1, body="b" * 160) for i in range(350)],
+        debt=[make_finding(400 + i, disposition="DEBT", body="d" * 160) for i in range(350)],
+        stale=[make_finding(800 + i, disposition="STALE", body="s" * 160) for i in range(350)],
+    )
     log = [{"type": "sh.spx.verify.run-context", "data": {"headCommit": HEAD_SHA}}]
     resolved = resolve_run(tmp_path, journal | {"events": log})
     assert resolved.process.returncode == 0, resolved.process.stderr

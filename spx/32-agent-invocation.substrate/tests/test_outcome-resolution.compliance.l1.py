@@ -411,14 +411,26 @@ WORKFLOW_COMMAND_PAYLOADS = [
     "x\r::error::injected",
     "x\r  ::warning::injected",
     "##[error]injected",
+    "###[error]injected",
     "prefix ##[add-mask]secret",
+    "prefix ###[add-mask]secret",
     "x\n##[warning]injected",
 ]
 
 
 @pytest.mark.parametrize("payload", WORKFLOW_COMMAND_PAYLOADS, ids=repr)
 @pytest.mark.parametrize(
-    "field", ["subtype", "is_error", "num_turns", "total_cost_usd", "duration_ms"]
+    "field",
+    [
+        "subtype",
+        "is_error",
+        "num_turns",
+        "total_cost_usd",
+        "duration_ms",
+        "result",
+        "session_id",
+        "errors",
+    ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_no_field_of_a_failed_record_starts_a_workflow_command(
@@ -454,7 +466,10 @@ def test_no_field_of_a_failed_record_starts_a_workflow_command(
 
 
 @pytest.mark.parametrize("payload", WORKFLOW_COMMAND_PAYLOADS, ids=repr)
-@pytest.mark.parametrize("field", ["num_turns", "total_cost_usd"])
+@pytest.mark.parametrize(
+    "field",
+    ["num_turns", "total_cost_usd", "duration_ms", "result", "session_id", "errors"],
+)
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_no_field_of_a_completed_record_starts_a_workflow_command(
     workflow: str, field: str, payload: str, tmp_path

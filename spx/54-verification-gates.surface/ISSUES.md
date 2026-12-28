@@ -63,35 +63,6 @@ that host invokes the agent CLI directly and resolves the outcome of
 `review run` from the sealed run, so that command never inherits this defect.
 Entry 6 covers the host's other commands.
 
-## 3. The posted verdict drops its findings when the verdict exceeds 60000 bytes
-
-Step `Resolve sealed review run` of `.github/workflows/outcomeeng-verification.yml`
-strips the event log from the sealed review journal and measures the rest. When
-the pretty-printed verdict exceeds 60000 bytes, it deletes `findings` and adds a
-`findingsOmitted` note before handing the verdict to the persistence job:
-
-```bash
-if ((verdict_size > 60000)); then
-  verdict=$(jq -c 'del(.findings) + {findingsOmitted: "The findings exceed the comment size limit; read them in the job summary."}' <<< "$verdict")
-fi
-```
-
-The pull-request comment then carries the verdict with no findings, so a
-`rejected` review with many findings reaches the pull request without the
-findings that reject it. That breaks `sealed-review-output-preserved` in
-[`spx/54-verification-gates.surface/15-verification-host.pdr.md`](spx/54-verification-gates.surface/15-verification-host.pdr.md):
-the host alters the sealed verdict instead of persisting and rendering it
-verbatim. The full journal still reaches the job summary, but the summary is not
-the persistence boundary that
-[`spx/54-verification-gates.surface/verification-gates.spec.md`](spx/54-verification-gates.surface/verification-gates.spec.md)
-(`review-verdict-posted`) names.
-
-The 60000-byte bound exists because one pull-request comment holds at most
-65536 characters. It is measured on the pretty-printed verdict, the form in which
-the comment carries it. Resolve when the comment follows `long-verdict-cut-openly` of
-[`spx/54-verification-gates.surface/15-verification-host.pdr.md`](spx/54-verification-gates.surface/15-verification-host.pdr.md)
-and step `Resolve sealed review run` keeps every finding.
-
 ## 4. A verification run does not state the model id its session ran
 
 `.github/workflows/outcomeeng-verification.yml` logs the installed CLI version

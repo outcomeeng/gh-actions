@@ -24,6 +24,9 @@
       "tests/test_verdict-comment-by-size.compliance.l1.py": {
         "verdict": "not-run"
       },
+      "tests/test_verdict-without-credential.compliance.l1.py": {
+        "verdict": "not-run"
+      },
       "tests/test_verification-model-default-resolution.compliance.l1.py": {
         "verdict": "not-run"
       }

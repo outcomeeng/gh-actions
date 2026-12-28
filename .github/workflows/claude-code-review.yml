@@ -332,7 +332,7 @@ jobs:
             plugins=$(printf '%s\n%s' "$plugins" "$p")
           done
 
-          read -ra markets <<< "${PLUGIN_MARKETPLACES//[$'\r\n']/ }"
+          read -ra markets <<< "$PLUGIN_MARKETPLACES"
           for m in ${markets[@]+"${markets[@]}"}; do
             [[ -z "$m" ]] && continue
             repo=${m%@*}

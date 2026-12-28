@@ -103,6 +103,7 @@ def test_extra_plugins_retired_id_installs_each_successor_once(
             [f"my-{SPEC_TREE}", f"{PRODUCT_TREE}-next"],
         ),
         ("prose@outcomeeng  prose@outcomeeng", ["prose@outcomeeng"]),
+        (f"lint@acme\t{SPEC_TREE}\tprose@acme", ["lint@acme", *SUCCESSORS, "prose@acme"]),
         (f"lint@acme\n{SPEC_TREE}", ["lint@acme", *SUCCESSORS]),
         (
             f"{PRODUCT_TREE} a@acme\nb@acme\nlint@acme",
@@ -122,6 +123,7 @@ def test_extra_plugins_retired_id_installs_each_successor_once(
         "same-names-of-another-marketplace",
         "names-that-hold-a-retired-id",
         "named-twice",
+        "tab-separated",
         "retired-id-on-the-second-line",
         "another-plugin-on-the-last-line",
         "line-feed-at-the-end",

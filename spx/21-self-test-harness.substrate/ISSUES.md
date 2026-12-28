@@ -38,5 +38,5 @@ carries the right level, so two audits of one file can judge its name
 differently.
 
 **Settlement condition:** A Decision Record of this product says what `l1`, `l2`
-and `l3` mean, and the name of every test file matches it, and the two entries
+and `l3` mean, the name of every test file matches it, and the two entries
 named above are judged by it.

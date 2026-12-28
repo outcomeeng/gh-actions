@@ -1,10 +1,10 @@
-"""Run the verification host's steps that resolve, post, and gate a sealed review run.
+"""Run the verification host's steps that resolve, check, post, and gate a sealed review run.
 
 `spx` is replaced by a stand-in that answers `spx verification run render` as
 the real CLI does: it prints the journal of the run it is asked for and exits
 0, whether that run is sealed or not, and for a run it does not know it prints
 nothing to standard output, says so on standard error, and exits 1. `gh` is
-replaced by a stand-in that captures the posted comment body and arguments.
+replaced by a stand-in that records every call, its arguments, token, and body.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import os
 import shlex
 import stat
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,6 +31,7 @@ from gh_actions_testing.harnesses.workflow_steps import read_step_shell, run_ste
 
 WORKFLOW = "outcomeeng-verification.yml"
 RESOLVE_STEP = "Resolve sealed review run"
+CHECK_CREDENTIALS_STEP = "Check verdict for credentials"
 POST_STEP = "Post review verdict to the pull request"
 GATE_STEP = "Gate check on sealed review verdict"
 
@@ -44,18 +46,37 @@ class ResolvedRun:
 
 
 @dataclass(frozen=True)
+class GhCommentCall:
+    """One recorded invocation of `gh` from the comment-posting step."""
+
+    args: list[str]
+    token: str
+    body: str | None
+
+
+@dataclass(frozen=True)
 class PostedComment:
-    """How the comment-posting step ended and the comment it handed to `gh`."""
+    """How the comment-posting step ended and every `gh` call it made."""
 
     process: subprocess.CompletedProcess[str]
-    body: str | None
-    args: list[str]
-    token: str | None
+    calls: list[GhCommentCall]
+
+    @property
+    def body(self) -> str | None:
+        return self.calls[-1].body if self.calls else None
+
+    @property
+    def args(self) -> list[str]:
+        return self.calls[-1].args if self.calls else []
+
+    @property
+    def token(self) -> str | None:
+        return self.calls[-1].token if self.calls else None
 
 
 def _stage_spx(bin_dir: Path, scope: str, journals: dict[str, object]) -> None:
     """Stage an `spx` that knows the journals of these run tokens for one scope."""
-    bin_dir.mkdir()
+    bin_dir.mkdir(parents=True, exist_ok=True)
     cases = []
     for index, (token, journal) in enumerate(journals.items()):
         path = bin_dir / f"journal-{index}.json"
@@ -89,27 +110,30 @@ def _stage_spx(bin_dir: Path, scope: str, journals: dict[str, object]) -> None:
 
 def _stage_gh_pr_comment(
     bin_dir: Path,
-    args_file: Path,
-    body_copy: Path,
-    token_file: Path,
+    calls_log: Path,
     *,
     exit_code: int = 0,
 ) -> None:
-    """Stage a `gh` stub that captures `gh pr comment` calls and `--body-file`."""
-    bin_dir.mkdir()
-    script = (
-        "#!/bin/sh\n"
-        f"printf '%s\\n' \"$@\" > {shlex.quote(str(args_file))}\n"
-        f"printf '%s' \"${{GH_TOKEN:-}}\" > {shlex.quote(str(token_file))}\n"
-        'prev=""\n'
-        'for arg in "$@"; do\n'
-        '  if [ "$prev" = "--body-file" ]; then\n'
-        f'    cp "$arg" {shlex.quote(str(body_copy))}\n'
-        "  fi\n"
-        '  prev="$arg"\n'
-        "done\n"
-        f"exit {exit_code}\n"
-    )
+    """Stage a `gh` stub that logs every invocation's argv, GH_TOKEN, and `--body-file`."""
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    script = f"""#!{sys.executable}
+import json
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+body = None
+for index, arg in enumerate(args):
+    if arg == "--body-file" and index + 1 < len(args):
+        body = Path(args[index + 1]).read_text(encoding="utf-8")
+
+record = {{"args": args, "token": os.environ.get("GH_TOKEN", ""), "body": body}}
+with Path({str(calls_log)!r}).open("a", encoding="utf-8") as handle:
+    handle.write(json.dumps(record) + "\\n")
+
+sys.exit({exit_code})
+"""
     gh = bin_dir / "gh"
     gh.write_text(script, encoding="utf-8")
     gh.chmod(gh.stat().st_mode | stat.S_IXUSR)
@@ -130,13 +154,13 @@ def resolve_sealed_run(
     `spx` renders for the scope `<base>..<head>`.
     """
     runner_temp = work_dir / "temp"
-    runner_temp.mkdir()
+    runner_temp.mkdir(parents=True, exist_ok=True)
     github_output = work_dir / "github_output"
     github_output.touch()
     verdict_file = runner_temp / "outcomeeng-review-verdict.json"
     if agent_output is not None:
-        (runner_temp / "outcomeeng-verification-output.txt").write_text(
-            agent_output, encoding="utf-8"
+        (runner_temp / "outcomeeng-verification-output.txt").write_bytes(
+            agent_output.encode("utf-8")
         )
     bin_dir = work_dir / "bin"
     _stage_spx(bin_dir, f"{base}..{head}", journals)
@@ -178,6 +202,49 @@ def resolve_run(
     )
 
 
+def check_verdict_credentials(
+    work_dir: Path,
+    *,
+    verdict: dict[str, object] | str | None,
+    anthropic_api_key: str | None = None,
+    claude_oauth_token: str | None = None,
+    codex_auth: dict[str, object] | str | None = None,
+    extra_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Execute the shipped credential-leak check over a file-backed verdict."""
+    work_dir.mkdir(parents=True, exist_ok=True)
+    verdict_file = work_dir / "verdict.json"
+    if isinstance(verdict, dict):
+        verdict_file.write_text(json.dumps(verdict), encoding="utf-8")
+    elif isinstance(verdict, str):
+        verdict_file.write_text(verdict, encoding="utf-8")
+
+    codex_home = work_dir / "codex-home"
+    if codex_auth is not None:
+        codex_home.mkdir(parents=True, exist_ok=True)
+        auth_file = codex_home / "auth.json"
+        if isinstance(codex_auth, dict):
+            auth_file.write_text(json.dumps(codex_auth), encoding="utf-8")
+        else:
+            auth_file.write_text(codex_auth, encoding="utf-8")
+
+    env: dict[str, str] = {
+        "VERDICT_FILE": str(verdict_file),
+        "CODEX_HOME": str(codex_home),
+    }
+    if anthropic_api_key is not None:
+        env["ANTHROPIC_API_KEY"] = anthropic_api_key
+    if claude_oauth_token is not None:
+        env["CLAUDE_CODE_OAUTH_TOKEN"] = claude_oauth_token
+    if extra_env:
+        env.update(extra_env)
+
+    return run_step_shell(
+        read_step_shell(WORKFLOW, CHECK_CREDENTIALS_STEP),
+        env,
+    )
+
+
 def post_verdict_comment(
     work_dir: Path,
     *,
@@ -191,10 +258,11 @@ def post_verdict_comment(
     pr_number: str = "42",
     token: str = "verdict-token",
     gh_exit_code: int = 0,
+    path_prefix: str | None = None,
 ) -> PostedComment:
     """Execute the shipped comment-posting step with a file-backed verdict."""
     runner_temp = work_dir / "temp"
-    runner_temp.mkdir(parents=True)
+    runner_temp.mkdir(parents=True, exist_ok=True)
     verdict_file = work_dir / "verdict.json"
     if isinstance(verdict, dict):
         verdict_file.write_text(json.dumps(verdict), encoding="utf-8")
@@ -202,17 +270,18 @@ def post_verdict_comment(
         verdict_file.write_text(verdict, encoding="utf-8")
 
     bin_dir = work_dir / "bin"
-    args_file = work_dir / "gh_args.txt"
-    body_copy = work_dir / "posted_body.md"
-    token_file = work_dir / "gh_token.txt"
-    _stage_gh_pr_comment(
-        bin_dir, args_file, body_copy, token_file, exit_code=gh_exit_code
-    )
+    calls_log = work_dir / "gh_calls.jsonl"
+    _stage_gh_pr_comment(bin_dir, calls_log, exit_code=gh_exit_code)
+
+    path_parts = [str(bin_dir)]
+    if path_prefix:
+        path_parts.append(path_prefix)
+    path_parts.append(os.environ.get("PATH", ""))
 
     process = run_step_shell(
         read_step_shell(WORKFLOW, POST_STEP),
         {
-            "PATH": f"{bin_dir}:{os.environ.get('PATH', '')}",
+            "PATH": ":".join(path_parts),
             "RUNNER_TEMP": str(runner_temp),
             "SPX_VERDICT_SINK": "pull-request",
             "SPX_VERDICT_REPO": repository,
@@ -227,14 +296,20 @@ def post_verdict_comment(
             "GITHUB_RUN_ATTEMPT": github_run_attempt,
         },
     )
-    body = body_copy.read_text(encoding="utf-8") if body_copy.exists() else None
-    args = (
-        args_file.read_text(encoding="utf-8").splitlines() if args_file.exists() else []
-    )
-    captured_token = (
-        token_file.read_text(encoding="utf-8") if token_file.exists() else None
-    )
-    return PostedComment(process=process, body=body, args=args, token=captured_token)
+    calls: list[GhCommentCall] = []
+    if calls_log.exists():
+        for line in calls_log.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            item = json.loads(line)
+            calls.append(
+                GhCommentCall(
+                    args=item["args"],
+                    token=item["token"],
+                    body=item["body"],
+                )
+            )
+    return PostedComment(process=process, calls=calls)
 
 
 def gate_on_verdict(
@@ -246,6 +321,7 @@ def gate_on_verdict(
     reviewed_head: str = HEAD_SHA,
 ) -> subprocess.CompletedProcess[str]:
     """Execute the shipped gating step with a file-backed verdict."""
+    work_dir.mkdir(parents=True, exist_ok=True)
     verdict_file = work_dir / "verdict.json"
     if verdict is not None:
         verdict_file.write_text(verdict, encoding="utf-8")

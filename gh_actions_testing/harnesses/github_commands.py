@@ -60,25 +60,17 @@ def record_delimiters(text: str) -> dict[str, str]:
     return delimiters
 
 
-def delimiters_of_runs(
-    tmp_path: Path, file_name: str, run: Callable[[Path], object], count: int = 5
-) -> list[dict[str, str]]:
-    """Run a step in `count` fresh folders and name the delimiters each run wrote."""
-    written = []
-    for index in range(count):
-        run_dir = tmp_path / f"run-{index}"
-        run_dir.mkdir()
-        run(run_dir)
-        written.append(record_delimiters(read_file_commands(run_dir / file_name)))
-    return written
-
-
 def delimiters_of_two_runs(
     tmp_path: Path, file_name: str, run: Callable[[Path], object]
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Run a step in two new folders and name the delimiters each run wrote."""
-    first, second = delimiters_of_runs(tmp_path, file_name, run, count=2)
-    return first, second
+    written = []
+    for name in ("first", "second"):
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        run(run_dir)
+        written.append(record_delimiters(read_file_commands(run_dir / file_name)))
+    return written[0], written[1]
 
 
 def parse_heredoc_records(text: str) -> dict[str, str]:
