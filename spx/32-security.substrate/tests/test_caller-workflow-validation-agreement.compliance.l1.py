@@ -23,7 +23,10 @@ from gh_actions_testing.harnesses.gh_stub import (
     read_gh_calls,
     stage_gh_api_stub,
 )
-from gh_actions_testing.harnesses.github_commands import parse_github_file_commands
+from gh_actions_testing.harnesses.github_commands import (
+    parse_github_file_commands,
+    read_file_commands,
+)
 from gh_actions_testing.harnesses.workflow_steps import (
     read_step_shell,
     run_step_shell,
@@ -125,7 +128,7 @@ def _run_compare(
         )
 
     result = run_step_shell(step, env, working_directory=tmp_path)
-    outputs = parse_github_file_commands(output_file.read_text(encoding="utf-8"))
+    outputs = parse_github_file_commands(read_file_commands(output_file))
     return result, outputs, read_gh_calls(call_log)
 
 

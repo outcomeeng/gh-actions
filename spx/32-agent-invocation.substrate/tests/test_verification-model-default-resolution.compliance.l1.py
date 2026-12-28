@@ -6,7 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from gh_actions_testing.harnesses.github_commands import parse_github_file_commands
+from gh_actions_testing.harnesses.github_commands import (
+    parse_github_file_commands,
+    read_file_commands,
+)
 from gh_actions_testing.harnesses.workflow_steps import (
     read_step_shell,
     run_step_shell,
@@ -28,7 +31,7 @@ def _run(tmp_path: Path, *, agent: str, model: str):
             "GITHUB_OUTPUT": str(github_output),
         },
     )
-    return result, parse_github_file_commands(github_output.read_text(encoding="utf-8"))
+    return result, parse_github_file_commands(read_file_commands(github_output))
 
 
 @pytest.mark.parametrize(
@@ -42,6 +45,7 @@ def _run(tmp_path: Path, *, agent: str, model: str):
         ("codex", "\tgpt-6.3-astra  ", "gpt-6.3-astra"),
         ("claude-code", "opus\n", "opus"),
         ("claude-code", "a\nother=1", "a\nother=1"),
+        ("claude-code", "a\r\nb", "a\r\nb"),
         ("claude-code", "a  b", "a  b"),
         ("unknown-agent", "some-model", "some-model"),
     ],
