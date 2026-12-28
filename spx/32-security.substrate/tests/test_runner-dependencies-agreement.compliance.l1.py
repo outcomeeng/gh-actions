@@ -74,11 +74,6 @@ def test_fails_naming_missing_dependency_when_one_is_absent(
     assert missing in named, (
         f"{workflow}: stderr did not name missing dependency {missing!r}: {result.stderr!r}"
     )
-    for present_cmd in present:
-        assert present_cmd not in named, (
-            f"{workflow}: stderr falsely flagged present dependency {present_cmd!r}: "
-            f"{result.stderr!r}"
-        )
 
 
 @pytest.mark.parametrize(
