@@ -1,5 +1,27 @@
 # Lists for the second Round of the evidence Audits of #2132
 
+> **State on 28 December, 05:42 UTC.** The lists below describe `c953190`, which the
+> second Round judged and rejected. They are to be brought to the final head.
+> `breaks.py` is newer: it holds 372 breaks for `6e543e3` on
+> `work/change-2132-old-faults-2`, and has not run whole since `ea90dc2`.
+> `applies.py <breaks.py> <tree> <empty folder>` shows in a few seconds whether each
+> break applies and leaves valid shell; it needs PyYAML.
+>
+> The last whole run, at `ea90dc2`: 347 breaks, 341 caught. Not caught: the empty
+> login and any 404 as no permission, for the reasons below; three in the caller
+> comparison that only change which notice appears (one lookup's error text kept, a
+> file missing on the default branch not seen, one missing at the head not seen); and
+> one that changed nothing, corrected since.
+>
+> Two breaks of the permission check are expected to pass now, because the tests ask
+> for no exit code or error text the rule does not name: "exit code lost" and "error
+> text lost".
+>
+> For the older faults, by order of the Maintainer: the surplus warning of `Compose
+> claude_args` for `--allowed-tools-file` and for a flag named inside another
+> argument, and the baseline allow list that no rule states. No test tells which of
+> two run-context events counts; `spx` writes one for each run.
+
 Both lists cover the old tests and steps of `spx/32-security.substrate` and
 `spx/32-agent-invocation.substrate`, on `work/change-2132-old-faults-2` at
 `c953190b7fd3b7df5f6733c6c30d2a97ad841eaa`. That branch holds the commits of
