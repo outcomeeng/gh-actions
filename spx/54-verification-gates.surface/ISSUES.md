@@ -171,3 +171,29 @@ caller template use `review run` unless a repository variable overrides it.
 **Settlement condition:** For every `skill_command` the host accepts, the job
 fails unless the agent run's record shows a completed run. For a command that
 seals a verification run, the job also fails unless that run is sealed.
+
+## 7. A Review ends without a verdict when its model does not know a changed version
+
+**Evidence:** On 2026-12-28, a verification run in a consumer repository judged a
+change of `pnpm-lock.yaml` alone, from `cross-spawn` 7.0.6 to 7.1.2. The
+reviewing agent wrote that it believed 7.0.6 to be the latest release. It tried
+`curl` and `pnpm view`, which step `Run verification skill` of
+`.github/workflows/outcomeeng-verification.yml` does not allow, and ended after
+19 seconds without a sealed run. Step `Resolve sealed review run` then failed the
+job, as it should. The npm registry has 7.1.2 since 2026-11-29, with the
+integrity hash of the lock file. That run called the host at `42acc66`; the
+allowed tools and the context handed to the agent are the same on `main` at
+`b873544`.
+
+**Impact:** An update to any release newer than the model's knowledge can block
+its pull request, security fixes first of all. The update of this case closes
+three advisories. A second run can end the same way.
+
+**Settlement condition:** Before the agent starts, a step of the host that holds
+no credential looks up each package version a changed lock file adds, and writes
+into the Review query context whether the registry has it, since when, and
+whether the hash agrees. A lookup that fails, and a lock file the step cannot
+read, are named there as not looked up. The agent gets no new command that
+reaches the network, because its session holds the agent credential and reads
+text from the pull request. A Review of an update to a release newer than its
+model ends with a sealed verdict.
