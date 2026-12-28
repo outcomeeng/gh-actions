@@ -13,6 +13,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from gh_actions_testing.harnesses.github_commands import parse_heredoc_records
 from gh_actions_testing.harnesses.workflow_steps import read_step_shell, run_step_shell
 
 PLUGIN_DERIVATION_STEP = "Derive Claude plugins and marketplaces"
@@ -30,36 +31,18 @@ class DerivedPlugins:
     plugins: tuple[str, ...]
 
 
-def parse_github_output(text: str) -> dict[str, str]:
-    """Read the `name<<delimiter` blocks a step appended to `GITHUB_OUTPUT`."""
-    values: dict[str, str] = {}
-    lines = text.splitlines()
-    index = 0
-    while index < len(lines):
-        name, separator, delimiter = lines[index].partition("<<")
-        index += 1
-        if not separator:
-            continue
-        block: list[str] = []
-        while index < len(lines) and lines[index] != delimiter:
-            block.append(lines[index])
-            index += 1
-        index += 1
-        values[name] = "\n".join(block)
-    return values
-
-
 def derive_plugins(
     workflow: str,
     work_directory: Path,
     settings_payload: Path | None,
     extra_plugins: str = "",
+    use_project_plugins: str = "true",
 ) -> DerivedPlugins:
     """Run the workflow's derivation step with the caller's project plugins opted in.
 
     `settings_payload` is copied to the checkout's `.claude/settings.json`; with
     none, the checkout holds no settings file. `extra_plugins` is the caller's
-    space-separated input.
+    space-separated input, and `use_project_plugins` its switch for the settings.
     """
     if settings_payload is not None:
         settings_home = work_directory / ".claude"
@@ -73,7 +56,7 @@ def derive_plugins(
     result = run_step_shell(
         step,
         {
-            "USE_PROJECT_PLUGINS": "true",
+            "USE_PROJECT_PLUGINS": use_project_plugins,
             "PLUGIN_MARKETPLACES": "",
             "EXTRA_PLUGINS": extra_plugins,
             "GITHUB_OUTPUT": str(output_file),
@@ -81,7 +64,7 @@ def derive_plugins(
         working_directory=work_directory,
     )
 
-    derived = parse_github_output(output_file.read_text(encoding="utf-8"))
+    derived = parse_heredoc_records(output_file.read_text(encoding="utf-8"))
     plugins = tuple(
         line for line in derived.get(PLUGINS_OUTPUT, "").splitlines() if line
     )

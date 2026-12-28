@@ -167,6 +167,21 @@ def test_extra_plugins_join_the_enabled_ones(workflow: str, tmp_path) -> None:
     assert sorted(derived.plugins) == sorted([*_enabled(fixture), "lint@acme"])
 
 
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_settings_count_only_when_the_caller_opts_in(workflow: str, tmp_path) -> None:
+    """With `use_project_plugins` off, the caller's own entries are the whole list."""
+    derived = derive_plugins(
+        workflow,
+        tmp_path,
+        fixture_path("consumer_settings_retired_plugins.json"),
+        extra_plugins=f"lint@acme {SPEC_TREE}",
+        use_project_plugins="false",
+    )
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert sorted(derived.plugins) == sorted(["lint@acme", *SUCCESSORS])
+
+
 @pytest.mark.parametrize(
     ("fixture", "extra_plugins"),
     [
