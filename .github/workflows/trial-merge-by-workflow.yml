@@ -1,0 +1,35 @@
+# Trial of the merge settings of this repository. It runs on its own branch
+# only and is never merged. It asks GitHub to merge one pull request with the
+# token of a workflow, and GitHub is expected to refuse.
+
+name: Trial of a merge by a workflow
+
+on:
+  push:
+    branches: [work/trial-merge-by-workflow]
+
+permissions: {}
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Ask GitHub to merge the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: "151"
+          HEAD_SHA: "12c140281605849a776776f6a22e00d15732f5a5"
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '{state, mergeable, mergeable_state, head: .head.sha}'
+          if gh api --method PUT "repos/$REPO/pulls/$PR_NUMBER/merge" -f merge_method=merge -f sha="$HEAD_SHA"; then
+            echo "::error::GitHub merged the pull request with the token of a workflow."
+            exit 1
+          fi
+          state=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .state)
+          echo "GitHub refused the merge. The pull request is $state."
+          [[ "$state" == "open" ]]
