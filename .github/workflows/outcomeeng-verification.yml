@@ -889,7 +889,8 @@ jobs:
             auth_args=(--argjson auth '[]')
           fi
           if jq -e "${auth_args[@]}" '
-            (
+            . as $verdict
+            | (
               [env.ANTHROPIC_API_KEY, env.CLAUDE_CODE_OAUTH_TOKEN]
               + (
                 $auth[0]? // {}
@@ -907,7 +908,7 @@ jobs:
             | if ($creds | length) == 0 then false
               else
                 [
-                  .. | (
+                  $verdict | .. | (
                     if type == "string" then .
                     elif type == "object" then keys_unsorted[]
                     else empty
