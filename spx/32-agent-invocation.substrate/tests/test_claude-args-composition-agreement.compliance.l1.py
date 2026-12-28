@@ -205,6 +205,9 @@ def test_review_workflow_does_not_warn_about_similar_arguments(
         ("Read", "", "{baseline},Read", False),
         ("", "Grep", "Grep", False),
         ("Read", "Grep", "Grep", True),
+        (" \t\n", "Grep", "Grep", False),
+        ("Read", " \t\n", "{baseline},Read", False),
+        (" \t\n", " \t\n", "{baseline}", False),
     ],
 )
 def test_every_combination_of_the_review_inputs(

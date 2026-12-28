@@ -27,7 +27,8 @@ from gh_actions_testing.harnesses.workflow_steps import (
 
 STEP_NAME = "Compare caller workflow file to default branch"
 HOST = "outcomeeng-verification.yml"
-WORKFLOWS = step_carriers(STEP_NAME, "claude-code-review.yml", HOST)
+KNOWN = ("claude-code-review.yml", HOST)
+WORKFLOWS = step_carriers(STEP_NAME, *KNOWN)
 
 
 def compare_caller(
@@ -41,6 +42,8 @@ def compare_caller(
     skill_ref: str = VALID_SKILL_SHA,
     workflow_ref: str = f"{REPO}/{CALLER_PATH}@refs/pull/42/merge",
 ):
+    if workflow not in KNOWN:
+        raise LookupError(f"{workflow}: say here which inputs its step reads")
     bin_dir, call_log = stage_gh_api_stub(tmp_path, routes)
     output_file = tmp_path / "github_output"
     output_file.touch()

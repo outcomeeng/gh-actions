@@ -85,6 +85,10 @@ def read_step_shell(workflow: str, step_name: str) -> StepShell:
     """
     path = workflow_path(workflow)
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    jobs = (document.get("jobs") or {}).values()
+    names = [step.get("name") for job in jobs for step in job.get("steps") or []]
+    if names.count(step_name) > 1:
+        raise LookupError(f"{workflow}: several steps named {step_name!r}")
 
     for job_name, job in (document.get("jobs") or {}).items():
         for step in job.get("steps") or []:

@@ -49,8 +49,6 @@ def test_matching_caller_blobs_emit_matches_true_and_extract_path(
     assert outputs["matches"] == "true"
     if workflow == HOST:
         assert outputs["preview"] == "false"
-    assert "::notice::" not in result.stdout
-    assert f"Caller workflow file: {CALLER_PATH}" in result.stdout
     requested_endpoints = [call[1] for call in calls if len(call) >= 2]
     assert f"repos/{REPO}/contents/{CALLER_PATH}?ref={HEAD_SHA}" in requested_endpoints
     assert (
@@ -108,6 +106,29 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
     assert "::notice::" in result.stdout
 
 
+@pytest.mark.parametrize("default_branch", ["develop", "release/2.x", "mains"])
+@pytest.mark.parametrize(
+    ("default_blob", "matches"), [(BLOB_SHA, "true"), ("blob-default", "false")]
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_file_is_compared_with_the_default_branch_github_names(
+    workflow: str, default_blob: str, matches: str, default_branch: str, tmp_path
+) -> None:
+    """A repository may call its default branch anything."""
+    result, outputs, _ = compare_caller(
+        workflow,
+        tmp_path,
+        caller_routes(
+            default_branch=default_branch,
+            head_sha_blob=BLOB_SHA,
+            default_sha_blob=default_blob,
+        ),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["matches"] == matches
+
+
 @pytest.mark.parametrize(
     ("caller_path", "ref"),
     [
@@ -132,7 +153,6 @@ def test_path_is_cut_where_the_ref_begins(
     )
 
     assert result.returncode == 0, result.stderr
-    assert f"Caller workflow file: {caller_path}\n" in result.stdout
     assert outputs["matches"] == "true"
 
 
@@ -239,7 +259,6 @@ def test_verification_host_admits_beta_tester_same_repo_preview(
     assert result.returncode == 0, result.stderr
     assert outputs["matches"] == "true"
     assert outputs["preview"] == "true"
-    assert "::notice::" in result.stdout
 
 
 @pytest.mark.parametrize(

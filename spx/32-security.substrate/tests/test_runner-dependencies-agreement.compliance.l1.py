@@ -70,11 +70,12 @@ def test_fails_naming_missing_dependency_when_one_is_absent(
 
     assert result.returncode != 0, f"{workflow}: accepted PATH missing {missing}"
     first_line = result.stderr.splitlines()[0] if result.stderr else ""
-    assert missing in first_line, (
+    named = first_line.replace(",", " ").split()
+    assert missing in named, (
         f"{workflow}: stderr did not name missing dependency {missing!r}: {result.stderr!r}"
     )
     for present_cmd in present:
-        assert present_cmd not in first_line, (
+        assert present_cmd not in named, (
             f"{workflow}: stderr falsely flagged present dependency {present_cmd!r}: "
             f"{result.stderr!r}"
         )
@@ -95,6 +96,6 @@ def test_fails_naming_both_dependencies_when_both_are_absent(
 
     assert result.returncode != 0, f"{workflow}: accepted empty PATH"
     first_line = result.stderr.splitlines()[0] if result.stderr else ""
-    assert "gh" in first_line and "jq" in first_line, (
+    assert {"gh", "jq"} <= set(first_line.replace(",", " ").split()), (
         f"{workflow}: stderr did not name both missing commands: {result.stderr!r}"
     )

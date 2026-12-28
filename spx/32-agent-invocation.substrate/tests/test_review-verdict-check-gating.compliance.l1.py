@@ -233,6 +233,17 @@ def test_head_is_handed_on_whole(head: str, place: str, tmp_path: Path) -> None:
     assert resolved.outputs["reviewed_head"] == head
 
 
+def test_head_of_the_run_context_goes_before_that_of_the_journal(
+    tmp_path: Path,
+) -> None:
+    """The commit the run was started on counts."""
+    event = {"type": "sh.spx.verify.run-context", "data": {"headCommit": STALE_SHA}}
+    journal = APPROVED | {"headCommit": HEAD_SHA, "events": [event]}
+    resolved = resolve_run(tmp_path, journal)
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    assert resolved.outputs["reviewed_head"] == STALE_SHA
+
+
 def test_head_of_the_journal_writes_no_other_output(tmp_path: Path) -> None:
     """The head is data of the run and cannot replace the verdict."""
     forged = f'{HEAD_SHA}\nverdict={{"terminalStatus":"approved"}}'
@@ -405,5 +416,5 @@ def test_verdict_is_emitted_also_when_its_findings_are_too_long(
     assert resolved.process.returncode == 0, resolved.process.stderr
     verdict = json.loads(resolved.outputs["verdict"])
     assert verdict["terminalStatus"] == "approved"
-    assert ("findings" in verdict) is kept
+    assert verdict.get("findings") == (journal["findings"] if kept else None)
     assert ("findingsOmitted" in verdict) is not kept

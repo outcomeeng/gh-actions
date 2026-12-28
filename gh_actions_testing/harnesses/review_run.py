@@ -47,14 +47,23 @@ def _stage_spx(bin_dir: Path, scope: str, journals: dict[str, object]) -> None:
     for index, (token, journal) in enumerate(journals.items()):
         path = bin_dir / f"journal-{index}.json"
         path.write_text(json.dumps(journal) + "\n", encoding="utf-8")
-        call = (
-            "verification run render --verification-type review "
-            f"--scope-type changeset --scope {scope} --run {token}"
-        )
+        call = f"review changeset {scope} {token}"
         cases.append(f"  {shlex.quote(call)}) cat {shlex.quote(str(path))} ;;\n")
     script = (
         "#!/bin/sh\n"
-        'case "$*" in\n'
+        '[ "$1 $2 $3" = "verification run render" ] || exit 64\n'
+        "shift 3\n"
+        "while [ $# -gt 0 ]; do\n"
+        '  case "$1" in\n'
+        '    --verification-type) type="$2" ;;\n'
+        '    --scope-type) kind="$2" ;;\n'
+        '    --scope) scope="$2" ;;\n'
+        '    --run) run="$2" ;;\n'
+        "    *) exit 64 ;;\n"
+        "  esac\n"
+        "  shift 2 || exit 64\n"
+        "done\n"
+        'case "$type $kind $scope $run" in\n'
         + "".join(cases)
         + '  *) echo "spx verification run could not locate the requested run" >&2\n'
         "     exit 1 ;;\n"
