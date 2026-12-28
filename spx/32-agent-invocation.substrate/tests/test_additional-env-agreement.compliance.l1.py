@@ -98,6 +98,7 @@ def test_rejects_malformed_or_non_object_json_without_writing_github_env(
     result, env_text = _run_apply_env(workflow, payload, tmp_path)
 
     assert result.returncode != 0, f"{workflow}: accepted invalid payload {payload!r}"
+    assert "::error::" in result.stdout
     assert env_text == ""
 
 

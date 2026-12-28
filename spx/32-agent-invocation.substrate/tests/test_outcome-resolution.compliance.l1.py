@@ -67,9 +67,11 @@ REJECTED_RECORDS = [
 ]
 
 
-def _run(workflow: str, execution_file: str):
+def _run(workflow: str, execution_file: str | None):
+    """Run the step on this record path, or without the variable for None."""
     step = read_step_shell(workflow, STEP_NAME)
-    return run_step_shell(step, {"EXECUTION_FILE": execution_file})
+    environment = {} if execution_file is None else {"EXECUTION_FILE": execution_file}
+    return run_step_shell(step, environment)
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -114,6 +116,7 @@ GOOD = '{"type": "result", "subtype": "success", "is_error": false}'
         f"[{GOOD}]\n[{GOOD}]\n",
         f"[{GOOD}] {GOOD}",
         f"[{GOOD}] trailing text",
+        f'{{"a": {GOOD}}}',
     ],
     ids=[
         "empty-file",
@@ -124,6 +127,7 @@ GOOD = '{"type": "result", "subtype": "success", "is_error": false}'
         "two-records",
         "message-after",
         "text-after",
+        "object-around-a-good-result",
     ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -193,27 +197,42 @@ def test_absent_record_fails(workflow: str, tmp_path) -> None:
     result = _run(workflow, str(tmp_path / "claude-execution-output.json"))
 
     assert result.returncode != 0, f"{workflow}: accepted an absent record"
-    assert "::error::" in result.stderr, (
+    assert "::error::The agent wrote no execution record" in result.stderr, (
         f"{workflow}: rejected an absent record without an actionable message\n"
         f"stderr: {result.stderr}"
     )
 
 
+@pytest.mark.parametrize("execution_file", ["", None], ids=["empty", "unset"])
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_unset_record_path_fails(workflow: str) -> None:
+def test_unset_record_path_fails(workflow: str, execution_file: str | None) -> None:
     """An empty record path fails the job rather than reading an unrelated file.
 
     The rejection carries an actionable message like every other: an operator
     facing an unset output should be pointed at the preceding step's log, not
     left with a bare non-zero exit.
     """
-    result = _run(workflow, "")
+    result = _run(workflow, execution_file)
 
     assert result.returncode != 0, f"{workflow}: accepted an empty record path"
-    assert "::error::" in result.stderr, (
+    assert "::error::The agent wrote no execution record" in result.stderr, (
         f"{workflow}: rejected an empty record path without an actionable "
         f"message\nstderr: {result.stderr}"
     )
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+@pytest.mark.parametrize(
+    "fixture", ["execution_no_result.json", "execution_no_messages.json"]
+)
+def test_record_without_a_result_is_named_as_such(workflow: str, fixture: str) -> None:
+    """A run that ended before its result is not reported as a run that failed."""
+    result = _run(workflow, str(fixture_path(fixture)))
+
+    assert result.returncode != 0
+    [error] = [line for line in result.stderr.splitlines() if line.strip()]
+    assert error.startswith("::error::")
+    assert "carries no result entry" in error
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
