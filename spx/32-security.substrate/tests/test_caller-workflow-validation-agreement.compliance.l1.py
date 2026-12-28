@@ -573,3 +573,33 @@ def test_one_other_character_spoils_a_skill_sha(
     assert result.returncode == 1
     assert "::error::" in result.stdout
     assert outputs == {}
+
+
+@pytest.mark.parametrize(
+    ("head_repo", "base_repo", "expected"),
+    [
+        ("other/widget", "other/widget", PREVIEW),
+        (REPO, "other/widget", SKIPPED),
+        ("other/widget", REPO, SKIPPED),
+    ],
+    ids=["same", "head-is-the-repository", "base-is-the-repository"],
+)
+def test_head_repository_is_compared_with_the_base_repository(
+    head_repo: str, base_repo: str, expected: dict[str, str], tmp_path
+) -> None:
+    """The repository the workflow runs in decides nothing here."""
+    result, outputs, _ = compare_caller(
+        HOST,
+        tmp_path,
+        caller_routes(
+            head_sha_blob="blob-head",
+            default_sha_blob="blob-default",
+            head_content_text=BETA_WORKFLOW_TEXT,
+        ),
+        allow_branch_preview="true",
+        head_repo=head_repo,
+        base_repo=base_repo,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs == expected

@@ -244,6 +244,33 @@ def test_failed_run_without_work_is_named_as_rejected_before_it_began(
 
 
 @pytest.mark.parametrize(
+    "record",
+    [
+        None,
+        "",
+        "null",
+        "[]",
+        '[{"type": "system", "num_turns": 1, "total_cost_usd": 0}]',
+        '{"type": "result", "is_error": true, "num_turns": 1, "total_cost_usd": 0}',
+        '[{"type": "result", "subtype": "success", "num_turns": 1, "total_cost_usd": 0}]',
+    ],
+    ids=["absent", "empty", "null", "no-message", "no-result", "no-array", "completed"],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_no_other_message_says_that_the_run_was_rejected_before_it_began(
+    workflow: str, record: str | None, tmp_path
+) -> None:
+    """Only a record that reports an error can show that."""
+    path = tmp_path / "claude-execution-output.json"
+    if record is not None:
+        path.write_text(record, encoding="utf-8")
+
+    result = verify_agent_run(workflow, str(path))
+
+    assert "rejected before it began" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
     "field", ["num_turns", "total_cost_usd", "is_error", "subtype"]
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)

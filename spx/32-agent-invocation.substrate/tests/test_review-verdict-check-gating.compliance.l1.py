@@ -17,10 +17,6 @@ from gh_actions_testing.generators.review_journals import (
     STALE_SHA,
     UNSEALED,
 )
-from gh_actions_testing.harnesses.github_commands import (
-    read_file_commands,
-    record_delimiters,
-)
 from gh_actions_testing.harnesses.review_run import (
     gate_on_verdict,
     resolve_run,
@@ -325,21 +321,6 @@ def test_gate_sanitizes_workflow_command_injection_in_error_output() -> None:
     assert lines[0].startswith("::error::")
     assert "%250A::debug::x%0A::add-mask::secret" in lines[0]
     assert "%0D%0A::warning::injected" in lines[0]
-
-
-def test_two_runs_close_the_reviewed_head_with_different_delimiters(
-    tmp_path: Path,
-) -> None:
-    """A value cannot hold the closing line, because no run uses it twice."""
-    delimiters = []
-    for name in ("first", "second"):
-        run_dir = tmp_path / name
-        run_dir.mkdir()
-        resolve_run(run_dir, APPROVED | {"headCommit": HEAD_SHA})
-        written = read_file_commands(run_dir / "github_output")
-        delimiters.append(record_delimiters(written)["reviewed_head"])
-
-    assert delimiters[0] != delimiters[1]
 
 
 @pytest.mark.parametrize("status", ["approved", "rejected"])

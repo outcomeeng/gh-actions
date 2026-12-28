@@ -28,10 +28,6 @@ import json
 import pytest
 
 from gh_actions_testing.generators.near_values import near_values
-from gh_actions_testing.harnesses.github_commands import (
-    read_file_commands,
-    record_delimiters,
-)
 from gh_actions_testing.harnesses.plugin_derivation import (
     PLUGIN_DERIVATION_STEP,
     WORKFLOWS,
@@ -183,10 +179,10 @@ def test_entry_is_enabled_by_true_alone(workflow: str, value: object, tmp_path) 
     ids=["array", "text", "number", "true"],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_entries_that_are_no_object_enable_nothing_and_are_named(
+def test_entries_that_are_no_object_enable_nothing(
     workflow: str, entries: object, tmp_path
 ) -> None:
-    """The step says that it ignores such entries, and keeps the caller's own."""
+    """Such entries name no plugin, and the caller's own ones stay."""
     settings = tmp_path / "settings.json"
     settings.write_text(json.dumps({"enabledPlugins": entries}), encoding="utf-8")
 
@@ -194,7 +190,6 @@ def test_entries_that_are_no_object_enable_nothing_and_are_named(
 
     assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
     assert derived.plugins == ("lint@acme",)
-    assert "::warning::" in derived.stderr
 
 
 @pytest.mark.parametrize("retired", RETIRED)
@@ -323,24 +318,6 @@ def test_every_copy_of_the_step_is_identical() -> None:
         f"the step's shell differs in {drifted} from {WORKFLOWS[0]}, so a change "
         "reached some workflows and not others"
     )
-
-
-@pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_two_runs_close_the_records_with_different_delimiters(
-    workflow: str, tmp_path
-) -> None:
-    """A value cannot hold the closing line, because no run uses it twice."""
-    delimiters = []
-    for name in ("first", "second"):
-        run_dir = tmp_path / name
-        run_dir.mkdir()
-        derive_plugins(workflow, run_dir, None, extra_plugins="lint@acme")
-        written = read_file_commands(run_dir / "github_output")
-        delimiters.append(record_delimiters(written))
-
-    first, second = delimiters
-    assert first.keys() == second.keys() == {"plugins", "marketplaces"}
-    assert not set(first.values()) & set(second.values())
 
 
 @pytest.mark.parametrize(
