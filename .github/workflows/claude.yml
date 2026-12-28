@@ -256,13 +256,14 @@ jobs:
           # glob against the workspace). The `${arr[@]+...}` guard keeps an
           # empty input from tripping `set -u` on bash before 4.4, which a
           # self-hosted macOS runner still ships as /bin/bash.
-          read -ra extras <<< "$EXTRA_PLUGINS"
+          # `read` stops at the first line feed, so each one becomes a space.
+          read -ra extras <<< "${EXTRA_PLUGINS//$'\n'/ }"
           for p in ${extras[@]+"${extras[@]}"}; do
             [[ -z "$p" ]] && continue
             plugins=$(printf '%s\n%s' "$plugins" "$p")
           done
 
-          read -ra markets <<< "$PLUGIN_MARKETPLACES"
+          read -ra markets <<< "${PLUGIN_MARKETPLACES//$'\n'/ }"
           for m in ${markets[@]+"${markets[@]}"}; do
             [[ -z "$m" ]] && continue
             repo=${m%@*}
