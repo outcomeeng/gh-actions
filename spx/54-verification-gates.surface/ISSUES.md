@@ -227,23 +227,3 @@ in text that others wrote, such as an update of vendored files.
 other address, or it holds no credential that is of use outside the run, for each
 supported agent. A check shows it in a real run, and a rule of this Node states
 it.
-
-## 9. No rule says how the verification host installs `spx`
-
-**Evidence:** No spec, Decision Record or Test in this repository says from which
-versions step `Install spx` of `.github/workflows/outcomeeng-verification.yml`
-builds and runs `spx`. `README.md` says of the input `spx_commit` only that it
-names the commit to build and install. On 2026-12-28, the step installed the
-packed `spx` through `npm install`, which looks up every dependency again within
-its version range. npm announced a release it could not deliver yet, and every
-review stopped. https://github.com/outcomeeng/gh-actions/pull/152 repairs the
-step, so that the lock file of `spx` alone names the versions.
-
-**Impact:** The next edit of the step can bring the open versions back, and no
-check of this repository notices. A review then runs code that nobody chose, or
-stops when some package publishes a broken release.
-
-**Settlement condition:** A rule of this Node, or of
-`spx/32-agent-invocation.substrate`, says that `spx` runs with the versions its
-lock file names and from a place outside the runner's temporary folder, and a
-Verifier has audited that rule.
