@@ -137,11 +137,11 @@ For a generic Claude Code review, use the same `pull_request` trigger shape and 
 
 ### Verification host
 
-`outcomeeng-verification.yml` is the host for skill-based verification runs and the one outcomeeng review surface. It checks out a caller-selected skill source ref, installs the selected adapter's native plugin, launches the selected CLI with a scrubbed process environment, and prompts the agent to run the selected skill command over the pull request's `<base>..<head>` scope. By default that is product-graph's `review run`, whose sealed Review run, approved or rejected, is the review gate's output; the host renders that run's review journal from the run token the command prints and adds no decision of its own. Claude Code accepts `ANTHROPIC_API_KEY` in `--bare` mode or `CLAUDE_CODE_OAUTH_TOKEN` without `--bare`. Codex accepts `CODEX_ACCESS_TOKEN` through `codex login --with-access-token`, stores the resulting subscription-authenticated state in a job-scoped `CODEX_HOME`, runs without the raw token in its environment, and deletes that state after the run.
+`outcomeeng-verification.yml` is the host for skill-based verification runs and the one outcomeeng review surface. It checks out the skill source at the ref the caller passes, or at `main` for a [beta-tester caller](#documented-exception-beta-tester-consumers), installs the selected adapter's native plugin, launches the selected CLI with a scrubbed process environment, and prompts the agent to run the selected skill command over the pull request's `<base>..<head>` scope. By default that is product-graph's `review run`, whose sealed Review run, approved or rejected, is the review gate's output; the host renders that run's review journal from the run token the command prints and adds no decision of its own. Claude Code accepts `ANTHROPIC_API_KEY` in `--bare` mode or `CLAUDE_CODE_OAUTH_TOKEN` without `--bare`. Codex accepts `CODEX_ACCESS_TOKEN` through `codex login --with-access-token`, stores the resulting subscription-authenticated state in a job-scoped `CODEX_HOME`, runs without the raw token in its environment, and deletes that state after the run.
 
-The host publishes the captured skill output and the review journal to the job summary, and a separate `post-verdict` job posts the rendered verdict of the sealed Review run to the pull request as one comment. After posting the rendered verdict comment, the host gates the pull-request check on the sealed Review run: only an `approved` run whose reviewed head matches the pull-request head passes the check, while a `rejected` or stale-head run fails the check with an actionable error. A review that seals no run fails the check and posts nothing.
+The host publishes the captured skill output and the review journal to the job summary, and a separate `post-verdict` job posts the rendered verdict of the sealed Review run to the pull request as one comment. After posting the rendered verdict comment, the host gates the pull-request check on the sealed Review run: only an `approved` run whose reviewed head matches the pull-request head passes the check, while a `rejected` or stale-head run fails the check with an actionable error. A review that seals no run, one that reaches its time limit included, fails the check and posts nothing; the error says that no verdict exists and names the commits of the skill and of `spx`. The job summary names both commits for every run that starts the agent.
 
-This repository's `.github/workflows/outcomeeng-verification-repo.yml` caller is intentionally branch-preview only. It passes `allow_branch_preview: true` and carries the required `# BETA TESTER:` marker, so maintainers can set `vars.OUTCOMEENG_VERIFICATION_SKILL_REF` to a skill branch while testing this workflow branch. Production callers must keep the workflow and skill refs SHA-pinned.
+This repository's `.github/workflows/outcomeeng-verification-repo.yml` caller is intentionally branch-preview only. It passes `allow_branch_preview: true` and carries the required `# BETA TESTER:` marker, so maintainers can set `vars.OUTCOMEENG_VERIFICATION_SKILL_REF` to a skill branch while testing this workflow branch. It calls the reusable by its local path, at the PR's merge ref, so it keeps the versions it passes. Production callers must keep the workflow and skill refs SHA-pinned.
 
 Verification callers must grant the reusable `contents: read` and `pull-requests: write` at the caller-workflow level; GitHub refuses to start the workflow when the caller grants less. The reusable narrows each job from that maximum: only the `post-verdict` job holds `pull-requests: write`, and the agent's job holds `contents: read` alone. The verification host runs the agent only when the PR author's repository permission is `admin`, `maintain`, or `write`, or when the author is a bot the caller names in [`trusted_bots`](#trusted-bots), protecting the agent credential and token quota from fork and read-only PRs.
 
@@ -199,7 +199,7 @@ The Claude-compatible variants are direct, self-contained reusables. They do not
 | `skill`                | `product-graph`      | Skill name to invoke, without a leading slash.                                                                                    |
 | `skill_command`        | `review run`         | Skill command the agent runs with the pull request's `<base>..<head>` scope. Empty = the scope alone.                             |
 | `skill_repository`     | `outcomeeng/plugins` | GitHub repository containing the plugin source.                                                                                   |
-| `ref`                  | required             | Skill source ref. Production callers pass a full commit SHA; branch refs require the beta-preview exception.                      |
+| `ref`                  | (empty)              | Skill source ref: a full commit SHA, or a branch in a beta preview. Required, unless the skill comes from `main`; see below.      |
 | `skill_path`           | (empty)              | Plugin directory at `ref`. Empty = `claude/product-graph` or `codex/product-graph` for `product-graph` only.                      |
 | `agent`                | `claude-code`        | Agent adapter. Supported values: `claude-code`, `codex`.                                                                          |
 | `model`                | (empty)              | Model id for the selected adapter. Empty = explicit verification default (`sonnet` for `claude-code`, `gpt-6.2-sol` for `codex`). |
@@ -207,10 +207,12 @@ The Claude-compatible variants are direct, self-contained reusables. They do not
 | `concurrency_suffix`   | (empty)              | Optional discriminator when one caller runs the same skill more than once on a PR.                                                |
 | `allow_branch_preview` | `false`              | Allows a same-repo beta caller with the marker comment to use a floating skill ref.                                               |
 | `trusted_bots`         | (empty)              | Bot logins, separated by whitespace or commas, whose same-repository PRs are verified. See [Trusted bots](#trusted-bots).         |
-| `spx_commit`           | Renovate-managed     | Full 40-character commit SHA of `outcomeeng/spx` to build and install.                                                            |
+| `spx_commit`           | Renovate-managed     | Full 40-character commit SHA of `outcomeeng/spx` to build and install. Set aside for a caller at `@main`; see below.              |
 | `claude_code_version`  | Renovate-managed     | Version of `@anthropic-ai/claude-code` to install.                                                                                |
 | `codex_version`        | Renovate-managed     | Version of `@openai/codex` to install when `agent` is `codex`.                                                                    |
 | `timeout_minutes`      | `"30"`               | Wall-clock budget for the verification skill run.                                                                                 |
+
+A caller at `@main` gets `spx` and the skill of `outcomeeng/plugins` from their `main` branches, whatever `ref` and `spx_commit` it passes. See [beta-tester consumers](#documented-exception-beta-tester-consumers).
 
 The three CLI pin defaults live in `.github/workflows/outcomeeng-verification.yml`, where Renovate keeps them current. The example caller template's fallbacks carry the same pins and move with them.
 
@@ -428,6 +430,14 @@ uses: outcomeeng/gh-actions/.github/workflows/outcomeeng.yml@main
 ```
 
 The example caller templates in this repository (`examples/caller-workflows/`) ship SHA-pinned by default — they target the production-consumer path. Beta-tester consumers should copy the template, then change the pin to `@main` with the marker comment above.
+
+On the verification host, `@main` covers our tools too. A run whose caller calls `outcomeeng-verification.yml@main` builds `spx` from the `main` branch of `outcomeeng/spx` and, where `skill_repository` is `outcomeeng/plugins`, takes the skill from the `main` branch of that repository:
+
+- The host sets aside the `ref` and `spx_commit` the caller passes. The job summary names each value other than `main` that it set aside, the default of `spx_commit` included.
+- A merge into `main` of `outcomeeng/spx` or `outcomeeng/plugins` reaches every such run at once, with no PR in this repository or in the caller's. `spx` and the skill run in the session that holds the agent credential.
+- `allow_branch_preview` and the marker change neither version. With another `skill_repository`, `ref` follows the same rules as for a caller at any other ref.
+
+To try a branch of the skill, call the host at a branch other than `main`, pass the skill branch as `ref`, set `allow_branch_preview: true`, and keep the `# BETA TESTER:` marker in the caller file. This works only for a PR from a branch of the same repository. Such a run builds the `spx_commit` the caller passes, or its default.
 
 ### Renovate keeps pins fresh
 
