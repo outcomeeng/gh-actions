@@ -2,7 +2,7 @@
 
 Three reusable workflows carry `Apply additional env` to validate and export
 caller-supplied JSON environment variables into `GITHUB_ENV`. Extracted-shell
-execution verifies all three copies are byte-identical, leave `GITHUB_ENV`
+execution verifies that all three copies leave `GITHUB_ENV`
 untouched on empty/empty-object inputs, fail closed on malformed or non-object
 JSON and invalid POSIX env var names, and emit heredoc-delimited records that
 preserve stringified and multiline values.
@@ -16,23 +16,12 @@ import string
 import pytest
 
 from gh_actions_testing.harnesses.additional_env import (
-    STEP_NAME,
     WORKFLOWS,
     apply_additional_env,
 )
 from gh_actions_testing.harnesses.github_commands import (
     parse_heredoc_records,
 )
-from gh_actions_testing.harnesses.workflow_steps import (
-    drifted_copies,
-)
-
-
-def test_every_copy_of_the_step_is_identical() -> None:
-    """All three copies of `Apply additional env` are byte-identical."""
-    drifted = drifted_copies(STEP_NAME, WORKFLOWS)
-
-    assert not drifted, f"Apply additional env drifted in {drifted}"
 
 
 @pytest.mark.parametrize("payload", ["", "{}", "{ }", "\n{\n}\n"])
@@ -122,12 +111,14 @@ OTHER_SIGNS = [chr(code) for code in range(128) if chr(code) not in WORD]
 
 @pytest.mark.parametrize("place", ["first", "inside", "last"])
 @pytest.mark.parametrize("sign", OTHER_SIGNS, ids=repr)
-def test_no_other_ascii_sign_stands_in_a_key(sign: str, place: str, tmp_path) -> None:
-    """One copy of the step; the others are shown to be the same."""
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_no_other_ascii_sign_stands_in_a_key(
+    workflow: str, sign: str, place: str, tmp_path
+) -> None:
     key = {"first": f"{sign}AB", "inside": f"A{sign}B", "last": f"AB{sign}"}[place]
 
     result, env_text = apply_additional_env(
-        WORKFLOWS[0], json.dumps({key: "value"}), tmp_path
+        workflow, json.dumps({key: "value"}), tmp_path
     )
 
     assert result.returncode == 1, f"accepted the key {key!r}"
@@ -159,9 +150,10 @@ def test_every_letter_digit_and_underscore_stands_in_a_key(
 
 
 @pytest.mark.parametrize("digit", string.digits)
-def test_no_digit_begins_a_key(digit: str, tmp_path) -> None:
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_no_digit_begins_a_key(workflow: str, digit: str, tmp_path) -> None:
     result, env_text = apply_additional_env(
-        WORKFLOWS[0], json.dumps({f"{digit}A": "value"}), tmp_path
+        workflow, json.dumps({f"{digit}A": "value"}), tmp_path
     )
 
     assert result.returncode == 1

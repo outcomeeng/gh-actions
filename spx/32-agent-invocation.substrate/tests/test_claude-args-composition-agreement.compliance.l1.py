@@ -1,10 +1,9 @@
 """Compliance evidence: `Compose claude_args` agrees across all workflows.
 
-Both mention workflows (`claude.yml`, `outcomeeng.yml`) carry byte-identical
-copies of `Compose claude_args`, while `claude-code-review.yml` agrees on
-whitespace-trimmed `MODEL`/`EXTRA_ARGS` composition and heredoc `GITHUB_OUTPUT`
-formatting while prepending `--allowed-tools "<allowlist>"` and warning on
-conflicting tool-allowlist inputs.
+`Compose claude_args` of every workflow trims `MODEL` and `EXTRA_ARGS`, joins
+them and writes a heredoc `GITHUB_OUTPUT` record. `claude-code-review.yml` also
+prepends `--allowed-tools "<allowlist>"` and warns on conflicting
+tool-allowlist inputs.
 """
 
 from __future__ import annotations
@@ -14,20 +13,9 @@ import pytest
 from gh_actions_testing.harnesses.claude_args import (
     MENTION_WORKFLOWS,
     REVIEW_WORKFLOW,
-    STEP_NAME,
     WORKFLOWS,
     compose_claude_args,
 )
-from gh_actions_testing.harnesses.workflow_steps import (
-    drifted_copies,
-)
-
-
-def test_mention_workflows_are_byte_identical() -> None:
-    """Mention workflows carry byte-identical copies of `Compose claude_args`."""
-    drifted = drifted_copies(STEP_NAME, MENTION_WORKFLOWS)
-
-    assert not drifted, f"Compose claude_args drifted in {drifted}"
 
 
 @pytest.mark.parametrize(

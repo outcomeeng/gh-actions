@@ -29,15 +29,11 @@ import pytest
 
 from gh_actions_testing.generators.near_values import near_values
 from gh_actions_testing.harnesses.plugin_derivation import (
-    PLUGIN_DERIVATION_STEP,
     WORKFLOWS,
     derive_plugins,
     enabled_plugins,
 )
-from gh_actions_testing.harnesses.workflow_steps import (
-    drifted_copies,
-    fixture_path,
-)
+from gh_actions_testing.harnesses.workflow_steps import fixture_path
 
 SPEC_TREE = "spec-tree@outcomeeng"
 PRODUCT_TREE = "product-tree@outcomeeng"
@@ -309,20 +305,6 @@ def test_same_name_plugins_of_another_marketplace_stay_as_listed(
     assert sorted(derived.plugins) == sorted(enabled_plugins(fixture)), (
         f"{workflow}: the derived list {derived.plugins} differs from the "
         f"enabled plugins {enabled_plugins(fixture)}"
-    )
-
-
-def test_every_copy_of_the_step_is_identical() -> None:
-    """The step's shell agrees across every workflow that carries it.
-
-    The step is duplicated so a consumer pins one self-contained file. Nothing
-    else establishes that a fix applied to one copy reached the others.
-    """
-    drifted = drifted_copies(PLUGIN_DERIVATION_STEP, WORKFLOWS)
-
-    assert not drifted, (
-        f"the step's shell differs in {drifted} from {WORKFLOWS[0]}, so a change "
-        "reached some workflows and not others"
     )
 
 

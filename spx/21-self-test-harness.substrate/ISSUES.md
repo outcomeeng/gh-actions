@@ -24,7 +24,7 @@ installs with `pip`.
 names each test file `test_<subject>.<evidence>.<level>.py`. The methodology
 admits the levels `l1`, `l2` and `l3` and leaves it to the product to define
 what each one means. No spec, Decision Record or guide of this product does.
-The product holds 17 test files named `l1` and one named `l2`. Ten of the `l1`
+The product holds 18 test files named `l1` and one named `l2`. Eleven of the `l1`
 files, those of `spx/32-agent-invocation.substrate` and
 `spx/32-security.substrate`, run extracted shell with `/bin/bash` over temporary
 files.

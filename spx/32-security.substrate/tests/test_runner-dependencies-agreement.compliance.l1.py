@@ -1,9 +1,8 @@
 """Compliance evidence: runner dependency checks agree across all workflows.
 
 All four reusable workflows declare a `Validate runner dependencies` step
-verifying `gh` and `jq` are available on `PATH`. Because each reusable ships as
-a self-contained file, extracted-shell execution proves all four copies stay
-byte-identical, pass when both tools are present, and exit non-zero naming
+verifying `gh` and `jq` are available on `PATH`. Extracted-shell execution proves
+that all four copies pass when both tools are present, and exit non-zero naming
 every missing tool on stderr when one or both are absent.
 """
 
@@ -15,7 +14,6 @@ import pytest
 
 from gh_actions_testing.harnesses.gh_stub import stage_command_stubs
 from gh_actions_testing.harnesses.workflow_steps import (
-    drifted_copies,
     read_step_shell,
     run_step_shell,
     step_carriers,
@@ -29,16 +27,6 @@ WORKFLOWS = step_carriers(
     "outcomeeng-verification.yml",
     "outcomeeng.yml",
 )
-
-
-def test_every_copy_of_the_step_is_identical() -> None:
-    """All four copies of the dependency validation step are byte-identical."""
-    drifted = drifted_copies(STEP_NAME, WORKFLOWS)
-
-    assert not drifted, (
-        f"the step's shell differs in {drifted} from {WORKFLOWS[0]}, so a change "
-        "reached some workflows and not others"
-    )
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)

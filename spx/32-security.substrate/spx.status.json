@@ -26,6 +26,9 @@
       "collaborator-permission-gate": {
         "verdict": "not-run"
       },
+      "copied-steps-agree": {
+        "verdict": "not-run"
+      },
       "full-sha-uses-pinning": {
         "verdict": "not-run"
       },

@@ -1,12 +1,11 @@
 """Compliance evidence: collaborator permission checks agree across workflows.
 
-Mention workflows (`claude.yml`, `outcomeeng.yml`) share `Check actor permission`
-byte-for-byte, while pull-request workflows (`claude-code-review.yml`,
-`outcomeeng-verification.yml`) share `Check PR author permission` differing only
-in notice wording. Extracted-shell execution with a mocked `gh` CLI proves all
-four fail closed on low/missing permissions, empty identities, and 404 responses,
-emit `authorized=true` only for `admin`/`maintain`/`write`, and propagate
-non-404 API errors without authorizing.
+Mention workflows (`claude.yml`, `outcomeeng.yml`) hold `Check actor permission`,
+and pull-request workflows (`claude-code-review.yml`,
+`outcomeeng-verification.yml`) hold `Check PR author permission`. Extracted-shell
+execution with a mocked `gh` CLI proves all four fail closed on low/missing
+permissions, empty identities, and 404 responses, emit `authorized=true` only for
+`admin`/`maintain`/`write`, and propagate non-404 API errors without authorizing.
 """
 
 from __future__ import annotations
@@ -20,39 +19,11 @@ from gh_actions_testing.harnesses.gh_stub import (
 )
 from gh_actions_testing.harnesses.permission_check import (
     ALL_CASES,
-    MENTION_STEP,
-    MENTION_WORKFLOWS,
-    PR_AUTHOR_STEP,
-    PR_AUTHOR_WORKFLOWS,
     check_permission,
-    without_notice_wording,
-)
-from gh_actions_testing.harnesses.workflow_steps import (
-    drifted_copies,
-    read_step_shell,
 )
 
 AUTHORIZED_PERMISSIONS = ("admin", "maintain", "write")
 UNAUTHORIZED_PERMISSIONS = ("read", "triage", "none", "")
-
-
-def test_mention_pair_is_byte_identical() -> None:
-    """Mention workflows carry byte-identical copies of `Check actor permission`."""
-    drifted = drifted_copies(MENTION_STEP, MENTION_WORKFLOWS)
-
-    assert not drifted, f"mention permission check drifted in {drifted}"
-
-
-def test_pr_author_pair_agrees_except_for_notice_wording() -> None:
-    """PR-author permission checks share identical logic differing only in wording."""
-    bodies = [
-        without_notice_wording(read_step_shell(workflow, PR_AUTHOR_STEP).body)
-        for workflow in PR_AUTHOR_WORKFLOWS
-    ]
-
-    assert len(set(bodies)) == 1, (
-        "PR-author permission gating diverged beyond notice/log wording"
-    )
 
 
 @pytest.mark.parametrize("permission", AUTHORIZED_PERMISSIONS)
@@ -127,10 +98,7 @@ def test_insufficient_or_empty_permissions_emit_notice_and_false(
     ],
     ids=repr,
 )
-@pytest.mark.parametrize(
-    ("workflow", "step_name", "identity_var"),
-    [ALL_CASES[0], ALL_CASES[-1]],
-)
+@pytest.mark.parametrize(("workflow", "step_name", "identity_var"), ALL_CASES)
 def test_word_that_only_resembles_a_permission_is_refused(
     workflow: str,
     step_name: str,
@@ -138,7 +106,7 @@ def test_word_that_only_resembles_a_permission_is_refused(
     permission: str,
     tmp_path,
 ) -> None:
-    """One workflow of each pair; the other one carries the same shell."""
+    """Only the three words themselves authorize, whole and in their letter case."""
     routes = {
         ("repos/acme/widget/collaborators/reader/permission", ".permission"): GhRoute(
             returncode=0, stdout=f"{permission}\n"
