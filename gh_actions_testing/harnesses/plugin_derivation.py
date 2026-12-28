@@ -9,6 +9,7 @@ nothing about what the derived list ought to hold.
 
 from __future__ import annotations
 
+import json
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,9 +18,20 @@ from gh_actions_testing.harnesses.github_commands import (
     parse_heredoc_records,
     read_file_commands,
 )
-from gh_actions_testing.harnesses.workflow_steps import read_step_shell, run_step_shell
+from gh_actions_testing.harnesses.workflow_steps import (
+    fixture_path,
+    read_step_shell,
+    run_step_shell,
+    step_carriers,
+)
 
 PLUGIN_DERIVATION_STEP = "Derive Claude plugins and marketplaces"
+WORKFLOWS = step_carriers(
+    PLUGIN_DERIVATION_STEP,
+    "claude-code-review.yml",
+    "claude.yml",
+    "outcomeeng.yml",
+)
 
 PLUGINS_OUTPUT = "plugins"
 
@@ -77,3 +89,9 @@ def derive_plugins(
         stderr=result.stderr,
         plugins=plugins,
     )
+
+
+def enabled_plugins(fixture: str) -> list[str]:
+    """The plugins a settings fixture enables, read from the fixture itself."""
+    payload = json.loads(fixture_path(fixture).read_text(encoding="utf-8"))
+    return [name for name, value in payload["enabledPlugins"].items() if value is True]

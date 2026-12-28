@@ -16,24 +16,17 @@ from gh_actions_testing.harnesses.workflow_steps import (
     drifted_copies,
     read_step_shell,
     run_step_shell,
-    workflows_carrying_step,
+    step_carriers,
 )
 
 STEP_NAME = "Validate runner dependencies"
-
-EXPECTED_WORKFLOWS = [
+WORKFLOWS = step_carriers(
+    STEP_NAME,
     "claude-code-review.yml",
     "claude.yml",
     "outcomeeng-verification.yml",
     "outcomeeng.yml",
-]
-
-WORKFLOWS = workflows_carrying_step(STEP_NAME)
-
-
-def test_step_is_carried_by_all_reusables() -> None:
-    """Every reusable workflow carries the dependency validation step."""
-    assert WORKFLOWS == EXPECTED_WORKFLOWS
+)
 
 
 def test_every_copy_of_the_step_is_identical() -> None:

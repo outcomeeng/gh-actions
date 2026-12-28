@@ -31,6 +31,11 @@ class Admission:
     process: subprocess.CompletedProcess[str]
     output_lines: list[str]
 
+    @property
+    def decision(self) -> tuple[int, list[str]]:
+        """The exit code with every line written, as one value to compare."""
+        return self.process.returncode, self.output_lines
+
 
 def admit(
     work_dir: Path,

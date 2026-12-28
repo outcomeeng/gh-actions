@@ -12,21 +12,15 @@ from pathlib import Path
 
 import pytest
 
-from gh_actions_testing.harnesses.near_values import near_values
+from gh_actions_testing.generators.near_values import near_values
 from gh_actions_testing.harnesses.trusted_bot_admission import (
-    Admission,
     PullRequest,
     admit,
 )
 
 RENOVATE = PullRequest(author="renovate[bot]", author_type="Bot")
-ADMITTED = ["authorized=true"]
-REFUSED = ["authorized=false"]
-
-
-def _assert_decision(admission: Admission, expected: list[str]) -> None:
-    assert admission.process.returncode == 0, admission.process.stderr
-    assert admission.output_lines == expected
+ADMITTED = (0, ["authorized=true"])
+REFUSED = (0, ["authorized=false"])
 
 
 @pytest.mark.parametrize(
@@ -56,7 +50,7 @@ def _assert_decision(admission: Admission, expected: list[str]) -> None:
 )
 def test_named_bot_is_admitted(trusted_bots: str, tmp_path: Path) -> None:
     """The list takes whitespace and commas between its entries."""
-    _assert_decision(admit(tmp_path, RENOVATE, trusted_bots=trusted_bots), ADMITTED)
+    assert admit(tmp_path, RENOVATE, trusted_bots=trusted_bots).decision == ADMITTED
 
 
 @pytest.mark.parametrize(
@@ -68,7 +62,7 @@ def test_bot_the_caller_does_not_name_is_refused(
     trusted_bots: str, tmp_path: Path
 ) -> None:
     """The default list is empty, and no bot passes it."""
-    _assert_decision(admit(tmp_path, RENOVATE, trusted_bots=trusted_bots), REFUSED)
+    assert admit(tmp_path, RENOVATE, trusted_bots=trusted_bots).decision == REFUSED
 
 
 @pytest.mark.parametrize(
@@ -92,7 +86,7 @@ def test_entry_that_only_resembles_the_login_is_refused(
     entry: str, tmp_path: Path
 ) -> None:
     """An entry is no glob, no prefix and no part of a login."""
-    _assert_decision(admit(tmp_path, RENOVATE, trusted_bots=entry), REFUSED)
+    assert admit(tmp_path, RENOVATE, trusted_bots=entry).decision == REFUSED
 
 
 def test_brackets_of_an_entry_match_no_other_login(tmp_path: Path) -> None:
@@ -100,7 +94,9 @@ def test_brackets_of_an_entry_match_no_other_login(tmp_path: Path) -> None:
     (tmp_path / "renovateb").touch()
     look_alike = PullRequest(author="renovateb", author_type="Bot")
 
-    _assert_decision(admit(tmp_path, look_alike, trusted_bots="renovate[bot]"), REFUSED)
+    assert (
+        admit(tmp_path, look_alike, trusted_bots="renovate[bot]")
+    ).decision == REFUSED
 
 
 @pytest.mark.parametrize("login", near_values("renovate[bot]").values(), ids=repr)
@@ -110,7 +106,9 @@ def test_login_that_only_resembles_an_entry_is_refused(
     """The login is compared whole and in its own letter case."""
     look_alike = PullRequest(author=login, author_type="Bot")
 
-    _assert_decision(admit(tmp_path, look_alike, trusted_bots="renovate[bot]"), REFUSED)
+    assert (
+        admit(tmp_path, look_alike, trusted_bots="renovate[bot]")
+    ).decision == REFUSED
 
 
 @pytest.mark.parametrize(
@@ -122,7 +120,7 @@ def test_named_login_that_is_no_bot_is_refused(
     """The list admits no person, whoever the caller writes into it."""
     person = PullRequest(author="alice", author_type=author_type)
 
-    _assert_decision(admit(tmp_path, person, trusted_bots="alice"), REFUSED)
+    assert admit(tmp_path, person, trusted_bots="alice").decision == REFUSED
 
 
 @pytest.mark.parametrize(
@@ -144,14 +142,14 @@ def test_named_bot_from_another_repository_is_refused(
         author="renovate[bot]", author_type="Bot", head_repo=head_repo
     )
 
-    _assert_decision(admit(tmp_path, foreign, trusted_bots="renovate[bot]"), REFUSED)
+    assert admit(tmp_path, foreign, trusted_bots="renovate[bot]").decision == REFUSED
 
 
 def test_missing_author_is_refused(tmp_path: Path) -> None:
     """An event without an author names nobody the list could hold."""
     nobody = PullRequest(author="", author_type="Bot")
 
-    _assert_decision(admit(tmp_path, nobody, trusted_bots="renovate[bot] ,"), REFUSED)
+    assert admit(tmp_path, nobody, trusted_bots="renovate[bot] ,").decision == REFUSED
 
 
 @pytest.mark.parametrize(
@@ -163,15 +161,14 @@ def test_only_the_word_true_carries_the_permission_over(
     """A missing or odd answer of the permission check admits nobody."""
     person = PullRequest(author="alice", author_type="User")
 
-    _assert_decision(
+    assert (
         admit(
             tmp_path,
             person,
             trusted_bots="",
             permission_authorized=permission_authorized,
-        ),
-        REFUSED,
-    )
+        )
+    ).decision == REFUSED
 
 
 @pytest.mark.parametrize("trusted_bots", ["", "renovate[bot]"])
@@ -182,12 +179,11 @@ def test_collaborator_stays_admitted(
     """The list takes nothing away from an author the permission check passed."""
     collaborator = PullRequest(author="alice", author_type="User", head_repo=head_repo)
 
-    _assert_decision(
+    assert (
         admit(
             tmp_path,
             collaborator,
             trusted_bots=trusted_bots,
             permission_authorized="true",
-        ),
-        ADMITTED,
-    )
+        )
+    ).decision == ADMITTED

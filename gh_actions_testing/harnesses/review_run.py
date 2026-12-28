@@ -16,6 +16,11 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from gh_actions_testing.generators.review_journals import (
+    BASE_SHA,
+    HEAD_SHA,
+    RUN_TOKEN,
+)
 from gh_actions_testing.harnesses.github_commands import (
     parse_github_file_commands,
     read_file_commands,
@@ -100,8 +105,27 @@ def resolve_sealed_run(
     )
 
 
+def resolve_run(
+    work_dir: Path,
+    journal: dict[str, object],
+    agent_output: str | None = f"Sealed review run token: {RUN_TOKEN}\n",
+) -> ResolvedRun:
+    """Execute the shipped step over the one run that `spx` knows, `RUN_TOKEN`."""
+    return resolve_sealed_run(
+        work_dir,
+        base=BASE_SHA,
+        head=HEAD_SHA,
+        agent_output=agent_output,
+        journals={RUN_TOKEN: journal},
+    )
+
+
 def gate_on_verdict(
-    *, verdict: str, head_ref: str, scope: str, reviewed_head: str
+    *,
+    verdict: str,
+    head_ref: str = HEAD_SHA,
+    scope: str = f"{BASE_SHA}..{HEAD_SHA}",
+    reviewed_head: str = HEAD_SHA,
 ) -> subprocess.CompletedProcess[str]:
     """Execute the shipped step that turns a posted verdict into the check's result."""
     return run_step_shell(

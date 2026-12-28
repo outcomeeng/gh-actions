@@ -14,40 +14,18 @@ import json
 
 import pytest
 
+from gh_actions_testing.harnesses.additional_env import (
+    STEP_NAME,
+    WORKFLOWS,
+    apply_additional_env,
+)
 from gh_actions_testing.harnesses.github_commands import (
     parse_heredoc_records,
-    read_file_commands,
     record_delimiters,
 )
 from gh_actions_testing.harnesses.workflow_steps import (
     drifted_copies,
-    read_step_shell,
-    run_step_shell,
-    workflows_carrying_step,
 )
-
-STEP_NAME = "Apply additional env"
-WORKFLOWS = workflows_carrying_step(STEP_NAME)
-
-
-def _run_apply_env(workflow: str, additional_env: str, tmp_path):
-    env_file = tmp_path / "github_env"
-    env_file.touch()
-    step = read_step_shell(workflow, STEP_NAME)
-    result = run_step_shell(
-        step,
-        {
-            "ADDITIONAL_ENV": additional_env,
-            "GITHUB_ENV": str(env_file),
-        },
-        working_directory=tmp_path,
-    )
-    return result, read_file_commands(env_file)
-
-
-def test_step_is_carried_by_expected_workflows() -> None:
-    """All three action-invoking reusables carry `Apply additional env`."""
-    assert WORKFLOWS == ["claude-code-review.yml", "claude.yml", "outcomeeng.yml"]
 
 
 def test_every_copy_of_the_step_is_identical() -> None:
@@ -63,7 +41,7 @@ def test_accepts_empty_or_empty_object_without_writing_github_env(
     workflow: str, payload: str, tmp_path
 ) -> None:
     """Empty `ADDITIONAL_ENV` and valid empty JSON objects exit `0` with no `GITHUB_ENV` writes."""
-    result, env_text = _run_apply_env(workflow, payload, tmp_path)
+    result, env_text = apply_additional_env(workflow, payload, tmp_path)
 
     assert result.returncode == 0, f"{workflow}: rejected {payload!r}\n{result.stderr}"
     assert env_text == ""
@@ -96,7 +74,7 @@ def test_rejects_malformed_or_non_object_json_without_writing_github_env(
     workflow: str, payload: str, tmp_path
 ) -> None:
     """Malformed or non-object JSON exits non-zero with no `GITHUB_ENV` writes."""
-    result, env_text = _run_apply_env(workflow, payload, tmp_path)
+    result, env_text = apply_additional_env(workflow, payload, tmp_path)
 
     assert result.returncode != 0, f"{workflow}: accepted invalid payload {payload!r}"
     assert "::error::" in result.stdout
@@ -130,7 +108,7 @@ def test_rejects_invalid_posix_env_var_keys_with_error_and_exit_one(
     """Keys failing `^[A-Za-z_][A-Za-z0-9_]*$` fail with `::error::` and exit `1`."""
     payload = json.dumps({bad_key: "value"})
 
-    result, env_text = _run_apply_env(workflow, payload, tmp_path)
+    result, env_text = apply_additional_env(workflow, payload, tmp_path)
 
     assert result.returncode == 1, f"{workflow}: accepted invalid key {bad_key!r}"
     [error] = [line for line in result.stdout.splitlines() if line.strip()]
@@ -143,7 +121,7 @@ def test_invalid_key_beside_valid_ones_writes_nothing(workflow: str, tmp_path) -
     """The valid keys before and after an invalid one are not exported either."""
     payload = json.dumps({"FIRST": "1", "SECOND\n": "2", "THIRD": "3"})
 
-    result, env_text = _run_apply_env(workflow, payload, tmp_path)
+    result, env_text = apply_additional_env(workflow, payload, tmp_path)
 
     assert result.returncode == 1
     assert "::error::" in result.stdout
@@ -158,7 +136,7 @@ def test_value_with_a_nul_is_refused_and_writes_nothing(
     """No environment variable can hold a NUL, so the value is not shortened."""
     payload = json.dumps({"BEFORE": "x", "VALUE": value})
 
-    result, env_text = _run_apply_env(workflow, payload, tmp_path)
+    result, env_text = apply_additional_env(workflow, payload, tmp_path)
 
     assert result.returncode != 0
     assert "::error::" in result.stdout
@@ -188,7 +166,7 @@ def test_value_is_exported_with_all_its_line_feeds(
     """A value arrives as it was passed, line feeds and blanks at its ends included."""
     payload = json.dumps({"BEFORE": "x", "VALUE": value, "AFTER": "y"})
 
-    result, env_text = _run_apply_env(workflow, payload, tmp_path)
+    result, env_text = apply_additional_env(workflow, payload, tmp_path)
 
     assert result.returncode == 0, f"{workflow}: failed\n{result.stderr}"
     assert parse_heredoc_records(env_text) == {
@@ -228,7 +206,7 @@ def test_exports_valid_keys_with_stringified_and_multiline_heredoc_records(
         }
     )
 
-    result, env_text = _run_apply_env(workflow, payload, tmp_path)
+    result, env_text = apply_additional_env(workflow, payload, tmp_path)
 
     assert result.returncode == 0, f"{workflow}: failed\n{result.stderr}"
     exported = parse_heredoc_records(env_text)
@@ -265,7 +243,7 @@ def test_two_runs_close_a_record_with_different_delimiters(
     for name in ("first", "second"):
         run_dir = tmp_path / name
         run_dir.mkdir()
-        _, env_text = _run_apply_env(workflow, '{"NAME": "value"}', run_dir)
+        _, env_text = apply_additional_env(workflow, '{"NAME": "value"}', run_dir)
         delimiters.append(record_delimiters(env_text)["NAME"])
 
     assert delimiters[0] != delimiters[1]

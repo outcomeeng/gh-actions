@@ -21,7 +21,7 @@ character, as a run killed while writing leaves it.
 
 The shell under test is read from the workflow file it ships in, so the evidence
 follows an edit to the shipped step. The workflows that invoke the agent action
-are named here, so one that loses the step fails the evidence.
+are named in the harness, so one that loses the step fails the evidence.
 """
 
 from __future__ import annotations
@@ -30,24 +30,16 @@ import json
 
 import pytest
 
-from gh_actions_testing.harnesses.near_values import near_values
+from gh_actions_testing.generators.near_values import near_values
+from gh_actions_testing.harnesses.agent_outcome import (
+    STEP_NAME,
+    WORKFLOWS,
+    verify_agent_run,
+)
 from gh_actions_testing.harnesses.workflow_steps import (
     drifted_copies,
     fixture_path,
-    read_step_shell,
-    run_step_shell,
-    workflows_carrying_step,
 )
-
-STEP_NAME = "Verify the agent run completed"
-
-WORKFLOWS = ["claude-code-review.yml", "claude.yml", "outcomeeng.yml"]
-
-
-def test_step_is_carried_by_every_agent_invoking_workflow() -> None:
-    """A workflow that loses or renames the step, or gains it, is noticed here."""
-    assert workflows_carrying_step(STEP_NAME) == WORKFLOWS
-
 
 PASSING_RECORDS = [
     ("execution_completed.json", "a completed run reporting no findings"),
@@ -70,13 +62,6 @@ REJECTED_RECORDS = [
 ]
 
 
-def _run(workflow: str, execution_file: str | None):
-    """Run the step on this record path, or without the variable for None."""
-    step = read_step_shell(workflow, STEP_NAME)
-    environment = {} if execution_file is None else {"EXECUTION_FILE": execution_file}
-    return run_step_shell(step, environment)
-
-
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 @pytest.mark.parametrize("fixture,condition", PASSING_RECORDS)
 def test_completed_run_passes(workflow: str, fixture: str, condition: str) -> None:
@@ -86,7 +71,7 @@ def test_completed_run_passes(workflow: str, fixture: str, condition: str) -> No
     carry, so a step that passes one and not the other has started reading
     findings — the boundary the check must never cross.
     """
-    result = _run(workflow, str(fixture_path(fixture)))
+    result = verify_agent_run(workflow, str(fixture_path(fixture)))
 
     assert result.returncode == 0, (
         f"{workflow}: rejected {condition} ({fixture})\n{result.stderr}"
@@ -97,7 +82,7 @@ def test_completed_run_passes(workflow: str, fixture: str, condition: str) -> No
 @pytest.mark.parametrize("fixture,condition", REJECTED_RECORDS)
 def test_incomplete_run_fails(workflow: str, fixture: str, condition: str) -> None:
     """Every record that does not show a completed run fails the job."""
-    result = _run(workflow, str(fixture_path(fixture)))
+    result = verify_agent_run(workflow, str(fixture_path(fixture)))
 
     assert result.returncode != 0, (
         f"{workflow}: accepted {condition} ({fixture}), so the check would report "
@@ -141,7 +126,7 @@ def test_file_that_is_not_one_record_fails(
     path = tmp_path / "claude-execution-output.json"
     path.write_text(record, encoding="utf-8")
 
-    result = _run(workflow, str(path))
+    result = verify_agent_run(workflow, str(path))
 
     assert result.returncode != 0, f"{workflow}: accepted {record!r}"
     assert "::error::" in result.stderr
@@ -159,7 +144,7 @@ def test_error_flag_other_than_false_fails(workflow: str, flag: str, tmp_path) -
         encoding="utf-8",
     )
 
-    result = _run(workflow, str(path))
+    result = verify_agent_run(workflow, str(path))
 
     assert result.returncode != 0, f"{workflow}: accepted is_error {flag}"
     assert "::error::" in result.stderr
@@ -179,7 +164,7 @@ def test_subtype_other_than_success_fails(
     entry = {"type": "result", "subtype": subtype, "is_error": False}
     path.write_text(json.dumps([entry]), encoding="utf-8")
 
-    result = _run(workflow, str(path))
+    result = verify_agent_run(workflow, str(path))
 
     assert result.returncode != 0, f"{workflow}: accepted the subtype {subtype!r}"
     assert "::error::" in result.stderr
@@ -199,7 +184,7 @@ def test_entry_of_another_type_is_no_result(
     entry = {"type": kind, "subtype": "success", "is_error": False}
     path.write_text(json.dumps([entry]), encoding="utf-8")
 
-    result = _run(workflow, str(path))
+    result = verify_agent_run(workflow, str(path))
 
     assert result.returncode != 0, f"{workflow}: took the type {kind!r} for a result"
     assert "carries no result entry" in result.stderr
@@ -214,7 +199,7 @@ def test_element_that_is_no_message_fails(
     path = tmp_path / "claude-execution-output.json"
     path.write_text(f"[{element}, {GOOD}]", encoding="utf-8")
 
-    result = _run(workflow, str(path))
+    result = verify_agent_run(workflow, str(path))
 
     assert result.returncode != 0, f"{workflow}: accepted the element {element}"
     assert "is not a JSON array of messages" in result.stderr
@@ -251,7 +236,7 @@ def test_failed_run_without_work_is_named_as_rejected_before_it_began(
     entry = {"type": "result", "subtype": "success", "is_error": True, **fields}
     path.write_text(json.dumps([entry]), encoding="utf-8")
 
-    result = _run(workflow, str(path))
+    result = verify_agent_run(workflow, str(path))
 
     assert result.returncode != 0
     assert "::error::The agent run reported an error" in result.stderr
@@ -275,7 +260,7 @@ def test_command_in_a_field_of_the_record_does_not_run(
     path = tmp_path / "claude-execution-output.json"
     path.write_text(json.dumps([entry]), encoding="utf-8")
 
-    result = _run(workflow, str(path))
+    result = verify_agent_run(workflow, str(path))
 
     assert not trace.exists(), f"{workflow}: ran the command in {field}"
     assert result.returncode != 0
@@ -288,7 +273,7 @@ def test_missing_error_flag_is_no_error(workflow: str, tmp_path) -> None:
     path = tmp_path / "claude-execution-output.json"
     path.write_text('[{"type": "result", "subtype": "success"}]', encoding="utf-8")
 
-    result = _run(workflow, str(path))
+    result = verify_agent_run(workflow, str(path))
 
     assert result.returncode == 0, result.stderr
 
@@ -310,13 +295,13 @@ def test_the_last_result_entry_decides(
         encoding="utf-8",
     )
 
-    assert (_run(workflow, str(path)).returncode == 0) is accepted
+    assert (verify_agent_run(workflow, str(path)).returncode == 0) is accepted
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_absent_record_fails(workflow: str, tmp_path) -> None:
     """A record the agent never wrote fails the job with an actionable message."""
-    result = _run(workflow, str(tmp_path / "claude-execution-output.json"))
+    result = verify_agent_run(workflow, str(tmp_path / "claude-execution-output.json"))
 
     assert result.returncode != 0, f"{workflow}: accepted an absent record"
     assert "::error::The agent wrote no execution record" in result.stderr, (
@@ -334,7 +319,7 @@ def test_unset_record_path_fails(workflow: str, execution_file: str | None) -> N
     facing an unset output should be pointed at the preceding step's log, not
     left with a bare non-zero exit.
     """
-    result = _run(workflow, execution_file)
+    result = verify_agent_run(workflow, execution_file)
 
     assert result.returncode != 0, f"{workflow}: accepted an empty record path"
     assert "::error::The agent wrote no execution record" in result.stderr, (
@@ -349,7 +334,7 @@ def test_unset_record_path_fails(workflow: str, execution_file: str | None) -> N
 )
 def test_record_without_a_result_is_named_as_such(workflow: str, fixture: str) -> None:
     """A run that ended before its result is not reported as a run that failed."""
-    result = _run(workflow, str(fixture_path(fixture)))
+    result = verify_agent_run(workflow, str(fixture_path(fixture)))
 
     assert result.returncode != 0
     [error] = [line for line in result.stderr.splitlines() if line.strip()]
@@ -368,7 +353,7 @@ def test_rejection_names_the_condition(
     something it did not establish; a rejection an operator cannot act on
     repeats that fault in a smaller way.
     """
-    result = _run(workflow, str(fixture_path(fixture)))
+    result = verify_agent_run(workflow, str(fixture_path(fixture)))
 
     assert "::error::" in result.stderr, (
         f"{workflow}: rejected {condition} ({fixture}) without an actionable "
