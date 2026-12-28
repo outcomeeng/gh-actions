@@ -95,9 +95,10 @@ Run repository-local product commands through `just` (for Python tests outside `
 
 ### Verification of a Changeset
 
-- Start a Review only when every rule the Changeset adds or changes in a spec or Decision Record has an Audit that is approved with zero findings on the words in the commit to be reviewed.
+- Start a Review only when the Audit of the Change's text has passed on the words in the commit to be reviewed, for each Assertion and each rule of a Decision Record that the Changeset adds or changes. It has passed when it is approved with zero findings, or when each of its findings is accepted. A Review that a push to an open pull request starts counts too. The text of a guide has no Audit.
 - `spx` judges nothing. It seals a run with an unaccepted fault as `rejected`, and that is right. Never seek an `approved` seal for such a run by renaming the finding, narrowing the scope, or repeating the run on the same text.
-- Repair the fault, or have somebody entitled to it accept it. Accepting is a judgment, recorded as an Override beside the rejected run. No Override sets aside a test.
+- Repair the fault, or ask for its acceptance. The Operator alone accepts a fault, through a question on their page. The acceptance is a judgment, recorded as an Override beside the rejected run, and the Handoff of the Change links it beside the run token. No Override sets aside a test.
+- An accepted finding of an Audit stands in for the zero findings this guide asks for elsewhere. A rejected Review still stops the merge.
 
 ### Integration and status
 
