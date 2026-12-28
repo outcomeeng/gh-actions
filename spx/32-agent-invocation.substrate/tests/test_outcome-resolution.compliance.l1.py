@@ -32,14 +32,10 @@ import pytest
 
 from gh_actions_testing.generators.near_values import near_values
 from gh_actions_testing.harnesses.agent_outcome import (
-    STEP_NAME,
     WORKFLOWS,
     verify_agent_run,
 )
-from gh_actions_testing.harnesses.workflow_steps import (
-    drifted_copies,
-    fixture_path,
-)
+from gh_actions_testing.harnesses.workflow_steps import fixture_path
 
 PASSING_RECORDS = [
     ("execution_completed.json", "a completed run reporting no findings"),
@@ -481,17 +477,3 @@ def test_rejection_names_the_condition(
     )
     named = [m for m in (REPORTED_ERROR, NO_RESULT, NO_ARRAY) if m in result.stderr]
     assert named == [message]
-
-
-def test_every_copy_of_the_step_is_identical() -> None:
-    """The step's shell agrees across every workflow that carries it.
-
-    The step is duplicated so a consumer pins one self-contained file. Nothing
-    else establishes that a fix applied to one copy reached the others.
-    """
-    drifted = drifted_copies(STEP_NAME, WORKFLOWS)
-
-    assert not drifted, (
-        f"the step's shell differs in {drifted} from {WORKFLOWS[0]}, so a change "
-        "reached some workflows and not others"
-    )

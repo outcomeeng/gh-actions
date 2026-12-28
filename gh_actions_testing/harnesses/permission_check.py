@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 
 from gh_actions_testing.harnesses.gh_stub import (
     GhRoute,
@@ -32,20 +31,6 @@ ALL_CASES = [
     *((workflow, MENTION_STEP, "ACTOR") for workflow in MENTION_WORKFLOWS),
     *((workflow, PR_AUTHOR_STEP, "PR_AUTHOR") for workflow in PR_AUTHOR_WORKFLOWS),
 ]
-
-
-def without_notice_wording(body: str) -> str:
-    """Normalize log/notice wording differences between PR-author permission checks."""
-    normalized = re.sub(
-        r"skipping (?:review|verification)(?: \([^)]*\))?",
-        "skipping <surface>",
-        body,
-    )
-    return re.sub(
-        r"(?: — review|; verification) authorized",
-        "<surface> authorized",
-        normalized,
-    )
 
 
 def check_permission(
