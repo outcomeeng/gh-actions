@@ -373,8 +373,9 @@ jobs:
       contents: read
     outputs:
       scope: ${{ steps.review-run.outputs.scope }}
-      verdict: ${{ steps.review-run.outputs.verdict }}
       reviewed_head: ${{ steps.review-run.outputs.reviewed_head }}
+      run_attempt: ${{ steps.review-run.outputs.run_attempt }}
+      verdict_artifact: ${{ steps.upload-verdict.outputs.artifact-id != '' && format('outcomeeng-review-verdict-{0}-attempt-{1}', inputs.skill, steps.review-run.outputs.run_attempt) || '' }}
     steps:
       - name: Validate spx commit
         env:
@@ -809,14 +810,16 @@ jobs:
           fi
 
       # The sealed review run is the agent run's result record, so a run that
-      # seals none fails the job. Emit the verdict and reviewed head here so
-      # post-verdict always posts the rendered comment before gating the check.
+      # seals none fails the job. Write the verdict to a file so it crosses to
+      # post-verdict unchanged at any size, without a job output or env limit.
       - name: Resolve sealed review run
         id: review-run
         if: inputs.skill_command == 'review run'
         env:
           BASE_REF: ${{ steps.diff-refs.outputs.base_ref }}
           HEAD_REF: ${{ steps.diff-refs.outputs.head_ref }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          VERDICT_FILE: ${{ runner.temp }}/outcomeeng-review-verdict.json
         run: |
           set -euo pipefail
           output="$RUNNER_TEMP/outcomeeng-verification-output.txt"
@@ -846,16 +849,26 @@ jobs:
           reviewed_head="${reviewed_head%.}"
 
           # The event log stays in the job summary; the verdict keeps every
-          # finding unchanged.
-          verdict=$(jq -c 'del(.events)' "$journal")
+          # finding unchanged and crosses to post-verdict in this file.
+          jq -c 'del(.events)' "$journal" > "$VERDICT_FILE"
           # The journal's head is text of the run, so it gets a delimiter that
           # keeps a line break in it from writing another output.
           delim="HEAD_${RANDOM}${RANDOM}${RANDOM}"
           {
             echo "scope=$scope"
-            echo "verdict=$verdict"
+            echo "run_attempt=$RUN_ATTEMPT"
             printf 'reviewed_head<<%s\n%s\n%s\n' "$delim" "$reviewed_head" "$delim"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Upload sealed review verdict
+        id: upload-verdict
+        if: inputs.skill_command == 'review run'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: outcomeeng-review-verdict-${{ inputs.skill }}-attempt-${{ steps.review-run.outputs.run_attempt }}
+          path: ${{ runner.temp }}/outcomeeng-review-verdict.json
+          if-no-files-found: error
+          overwrite: true
 
       - name: Clean up Codex adapter
         if: always() && inputs.agent == 'codex'
@@ -865,6 +878,35 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf "$CODEX_HOME" "$CODEX_TMPDIR"
+
+      - name: Publish verdict summary
+        if: always() && inputs.skill_command == 'review run'
+        env:
+          VERDICT_FILE: ${{ runner.temp }}/outcomeeng-review-verdict.json
+          ARTIFACT_NAME: outcomeeng-review-verdict-${{ inputs.skill }}-attempt-${{ steps.review-run.outputs.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [[ ! -s "$VERDICT_FILE" ]]; then
+            exit 0
+          fi
+          summary_file="$RUNNER_TEMP/outcomeeng-verdict-summary.md"
+          {
+            echo "## Sealed Review Verdict"
+            echo
+            echo '```json'
+            jq . "$VERDICT_FILE"
+            echo '```'
+          } > "$summary_file"
+          summary_bytes=$(wc -c < "$summary_file" | tr -d ' ')
+          if ((summary_bytes <= 1048576)); then
+            cat "$summary_file" >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## Sealed Review Verdict"
+              echo
+              echo "The formatted verdict (${summary_bytes} bytes) exceeds GitHub's 1 MiB step summary limit. Download the complete verdict from the \`$ARTIFACT_NAME\` artifact on this workflow run."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Publish job summary
         if: always()
@@ -876,6 +918,7 @@ jobs:
           PREVIEW_MODE: ${{ needs.validate-workflow.outputs.preview }}
         run: |
           set -euo pipefail
+          summary_file="$RUNNER_TEMP/outcomeeng-job-summary.md"
           {
             echo "## Outcome Engineering Verification"
             echo
@@ -896,34 +939,66 @@ jobs:
                 echo "[output truncated at 240 of $total_lines lines]"
               fi
               echo '```'
-              if [[ "$SKILL_COMMAND" == "review run" ]]; then
-                echo
-                echo "### Review journal"
-                echo
-                if [[ -s "$RUNNER_TEMP/outcomeeng-review-journal.json" ]]; then
-                  echo '```json'
-                  cat "$RUNNER_TEMP/outcomeeng-review-journal.json"
-                  echo '```'
-                else
-                  echo "No review journal was rendered."
-                fi
-              fi
             else
               echo '```text'
               echo "No verification output captured."
               echo '```'
             fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          } > "$summary_file"
+          if [[ "$SKILL_COMMAND" == "review run" && -f "$RUNNER_TEMP/outcomeeng-verification-output.txt" ]]; then
+            journal_section="$RUNNER_TEMP/outcomeeng-journal-summary.md"
+            {
+              echo
+              echo "### Review journal"
+              echo
+              if [[ -s "$RUNNER_TEMP/outcomeeng-review-journal.json" ]]; then
+                echo '```json'
+                cat "$RUNNER_TEMP/outcomeeng-review-journal.json"
+                echo '```'
+              else
+                echo "No review journal was rendered."
+              fi
+            } > "$journal_section"
+            base_bytes=$(wc -c < "$summary_file" | tr -d ' ')
+            journal_bytes=$(wc -c < "$journal_section" | tr -d ' ')
+            if ((base_bytes + journal_bytes <= 1048576)); then
+              cat "$journal_section" >> "$summary_file"
+            else
+              {
+                echo
+                echo "### Review journal"
+                echo
+                echo "The full review journal (${journal_bytes} bytes) exceeds GitHub's 1 MiB step summary limit; read the sealed verdict in the verdict summary or the uploaded verdict artifact."
+              } >> "$summary_file"
+            fi
+          fi
+          summary_bytes=$(wc -c < "$summary_file" | tr -d ' ')
+          if ((summary_bytes <= 1048576)); then
+            cat "$summary_file" >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## Outcome Engineering Verification"
+              echo
+              echo "The step output summary (${summary_bytes} bytes) exceeds GitHub's 1 MiB step summary limit."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   # Persistence is the host's own job: it alone holds `pull-requests: write`,
   # and the SPX_VERDICT_* sink contract exists only in its step environment.
   post-verdict:
     needs: run-verification
-    if: ${{ !cancelled() && needs.run-verification.outputs.verdict != '' }}
+    if: ${{ !cancelled() && needs.run-verification.outputs.verdict_artifact != '' }}
     runs-on: ${{ startsWith(inputs.runner, '[') && fromJSON(inputs.runner) || inputs.runner }}
     permissions:
       pull-requests: write
     steps:
+      - name: Download sealed review verdict
+        id: download-verdict
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.run-verification.outputs.verdict_artifact }}
+          path: ${{ runner.temp }}/outcomeeng-review-verdict
+
       - name: Post review verdict to the pull request
         env:
           SPX_VERDICT_SINK: pull-request
@@ -931,40 +1006,107 @@ jobs:
           SPX_VERDICT_PR: ${{ github.event.pull_request.number }}
           SPX_VERDICT_TOKEN: ${{ github.token }}
           SCOPE: ${{ needs.run-verification.outputs.scope }}
-          VERDICT: ${{ needs.run-verification.outputs.verdict }}
+          RUN_ATTEMPT: ${{ needs.run-verification.outputs.run_attempt }}
+          VERDICT_FILE: ${{ runner.temp }}/outcomeeng-review-verdict/outcomeeng-review-verdict.json
         run: |
           set -euo pipefail
+          if [[ -z "${VERDICT_FILE:-}" || ! -f "$VERDICT_FILE" ]]; then
+            echo "::error::The sealed review verdict file is missing."
+            exit 1
+          fi
           # The verdict crosses from the agent's job as data. Only a status
           # and a token of the expected shape leave the JSON block, and jq
           # re-serializes the block so no value can close its fence.
-          if ! jq -e '(.terminalStatus | test("^[a-z-]+$")) and (.runToken | test("^[0-9a-f_-]+$"))' <<< "$VERDICT" >/dev/null; then
+          if ! jq -es 'length == 1 and (.[0] | type == "object" and (.terminalStatus | type == "string" and test("\\A[a-z-]+\\z")) and (.runToken | type == "string" and test("\\A[0-9a-f_-]+\\z")))' "$VERDICT_FILE" >/dev/null 2>&1; then
             echo "::error::The review verdict carries no usable terminal status and run token."
             exit 1
           fi
-          status=$(jq -r '.terminalStatus' <<< "$VERDICT")
-          token=$(jq -r '.runToken' <<< "$VERDICT")
+          status=$(jq -r '.terminalStatus' "$VERDICT_FILE")
+          token=$(jq -r '.runToken' "$VERDICT_FILE")
+          total_findings=$(jq -r 'if (.findings | type) == "array" then (.findings | length) else 0 end' "$VERDICT_FILE")
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$RUN_ATTEMPT"
+          max_chars=65536
           body="$RUNNER_TEMP/outcomeeng-verification-verdict.md"
-          {
-            echo "## Outcome Engineering Verification"
-            echo
-            echo "- Review run: **$status**"
-            echo "- Run token: \`$token\`"
-            echo "- Scope: \`$SCOPE\`"
-            echo "- Journal: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo
-            echo '```json'
-            jq . <<< "$VERDICT"
-            echo '```'
-          } > "$body"
+
+          render_whole() {
+            {
+              echo "## Outcome Engineering Verification"
+              echo
+              echo "- Review run: **$status**"
+              echo "- Run token: \`$token\`"
+              echo "- Scope: \`$SCOPE\`"
+              echo "- Journal: $run_url"
+              echo
+              echo '```json'
+              jq . "$VERDICT_FILE"
+              echo '```'
+            } > "$body"
+          }
+
+          render_cut() {
+            local shown="$1"
+            {
+              echo "## Outcome Engineering Verification"
+              echo
+              echo "- Review run: **$status**"
+              echo "- Run token: \`$token\`"
+              echo "- Scope: \`$SCOPE\`"
+              echo "- Journal: $run_url"
+              echo "- Findings shown: $shown of $total_findings (remaining findings were omitted to fit the pull-request comment limit; see the complete verdict in $run_url)"
+              echo
+              echo '```json'
+              jq --argjson n "$shown" 'if (.findings | type) == "array" then .findings = .findings[:$n] else . end' "$VERDICT_FILE"
+              echo '```'
+            } > "$body"
+          }
+
+          render_smallest() {
+            {
+              echo "## Outcome Engineering Verification"
+              echo
+              echo "- Review run: **$status**"
+              echo "- Run token: \`$token\`"
+              echo "- Scope: \`$SCOPE\`"
+              echo "- Journal: $run_url"
+              echo "- Findings shown: 0 of $total_findings (the rendered verdict exceeds the pull-request comment limit even without findings; see the complete verdict in $run_url)"
+            } > "$body"
+          }
+
+          body_chars() {
+            jq -Rs 'length' "$body"
+          }
+
+          render_whole
+          if (($(body_chars) > max_chars)); then
+            render_cut 0
+            if (($(body_chars) > max_chars)); then
+              render_smallest
+            elif ((total_findings > 0)); then
+              lo=0
+              hi=$((total_findings - 1))
+              while ((lo < hi)); do
+                mid=$(((lo + hi + 1) / 2))
+                render_cut "$mid"
+                if (($(body_chars) <= max_chars)); then
+                  lo=$mid
+                else
+                  hi=$((mid - 1))
+                fi
+              done
+              render_cut "$lo"
+            fi
+          fi
+
           GH_TOKEN="$SPX_VERDICT_TOKEN" gh pr comment "$SPX_VERDICT_PR" --repo "$SPX_VERDICT_REPO" --body-file "$body"
           echo "Posted the review verdict to the $SPX_VERDICT_SINK sink $SPX_VERDICT_REPO#$SPX_VERDICT_PR"
 
       - name: Gate check on sealed review verdict
+        if: ${{ !cancelled() && steps.download-verdict.outcome == 'success' }}
         env:
           HEAD_REF: ${{ github.event.pull_request.head.sha }}
           SCOPE: ${{ needs.run-verification.outputs.scope }}
           REVIEWED_HEAD: ${{ needs.run-verification.outputs.reviewed_head }}
-          VERDICT: ${{ needs.run-verification.outputs.verdict }}
+          VERDICT_FILE: ${{ runner.temp }}/outcomeeng-review-verdict/outcomeeng-review-verdict.json
         run: |
           set -euo pipefail
           sanitize_cmd() {
@@ -974,18 +1116,19 @@ jobs:
             s="${s//$'\n'/%0A}"
             printf '%s' "$s"
           }
-          if ! jq -e 'type == "object"' <<< "$VERDICT" >/dev/null 2>&1; then
+          if [[ -z "${VERDICT_FILE:-}" || ! -f "$VERDICT_FILE" ]] || ! jq -es 'length == 1 and (.[0] | type == "object")' "$VERDICT_FILE" >/dev/null 2>&1; then
             echo "::error::The sealed review verdict is not a JSON object." >&2
             exit 1
           fi
           # The dot keeps a line feed at the end of a value from the command
-          # substitution, so that the comparisons below see the whole value.
-          status=$(jq -r '.terminalStatus // "" | tostring + "."' <<< "$VERDICT")
+          # substitution for error reporting; status and head equality are
+          # compared inside jq so a NUL byte is never dropped by bash.
+          status=$(jq -r '.terminalStatus // "" | tostring + "."' "$VERDICT_FILE")
           status="${status%.}"
-          token=$(jq -r '.runToken // ""' <<< "$VERDICT")
+          token=$(jq -r '.runToken // ""' "$VERDICT_FILE")
           reviewed_head="$REVIEWED_HEAD"
           if [[ -z "$reviewed_head" ]]; then
-            reviewed_head=$(jq -r '.headCommit // "" | tostring + "."' <<< "$VERDICT")
+            reviewed_head=$(jq -r '.headCommit // "" | tostring + "."' "$VERDICT_FILE")
             reviewed_head="${reviewed_head%.}"
           fi
           safe_head_ref=$(sanitize_cmd "$HEAD_REF")
@@ -993,15 +1136,20 @@ jobs:
           safe_token=$(sanitize_cmd "$token")
           safe_scope=$(sanitize_cmd "$SCOPE")
           safe_status=$(sanitize_cmd "$status")
-          if [[ -z "$HEAD_REF" || -z "$reviewed_head" ]]; then
+          if [[ -z "$HEAD_REF" ]] || { [[ -z "$REVIEWED_HEAD" ]] && ! jq -e '(.headCommit | type == "string") and (.headCommit | length > 0)' "$VERDICT_FILE" >/dev/null; }; then
             echo "::error::Cannot verify sealed review head against pull-request head (HEAD_REF='$safe_head_ref', reviewed_head='$safe_reviewed_head')." >&2
             exit 1
           fi
-          if [[ "$reviewed_head" != "$HEAD_REF" ]]; then
+          if [[ -n "$REVIEWED_HEAD" ]]; then
+            if [[ "$REVIEWED_HEAD" != "$HEAD_REF" ]]; then
+              echo "::error::The sealed review run $safe_token reviewed head $safe_reviewed_head, which does not match pull-request head $safe_head_ref." >&2
+              exit 1
+            fi
+          elif ! jq -e --arg head "$HEAD_REF" '.headCommit == $head' "$VERDICT_FILE" >/dev/null; then
             echo "::error::The sealed review run $safe_token reviewed head $safe_reviewed_head, which does not match pull-request head $safe_head_ref." >&2
             exit 1
           fi
-          if [[ "$status" != "approved" ]]; then
+          if ! jq -e '.terminalStatus == "approved"' "$VERDICT_FILE" >/dev/null; then
             echo "::error::The sealed review run $safe_token for $safe_scope finished with terminalStatus=$safe_status (expected approved)." >&2
             exit 1
           fi
