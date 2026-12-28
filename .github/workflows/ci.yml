@@ -7,7 +7,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, work/change-2132-trial-linux]
   pull_request:
     types: [opened, synchronize, reopened]
 
