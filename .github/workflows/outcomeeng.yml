@@ -452,7 +452,9 @@ jobs:
 
           # Only `false` and a missing flag say that the run reported no error.
           is_error=$(printf '%s' "$result" | jq -r 'has("is_error") and .is_error != false')
-          subtype=$(printf '%s' "$result" | jq -r '.subtype // ""')
+          # The dot keeps a line feed at the end from the command substitution.
+          subtype=$(printf '%s' "$result" | jq -r '.subtype // "" | tostring + "."')
+          subtype="${subtype%.}"
 
           if [[ "$is_error" == "true" || "$subtype" != "success" ]]; then
             printf '%s\n' "$result" | jq -r '
