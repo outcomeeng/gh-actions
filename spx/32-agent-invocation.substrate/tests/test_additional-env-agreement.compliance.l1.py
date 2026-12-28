@@ -114,6 +114,7 @@ def test_rejects_malformed_or_non_object_json_without_writing_github_env(
         "FOO\r",
         "FOO ",
         "FOO\u0000",
+        "FO\u0000O",
         "F\u00d6O",
     ],
 )
@@ -140,6 +141,21 @@ def test_invalid_key_beside_valid_ones_writes_nothing(workflow: str, tmp_path) -
     result, env_text = _run_apply_env(workflow, payload, tmp_path)
 
     assert result.returncode == 1
+    assert "::error::" in result.stdout
+    assert env_text == ""
+
+
+@pytest.mark.parametrize("value", ["\u0000", "one\u0000", "one\u0000two"])
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_value_with_a_nul_is_refused_and_writes_nothing(
+    workflow: str, value: str, tmp_path
+) -> None:
+    """No environment variable can hold a NUL, so the value is not shortened."""
+    payload = json.dumps({"BEFORE": "x", "VALUE": value})
+
+    result, env_text = _run_apply_env(workflow, payload, tmp_path)
+
+    assert result.returncode != 0
     assert "::error::" in result.stdout
     assert env_text == ""
 
