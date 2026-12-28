@@ -458,6 +458,12 @@ jobs:
             echo "::error::additional_env key $bad_key is not a valid env var name"
             exit 1
           fi
+          # No environment variable can hold a NUL, and the shell would drop it.
+          nul_key=$(echo "$ADDITIONAL_ENV" | jq -r 'first(to_entries[] | select(.value | tostring | explode | any(. == 0)) | .key)')
+          if [[ -n "$nul_key" ]]; then
+            echo "::error::additional_env value of $nul_key holds a NUL character"
+            exit 1
+          fi
           # Emit each key as a heredoc-delimited GITHUB_ENV record so multiline
           # values (JSON, cert material, etc.) survive unmangled. The dot keeps
           # the line feeds at a value's end from the command substitution.
