@@ -979,7 +979,11 @@ jobs:
                 echo
                 echo "### Review journal"
                 echo
-                echo "The full review journal with its event log (${journal_bytes} bytes) was omitted from this summary because it exceeds GitHub's 1 MiB step summary limit. The complete sealed verdict stands in the Sealed Review Verdict summary above or in the \`$ARTIFACT_NAME\` artifact on $run_url."
+                if [[ -n "$ARTIFACT_NAME" ]]; then
+                  echo "The full review journal with its event log (${journal_bytes} bytes) was omitted from this summary because it exceeds GitHub's 1 MiB step summary limit. The complete sealed verdict stands in the Sealed Review Verdict summary above or in the \`$ARTIFACT_NAME\` artifact on $run_url."
+                else
+                  echo "The full review journal with its event log (${journal_bytes} bytes) was omitted from this summary because it exceeds GitHub's 1 MiB step summary limit."
+                fi
               } >> "$summary_file"
             fi
           fi
@@ -990,7 +994,11 @@ jobs:
             {
               echo "## Outcome Engineering Verification"
               echo
-              echo "The verification output and journal summary (${summary_bytes} bytes) was omitted because it exceeds GitHub's 1 MiB step summary limit. The complete sealed verdict stands in the Sealed Review Verdict summary or in the \`$ARTIFACT_NAME\` artifact on $run_url."
+              if [[ -n "$ARTIFACT_NAME" ]]; then
+                echo "The verification output and journal summary (${summary_bytes} bytes) was omitted because it exceeds GitHub's 1 MiB step summary limit. The complete sealed verdict stands in the Sealed Review Verdict summary or in the \`$ARTIFACT_NAME\` artifact on $run_url."
+              else
+                echo "The verification output and journal summary (${summary_bytes} bytes) was omitted because it exceeds GitHub's 1 MiB step summary limit."
+              fi
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
