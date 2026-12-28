@@ -220,6 +220,65 @@ def test_element_that_is_no_message_fails(
     assert "is not a JSON array of messages" in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("fields", "hinted"),
+    [
+        ({"num_turns": 1, "total_cost_usd": 0}, True),
+        ({"num_turns": 0, "total_cost_usd": 0}, True),
+        ({"num_turns": 1, "total_cost_usd": 0.0}, True),
+        ({"num_turns": 1}, True),
+        ({"total_cost_usd": 0}, True),
+        ({}, True),
+        ({"num_turns": 2, "total_cost_usd": 0}, False),
+        ({"num_turns": 1.5, "total_cost_usd": 0}, False),
+        ({"num_turns": 1, "total_cost_usd": 0.01}, False),
+        ({"num_turns": 1, "total_cost_usd": 1}, False),
+        ({"num_turns": "1", "total_cost_usd": 0}, False),
+        ({"num_turns": True, "total_cost_usd": 0}, False),
+        ({"num_turns": [], "total_cost_usd": 0}, False),
+        ({"num_turns": 1, "total_cost_usd": "0"}, False),
+        ({"num_turns": 1, "total_cost_usd": True}, False),
+        ({"num_turns": 1, "total_cost_usd": []}, False),
+    ],
+    ids=repr,
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_failed_run_without_work_is_named_as_rejected_before_it_began(
+    workflow: str, fields: dict[str, object], hinted: bool, tmp_path
+) -> None:
+    """One turn at most and no cost, both as numbers, point to the credential."""
+    path = tmp_path / "claude-execution-output.json"
+    entry = {"type": "result", "subtype": "success", "is_error": True, **fields}
+    path.write_text(json.dumps([entry]), encoding="utf-8")
+
+    result = _run(workflow, str(path))
+
+    assert result.returncode != 0
+    assert "::error::The agent run reported an error" in result.stderr
+    assert ("rejected before it began" in result.stderr) is hinted
+
+
+@pytest.mark.parametrize(
+    "field", ["num_turns", "total_cost_usd", "is_error", "subtype"]
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_command_in_a_field_of_the_record_does_not_run(
+    workflow: str, field: str, tmp_path
+) -> None:
+    """The record is data, also where the step compares a number of it."""
+    trace = tmp_path / "trace"
+    entry = {"type": "result", "subtype": "success", "is_error": True}
+    entry |= {"num_turns": 1, "total_cost_usd": 0, field: f"a[$(touch {trace})0]"}
+    path = tmp_path / "claude-execution-output.json"
+    path.write_text(json.dumps([entry]), encoding="utf-8")
+
+    result = _run(workflow, str(path))
+
+    assert not trace.exists(), f"{workflow}: ran the command in {field}"
+    assert result.returncode != 0
+    assert "::error::" in result.stderr
+
+
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_missing_error_flag_is_no_error(workflow: str, tmp_path) -> None:
     """A result that carries no flag is judged by its subtype alone."""
