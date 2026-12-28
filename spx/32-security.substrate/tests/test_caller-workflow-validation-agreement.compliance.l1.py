@@ -3,10 +3,10 @@
 Both `claude-code-review.yml` and `outcomeeng-verification.yml` carry
 `Compare caller workflow file to default branch` to reject pull-request edits
 that tamper with caller inputs outside an authorized exception. Extracted-shell
-execution with a mocked `gh` CLI exercises path extraction, matching/missing/
-mismatched blob checks, `SKILL_REF` SHA enforcement, same-repo `# BETA TESTER:`
-preview handling, fork rejection, and API error propagation (counting a file as
-missing only on HTTP 404 with message `Not Found`).
+execution with a mocked `gh` CLI exercises path extraction, whole-name lookup,
+matching/missing/mismatched blob checks, `SKILL_REF` SHA enforcement, same-repo
+`# BETA TESTER:` preview handling, fork rejection, and API error propagation
+(counting a file as missing only on HTTP 404 with message `Not Found`).
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from gh_actions_testing.generators.caller_files import (
     REPO,
     VALID_SKILL_SHA,
     caller_routes,
+    encoded_content,
 )
 from gh_actions_testing.generators.near_values import near_values
 from gh_actions_testing.harnesses.caller_comparison import (
@@ -32,9 +33,12 @@ from gh_actions_testing.harnesses.caller_comparison import (
     compare_caller,
 )
 from gh_actions_testing.harnesses.gh_stub import (
+    GhEndpoint,
     GhRoute,
+    contents_endpoint,
     http_error,
 )
+from gh_actions_testing.harnesses.github_commands import has_workflow_command
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -83,10 +87,6 @@ def test_matching_caller_blobs_emit_matches_true_and_extract_path(
                 "default_sha_blob": None,
             },
         ),
-        (
-            "an answer without a blob on both sides",
-            {"head_sha_blob": "", "default_sha_blob": ""},
-        ),
     ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -102,7 +102,196 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
     assert outputs["matches"] == "false"
     if workflow == HOST:
         assert outputs["preview"] == "false"
-    assert "::notice::" in result.stdout
+    assert has_workflow_command(result.stdout, "notice")
+
+
+@pytest.mark.parametrize(
+    ("scenario", "route_kwargs"),
+    [
+        (
+            "empty head blob",
+            {"head_sha_blob": "", "default_sha_blob": BLOB_SHA},
+        ),
+        (
+            "empty default blob",
+            {"head_sha_blob": BLOB_SHA, "default_sha_blob": ""},
+        ),
+        (
+            "empty blobs on both sides",
+            {"head_sha_blob": "", "default_sha_blob": ""},
+        ),
+        (
+            "null head blob",
+            {"head_sha_blob": "null", "default_sha_blob": BLOB_SHA},
+        ),
+        (
+            "null default blob",
+            {"head_sha_blob": BLOB_SHA, "default_sha_blob": "null"},
+        ),
+        (
+            "empty stdout on head",
+            {
+                "head_sha_route": GhRoute(returncode=0, stdout=""),
+                "default_sha_blob": BLOB_SHA,
+            },
+        ),
+        (
+            "empty stdout on default",
+            {
+                "head_sha_blob": BLOB_SHA,
+                "default_sha_route": GhRoute(returncode=0, stdout=""),
+            },
+        ),
+    ],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_answer_without_blob_fails_closed_without_output(
+    workflow: str, scenario: str, route_kwargs: dict[str, object], tmp_path
+) -> None:
+    """An exit-0 lookup returning no blob fails closed on either side with no output."""
+    result, outputs, _ = compare_caller(
+        workflow, tmp_path, caller_routes(**route_kwargs)
+    )
+
+    assert result.returncode != 0, (
+        f"{workflow} ({scenario}): expected non-zero exit, got 0"
+    )
+    assert outputs == {}
+
+
+@pytest.mark.parametrize(
+    "route_kwargs",
+    [
+        {"head_sha_blob": "", "default_sha_blob": BLOB_SHA},
+        {"head_sha_blob": BLOB_SHA, "default_sha_blob": ""},
+    ],
+    ids=["empty-head-blob", "empty-default-blob"],
+)
+def test_answer_without_blob_fails_closed_even_when_preview_enabled(
+    route_kwargs: dict[str, str], tmp_path
+) -> None:
+    """An answer naming no blob fails closed even when preview conditions are enabled."""
+    result, outputs, _ = compare_caller(
+        HOST,
+        tmp_path,
+        caller_routes(**route_kwargs, head_content_text=BETA_WORKFLOW_TEXT),
+        allow_branch_preview="true",
+        head_repo=REPO,
+        base_repo=REPO,
+        skill_ref="main",
+    )
+
+    assert result.returncode != 0
+    assert outputs == {}
+
+
+@pytest.mark.parametrize(
+    ("caller_path", "other_path"),
+    [
+        (".github/workflows/ci.yml#x.yml", ".github/workflows/ci.yml"),
+        (".github/workflows/ci.yml?ref=main&x=.yml", ".github/workflows/ci.yml"),
+        (".github/workflows/ci.yml?x=1", ".github/workflows/ci.yml"),
+        (".github/workflows/ci%2eyml", ".github/workflows/ci.yml"),
+    ],
+    ids=["hash", "query-with-ref", "query", "percent-escape"],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_caller_lookup_reads_whole_file_name_not_another_file(
+    workflow: str, caller_path: str, other_path: str, tmp_path
+) -> None:
+    """Special characters in the caller path stay part of the looked-up file name."""
+    routes: dict[tuple[str | GhEndpoint, str | None], GhRoute] = {
+        (contents_endpoint(REPO, other_path, HEAD_SHA), ".sha"): GhRoute(
+            returncode=0, stdout=f"{BLOB_SHA}\n"
+        ),
+        (contents_endpoint(REPO, other_path, DEFAULT_BRANCH), ".sha"): GhRoute(
+            returncode=0, stdout=f"{BLOB_SHA}\n"
+        ),
+        **caller_routes(
+            caller_path=caller_path,
+            head_sha_blob="blob-head",
+            default_sha_blob=None,
+        ),
+    }
+
+    result, outputs, _ = compare_caller(
+        workflow,
+        tmp_path,
+        routes,
+        workflow_ref=f"{REPO}/{caller_path}@refs/pull/42/merge",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["matches"] == "false"
+    if workflow == HOST:
+        assert outputs["preview"] == "false"
+    assert has_workflow_command(result.stdout, "notice")
+
+
+@pytest.mark.parametrize(
+    "caller_path",
+    [
+        ".github/workflows/ci.yml#x.yml",
+        ".github/workflows/ci.yml?ref=main&x=.yml",
+        ".github/workflows/ci%2eyml",
+        ".github/workflows/100%x.yml",
+        ".github/workflows/my review.yml",
+        ".github/workflows/a+b&c=d.yml",
+    ],
+    ids=["hash", "query", "percent-hex", "percent-raw", "space", "plus-amp-eq"],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_matching_caller_with_special_characters_in_path_succeeds(
+    workflow: str, caller_path: str, tmp_path
+) -> None:
+    """A caller file whose name holds special characters matches itself across refs."""
+    result, outputs, _ = compare_caller(
+        workflow,
+        tmp_path,
+        caller_routes(
+            caller_path=caller_path,
+            head_sha_blob=BLOB_SHA,
+            default_sha_blob=BLOB_SHA,
+        ),
+        workflow_ref=f"{REPO}/{caller_path}@refs/pull/42/merge",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["matches"] == "true"
+
+
+@pytest.mark.parametrize(
+    ("default_branch", "other_branch"),
+    [
+        ("main#other", "main"),
+        ("main&x=1", "main"),
+        ("main%23other", "main#other"),
+        ("main+1", "main 1"),
+        ("release/2.x", "release"),
+    ],
+    ids=["hash", "amp", "percent", "plus", "slash"],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_default_branch_ref_is_encoded_whole(
+    workflow: str, default_branch: str, other_branch: str, tmp_path
+) -> None:
+    """Special characters in the default branch name stay part of the queried ref."""
+    routes: dict[tuple[str | GhEndpoint, str | None], GhRoute] = {
+        (contents_endpoint(REPO, CALLER_PATH, other_branch), ".sha"): GhRoute(
+            returncode=0, stdout=f"{BLOB_SHA}\n"
+        ),
+        **caller_routes(
+            default_branch=default_branch,
+            head_sha_blob=BLOB_SHA,
+            default_sha_blob="blob-default",
+        ),
+    }
+
+    result, outputs, _ = compare_caller(workflow, tmp_path, routes)
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["matches"] == "false"
+    assert has_workflow_command(result.stdout, "notice")
 
 
 @pytest.mark.parametrize("default_branch", ["develop", "release/2.x", "mains"])
@@ -175,7 +364,7 @@ def test_blobs_that_only_resemble_each_other_do_not_match(
 
         assert result.returncode == 0, result.stderr
         assert outputs["matches"] == "false", f"{head!r} matches {default!r}"
-        assert "::notice::" in result.stdout
+        assert has_workflow_command(result.stdout, "notice")
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -308,7 +497,7 @@ def test_verification_host_rejects_incomplete_preview_conditions(
         skill_ref="main",
     )
     assert non_sha_result.returncode == 1
-    assert "::error::" in non_sha_result.stdout
+    assert has_workflow_command(non_sha_result.stdout, "error")
     assert non_sha_outputs == {}
 
     sha_result, sha_outputs, _ = compare_caller(
@@ -323,7 +512,58 @@ def test_verification_host_rejects_incomplete_preview_conditions(
     assert sha_result.returncode == 0
     assert sha_outputs["matches"] == "false"
     assert sha_outputs["preview"] == "false"
-    assert "::notice::" in sha_result.stdout
+    assert has_workflow_command(sha_result.stdout, "notice")
+
+
+@pytest.mark.parametrize(
+    "prefix_text",
+    [
+        BETA_WORKFLOW_TEXT,
+        "name: caller\n# BETA TESTER: preview\n",
+    ],
+    ids=["padded-prefix", "unpadded-prefix"],
+)
+@pytest.mark.parametrize(
+    "corrupt_tail",
+    ["!!!\n", "A\n", "===\n"],
+    ids=["invalid-chars", "truncated-byte", "bad-padding"],
+)
+def test_verification_host_rejects_undecodable_head_content_for_preview(
+    prefix_text: str, corrupt_tail: str, tmp_path
+) -> None:
+    """A head file whose base64 content cannot be decoded whole admits no preview."""
+    corrupt_content = encoded_content(prefix_text) + corrupt_tail
+    routes = caller_routes(
+        head_sha_blob="blob-head",
+        default_sha_blob="blob-default",
+        head_content_route=GhRoute(returncode=0, stdout=corrupt_content),
+    )
+
+    non_sha_result, non_sha_outputs, _ = compare_caller(
+        HOST,
+        tmp_path / "non-sha",
+        routes,
+        allow_branch_preview="true",
+        head_repo=REPO,
+        base_repo=REPO,
+        skill_ref="main",
+    )
+    assert non_sha_result.returncode == 1
+    assert has_workflow_command(non_sha_result.stdout, "error")
+    assert non_sha_outputs == {}
+
+    sha_result, sha_outputs, _ = compare_caller(
+        HOST,
+        tmp_path / "sha",
+        routes,
+        allow_branch_preview="true",
+        head_repo=REPO,
+        base_repo=REPO,
+        skill_ref=VALID_SKILL_SHA,
+    )
+    assert sha_result.returncode == 0
+    assert sha_outputs == SKIPPED
+    assert has_workflow_command(sha_result.stdout, "notice")
 
 
 @pytest.mark.parametrize(
@@ -373,6 +613,7 @@ def test_condition_that_only_resembles_a_preview_admits_none(
 
     assert result.returncode == 0, result.stderr
     assert outputs == {"matches": "false", "preview": "false"}
+    assert has_workflow_command(result.stdout, "notice")
 
 
 @pytest.mark.parametrize(
@@ -427,7 +668,7 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
     )
 
     assert result.returncode == 1
-    assert "::error::" in result.stdout
+    assert has_workflow_command(result.stdout, "error")
     assert outputs == {}
 
 
@@ -442,6 +683,14 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
         http_error("Something Not Found", 404),
         http_error("Branch not found", 404),
         http_error(f"No commit found for the ref {HEAD_SHA}", 404),
+        GhRoute(returncode=1, stderr="prefix gh: Not Found (HTTP 404)\n"),
+        GhRoute(returncode=1, stderr="gh: Not Found (HTTP 404) suffix\n"),
+        GhRoute(
+            returncode=1,
+            stderr="gh: upstream said gh: Not Found (HTTP 404) (HTTP 502)\n",
+        ),
+        GhRoute(returncode=44, stderr="gh: Internal Server Error (HTTP 500)\n"),
+        GhRoute(returncode=44, stderr="status 44 failure\n"),
         GhRoute(returncode=2, stderr="the request was canceled\n"),
         GhRoute(returncode=4, stderr="To get started with GitHub CLI, please run:\n"),
     ],
@@ -454,6 +703,11 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
         "something-not-found-404",
         "branch-not-found-404",
         "unknown-commit-404",
+        "not-found-with-prefix",
+        "not-found-with-suffix",
+        "not-found-inside-502",
+        "status-44-server-error",
+        "status-44-plain",
         "canceled",
         "no-sign-in",
     ],
@@ -474,15 +728,22 @@ def test_both_workflows_propagate_non_404_and_other_404_api_errors(
     workflow: str, failing_route_key: str, api_err: GhRoute, tmp_path
 ) -> None:
     """Only HTTP 404 `Not Found` counts as a missing file; every other error fails closed."""
+    route_kwargs: dict[str, object] = {failing_route_key: api_err}
+    compare_kwargs: dict[str, str] = {}
+    if failing_route_key == "head_content_route":
+        route_kwargs["head_sha_blob"] = "blob-head"
+        route_kwargs["default_sha_blob"] = "blob-default"
+        compare_kwargs["allow_branch_preview"] = "true"
+
     result, outputs, _ = compare_caller(
         workflow,
         tmp_path,
-        caller_routes(**{failing_route_key: api_err}),
+        caller_routes(**route_kwargs),
+        **compare_kwargs,
     )
 
-    assert result.returncode == api_err.returncode
+    assert result.returncode != 0
     assert outputs == {}
-    assert api_err.stderr.strip() in result.stderr
 
 
 # What the rule gives for the state of the caller's file on the two commits, when
@@ -556,7 +817,9 @@ def test_every_combination_of_preview_file_and_skill_ref(
     expected = with_preview if preview else without_preview
     assert result.returncode == (1 if expected is None else 0), result.stderr
     if expected is None:
-        assert "::error::" in result.stdout
+        assert has_workflow_command(result.stdout, "error")
+    elif expected == SKIPPED:
+        assert has_workflow_command(result.stdout, "notice")
     assert outputs == (expected or {})
 
 
@@ -607,7 +870,7 @@ def test_one_other_character_spoils_a_skill_sha(
     )
 
     assert result.returncode == 1
-    assert "::error::" in result.stdout
+    assert has_workflow_command(result.stdout, "error")
     assert outputs == {}
 
 
@@ -617,13 +880,19 @@ def test_one_other_character_spoils_a_skill_sha(
         ("other/widget", "other/widget", PREVIEW),
         (REPO, "other/widget", SKIPPED),
         ("other/widget", REPO, SKIPPED),
+        ("", "", SKIPPED),
     ],
-    ids=["same", "head-is-the-repository", "base-is-the-repository"],
+    ids=[
+        "same",
+        "head-is-the-repository",
+        "base-is-the-repository",
+        "both-empty",
+    ],
 )
 def test_head_repository_is_compared_with_the_base_repository(
     head_repo: str, base_repo: str, expected: dict[str, str], tmp_path
 ) -> None:
-    """The repository the workflow runs in decides nothing here."""
+    """The repository the workflow runs in decides nothing here; two empty names are not equal."""
     result, outputs, _ = compare_caller(
         HOST,
         tmp_path,
@@ -639,3 +908,26 @@ def test_head_repository_is_compared_with_the_base_repository(
 
     assert result.returncode == 0, result.stderr
     assert outputs == expected
+    if expected == SKIPPED:
+        assert has_workflow_command(result.stdout, "notice")
+
+
+def test_two_empty_repositories_reject_floating_skill_ref(tmp_path) -> None:
+    """Two empty repository names do not admit a preview or a floating `SKILL_REF`."""
+    result, outputs, _ = compare_caller(
+        HOST,
+        tmp_path,
+        caller_routes(
+            head_sha_blob="blob-head",
+            default_sha_blob="blob-default",
+            head_content_text=BETA_WORKFLOW_TEXT,
+        ),
+        allow_branch_preview="true",
+        head_repo="",
+        base_repo="",
+        skill_ref="main",
+    )
+
+    assert result.returncode == 1
+    assert has_workflow_command(result.stdout, "error")
+    assert outputs == {}

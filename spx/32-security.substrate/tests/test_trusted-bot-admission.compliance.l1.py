@@ -145,6 +145,23 @@ def test_named_bot_from_another_repository_is_refused(
     assert admit(tmp_path, foreign, trusted_bots="renovate[bot]").decision == REFUSED
 
 
+def test_empty_repositories_do_not_count_as_the_same_repository(
+    tmp_path: Path,
+) -> None:
+    """Two empty repository names do not admit a bot."""
+    empty_repo_pr = PullRequest(author="renovate[bot]", author_type="Bot", head_repo="")
+
+    assert (
+        admit(
+            tmp_path,
+            empty_repo_pr,
+            trusted_bots="renovate[bot]",
+            base_repo="",
+        ).decision
+        == REFUSED
+    )
+
+
 def test_missing_author_is_refused(tmp_path: Path) -> None:
     """An event without an author names nobody the list could hold."""
     nobody = PullRequest(author="", author_type="Bot")

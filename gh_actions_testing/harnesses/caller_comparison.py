@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 
 from gh_actions_testing.generators.caller_files import (
     CALLER_PATH,
@@ -11,6 +12,7 @@ from gh_actions_testing.generators.caller_files import (
     VALID_SKILL_SHA,
 )
 from gh_actions_testing.harnesses.gh_stub import (
+    GhEndpoint,
     GhRoute,
     read_gh_calls,
     stage_gh_api_stub,
@@ -35,7 +37,7 @@ WORKFLOWS = step_carriers(STEP_NAME, *KNOWN)
 def compare_caller(
     workflow: str,
     tmp_path,
-    routes: dict[tuple[str, str | None], GhRoute],
+    routes: Mapping[tuple[str | GhEndpoint, str | None], GhRoute],
     *,
     allow_branch_preview: str = "false",
     head_repo: str = REPO,

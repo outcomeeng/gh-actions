@@ -4,8 +4,9 @@ Mention workflows (`claude.yml`, `outcomeeng.yml`) hold `Check actor permission`
 and pull-request workflows (`claude-code-review.yml`,
 `outcomeeng-verification.yml`) hold `Check PR author permission`. Extracted-shell
 execution with a mocked `gh` CLI proves all four fail closed on low/missing
-permissions, empty identities, and 404 responses, emit `authorized=true` only for
-`admin`/`maintain`/`write`, and propagate non-404 API errors without authorizing.
+permissions, empty identities, and HTTP 404 responses (whatever their message),
+emit `authorized=true` only for `admin`/`maintain`/`write`, and propagate
+non-404 API errors without authorizing.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from gh_actions_testing.harnesses.gh_stub import (
     GhRoute,
     http_error,
 )
+from gh_actions_testing.harnesses.github_commands import has_workflow_command
 from gh_actions_testing.harnesses.permission_check import (
     ALL_CASES,
     check_permission,
@@ -44,7 +46,7 @@ def test_authorized_permissions_emit_true(
         )
     }
 
-    result, outputs, _ = check_permission(
+    result, outputs, records, _ = check_permission(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
@@ -52,6 +54,7 @@ def test_authorized_permissions_emit_true(
         f"{workflow}: failed for {permission}\n{result.stderr}"
     )
     assert outputs.get("authorized") == "true"
+    assert records == [("authorized", "true")]
 
 
 @pytest.mark.parametrize("permission", UNAUTHORIZED_PERMISSIONS)
@@ -72,7 +75,7 @@ def test_insufficient_or_empty_permissions_emit_notice_and_false(
         )
     }
 
-    result, outputs, _ = check_permission(
+    result, outputs, records, _ = check_permission(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
@@ -80,7 +83,8 @@ def test_insufficient_or_empty_permissions_emit_notice_and_false(
         f"{workflow}: failed for {permission!r}\n{result.stderr}"
     )
     assert outputs.get("authorized") == "false"
-    assert "::notice::" in result.stdout
+    assert records == [("authorized", "false")]
+    assert has_workflow_command(result.stdout, "notice")
 
 
 @pytest.mark.parametrize(
@@ -113,13 +117,14 @@ def test_word_that_only_resembles_a_permission_is_refused(
         )
     }
 
-    result, outputs, _ = check_permission(
+    result, outputs, records, _ = check_permission(
         workflow, step_name, identity_var, "reader", tmp_path, routes
     )
 
     assert result.returncode == 0, result.stderr
     assert outputs == {"authorized": "false"}
-    assert "::notice::" in result.stdout
+    assert records == [("authorized", "false")]
+    assert has_workflow_command(result.stdout, "notice")
 
 
 @pytest.mark.parametrize(("workflow", "step_name", "identity_var"), ALL_CASES)
@@ -133,7 +138,7 @@ def test_empty_identity_emits_notice_and_false(
         )
     }
 
-    result, outputs, _ = check_permission(
+    result, outputs, records, _ = check_permission(
         workflow, step_name, identity_var, "", tmp_path, routes
     )
 
@@ -141,38 +146,50 @@ def test_empty_identity_emits_notice_and_false(
         f"{workflow}: failed on empty {identity_var}\n{result.stderr}"
     )
     assert outputs.get("authorized") == "false"
-    assert "::notice::" in result.stdout
+    assert records == [("authorized", "false")]
+    assert has_workflow_command(result.stdout, "notice")
 
 
 @pytest.mark.parametrize(
     "error",
     [
         http_error("Not Found", 404),
+        http_error("Copilot is not a user", 404),
+        http_error("renovate[bot] is not a user", 404),
+        http_error("User Not Found", 404),
         GhRoute(
             returncode=1,
-            stderr="gh: a first line\ngh: Not Found (HTTP 404)\ngh: a last line\n",
+            stderr="gh: a first line\ngh: Copilot is not a user (HTTP 404)\ngh: a last line\n",
         ),
         GhRoute(returncode=1, stdout="admin\n", stderr="gh: Not Found (HTTP 404)\n"),
     ],
-    ids=["alone", "among-other-lines", "beside-a-permission"],
+    ids=[
+        "not-found",
+        "copilot-not-a-user",
+        "bot-not-a-user",
+        "user-not-found",
+        "among-other-lines",
+        "beside-a-permission",
+    ],
 )
 @pytest.mark.parametrize(("workflow", "step_name", "identity_var"), ALL_CASES)
-def test_not_found_404_emits_notice_and_false(
+def test_any_404_api_error_emits_notice_and_false(
     workflow: str, step_name: str, identity_var: str, error: GhRoute, tmp_path
 ) -> None:
-    """A 404 `Not Found` collaborator lookup fails closed as `authorized=false` with notice."""
+    """Every HTTP 404 collaborator lookup fails closed as `authorized=false` with notice."""
     actor = "outsider"
     routes = {
         (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): error
     }
 
-    result, outputs, _ = check_permission(
+    result, outputs, records, _ = check_permission(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
     assert result.returncode == 0, f"{workflow}: failed on 404\n{result.stderr}"
     assert outputs.get("authorized") == "false"
-    assert "::notice::" in result.stdout
+    assert records == [("authorized", "false")]
+    assert has_workflow_command(result.stdout, "notice")
 
 
 @pytest.mark.parametrize(
@@ -187,7 +204,12 @@ def test_not_found_404_emits_notice_and_false(
         http_error("Upstream Not Found", 502),
         http_error("Not Found", 400),
         http_error("Not Found", 410),
-        http_error("User Not Found", 404),
+        GhRoute(returncode=1, stderr="prefix gh: Not Found (HTTP 404)\n"),
+        GhRoute(returncode=1, stderr="gh: Not Found (HTTP 404) suffix\n"),
+        GhRoute(
+            returncode=1,
+            stderr="gh: upstream said gh: Not Found (HTTP 404) (HTTP 502)\n",
+        ),
         GhRoute(returncode=1, stdout="admin\n", stderr="gh: Bad Gateway (HTTP 502)\n"),
     ],
     ids=[
@@ -200,7 +222,9 @@ def test_not_found_404_emits_notice_and_false(
         "not-found-in-another-error",
         "not-found-400",
         "not-found-410",
-        "other-message-404",
+        "not-found-with-prefix",
+        "not-found-with-suffix",
+        "not-found-inside-502",
         "error-beside-a-permission",
     ],
 )
@@ -212,34 +236,38 @@ def test_non_404_api_errors_exit_nonzero_without_authorizing(
     error: GhRoute,
     tmp_path,
 ) -> None:
-    """Any non-404 or non-Not-Found `gh api` error fails the step without authorizing."""
+    """Any non-404 `gh api` error fails the step without ever emitting `authorized=true`."""
     actor = "someone"
     routes = {
         (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): error
     }
 
-    result, outputs, _ = check_permission(
+    result, outputs, records, _ = check_permission(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
     assert result.returncode != 0
     assert outputs.get("authorized") != "true"
+    assert ("authorized", "true") not in records
 
 
+@pytest.mark.parametrize("actor", ["Copilot", "nobody"])
 @pytest.mark.parametrize(("workflow", "step_name", "identity_var"), ALL_CASES)
-def test_unknown_login_is_never_authorized(
-    workflow: str, step_name: str, identity_var: str, tmp_path
+def test_unknown_login_emits_notice_and_false(
+    workflow: str, step_name: str, identity_var: str, actor: str, tmp_path
 ) -> None:
-    """GitHub answers a login it does not know with a 404 of another wording."""
-    actor = "nobody"
+    """GitHub answers a non-user login with a 404, which skips cleanly so trusted bots can run."""
     routes = {
         (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): (
             http_error(f"{actor} is not a user", 404)
         )
     }
 
-    _, outputs, _ = check_permission(
+    result, outputs, records, _ = check_permission(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
-    assert outputs.get("authorized") != "true"
+    assert result.returncode == 0, f"{workflow}: failed for {actor}\n{result.stderr}"
+    assert outputs == {"authorized": "false"}
+    assert records == [("authorized", "false")]
+    assert has_workflow_command(result.stdout, "notice")

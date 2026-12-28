@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 
 from gh_actions_testing.harnesses.gh_stub import (
+    GhEndpoint,
     GhRoute,
     read_gh_calls,
     stage_gh_api_stub,
 )
 from gh_actions_testing.harnesses.github_commands import (
+    parse_github_file_command_records,
     parse_github_file_commands,
     read_file_commands,
 )
@@ -39,7 +42,7 @@ def check_permission(
     identity_var: str,
     identity_value: str,
     tmp_path,
-    routes: dict[tuple[str, str | None], GhRoute],
+    routes: Mapping[tuple[str | GhEndpoint, str | None], GhRoute],
 ):
     repo = "acme/widget"
     bin_dir, call_log = stage_gh_api_stub(tmp_path, routes)
@@ -55,5 +58,7 @@ def check_permission(
         "GITHUB_OUTPUT": str(output_file),
     }
     result = run_step_shell(step, env, working_directory=tmp_path)
-    outputs = parse_github_file_commands(read_file_commands(output_file))
-    return result, outputs, read_gh_calls(call_log)
+    raw = read_file_commands(output_file)
+    outputs = parse_github_file_commands(raw)
+    records = parse_github_file_command_records(raw)
+    return result, outputs, records, read_gh_calls(call_log)

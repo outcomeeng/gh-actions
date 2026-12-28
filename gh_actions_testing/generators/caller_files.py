@@ -5,7 +5,9 @@ from __future__ import annotations
 import base64
 
 from gh_actions_testing.harnesses.gh_stub import (
+    GhEndpoint,
     GhRoute,
+    contents_endpoint,
     http_error,
 )
 
@@ -38,12 +40,12 @@ def caller_routes(
     head_content_route: GhRoute | None = None,
     head_sha_route: GhRoute | None = None,
     default_sha_route: GhRoute | None = None,
-) -> dict[tuple[str, str | None], GhRoute]:
-    head_endpoint = f"repos/{REPO}/contents/{caller_path}?ref={HEAD_SHA}"
-    default_endpoint = f"repos/{REPO}/contents/{caller_path}?ref={default_branch}"
+) -> dict[tuple[str | GhEndpoint, str | None], GhRoute]:
+    head_endpoint = contents_endpoint(REPO, caller_path, HEAD_SHA)
+    default_endpoint = contents_endpoint(REPO, caller_path, default_branch)
     not_found = http_error("Not Found", 404)
 
-    routes: dict[tuple[str, str | None], GhRoute] = {
+    routes: dict[tuple[str | GhEndpoint, str | None], GhRoute] = {
         (f"repos/{REPO}", ".default_branch"): repo_route
         or GhRoute(returncode=0, stdout=f"{default_branch}\n"),
         (head_endpoint, ".content"): head_content_route

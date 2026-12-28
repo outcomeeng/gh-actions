@@ -8,6 +8,7 @@ import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import parse_qs
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,32 @@ class GhRoute:
     returncode: int = 0
     stdout: str = ""
     stderr: str = ""
+
+
+@dataclass(frozen=True)
+class GhEndpoint:
+    """Logical GitHub REST resource after URL parsing and percent-decoding."""
+
+    segments: tuple[str, ...]
+    query: tuple[tuple[str, str], ...] = ()
+
+
+def contents_endpoint(repo: str, path: str, ref: str | None = None) -> GhEndpoint:
+    """Build the logical Contents API resource for `path` in `repo` at `ref`."""
+    owner, name = repo.split("/", 1)
+    segments = ("repos", owner, name, "contents", *path.split("/"))
+    query = (("ref", ref),) if ref is not None else ()
+    return GhEndpoint(segments=segments, query=query)
+
+
+def _normalize_route_endpoint(endpoint: str | GhEndpoint) -> tuple[list[str], dict[str, str]]:
+    if isinstance(endpoint, GhEndpoint):
+        return list(endpoint.segments), dict(endpoint.query)
+    raw_path, _, raw_query = endpoint.partition("?")
+    segments = raw_path.split("/")
+    parsed = parse_qs(raw_query, keep_blank_values=True)
+    query = {key: vals[0] for key, vals in parsed.items()}
+    return segments, query
 
 
 def http_error(message: str, status: int) -> GhRoute:
@@ -44,34 +71,43 @@ def stage_command_stubs(bin_dir: Path, commands: Iterable[str]) -> Path:
 
 def stage_gh_api_stub(
     work_dir: Path,
-    routes: Mapping[tuple[str, str | None], GhRoute],
+    routes: Mapping[tuple[str | GhEndpoint, str | None], GhRoute],
 ) -> tuple[Path, Path]:
     """Stage a `gh` executable stub inside `work_dir/bin` backed by `routes`.
 
     Every `gh` invocation records its argument vector as JSONL to `call_log`,
     leaving the workflow step's own environment free of test-harness variables.
+    The stub parses the requested endpoint as GitHub's HTTP router does: strips
+    fragments, splits query parameters, percent-decodes path segments and query
+    values, and resolves an omitted `ref` on Contents endpoints to the
+    repository's default branch.
     """
     bin_dir = work_dir / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
     config_path = work_dir / "gh_routes.json"
     call_log = work_dir / "gh_calls.jsonl"
 
-    serialized = [
-        {
-            "endpoint": endpoint,
-            "jq": jq_expr,
-            "returncode": route.returncode,
-            "stdout": route.stdout,
-            "stderr": route.stderr,
-        }
-        for (endpoint, jq_expr), route in routes.items()
-    ]
+    serialized = []
+    for (endpoint, jq_expr), route in routes.items():
+        segments, query = _normalize_route_endpoint(endpoint)
+        serialized.append(
+            {
+                "segments": segments,
+                "query": query,
+                "jq": jq_expr,
+                "returncode": route.returncode,
+                "stdout": route.stdout,
+                "stderr": route.stderr,
+            }
+        )
     config_path.write_text(json.dumps(serialized), encoding="utf-8")
 
     stub_script = f"""#!{sys.executable}
 import json
+import re
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, unquote
 
 config_path = Path({str(config_path)!r})
 call_log = Path({str(call_log)!r})
@@ -91,20 +127,60 @@ if "--jq" in argv:
     if idx + 1 < len(argv):
         jq_expr = argv[idx + 1]
 
+before_frag = endpoint.split("#", 1)[0]
+if re.search(r"%(?![0-9A-Fa-f]{{2}})", before_frag):
+    sys.stderr.write(f'gh: parse "{{endpoint}}": invalid URL escape\\n')
+    sys.exit(1)
+if any(ch in before_frag for ch in " \\t\\r\\n"):
+    sys.stderr.write(f'gh: parse "{{endpoint}}": invalid character in URL\\n')
+    sys.exit(1)
+
+raw_path, _, raw_query = before_frag.partition("?")
+segments = [unquote(seg) for seg in raw_path.split("/")]
+parsed_qs = parse_qs(raw_query, keep_blank_values=True)
+query = {{key: vals[0] for key, vals in parsed_qs.items()}}
+
 routes = json.loads(config_path.read_text(encoding="utf-8"))
+is_contents = (
+    len(segments) >= 5 and segments[0] == "repos" and segments[3] == "contents"
+)
+if is_contents and "ref" not in query:
+    repo_segments = segments[:3]
+    for entry in routes:
+        if (
+            entry["segments"] == repo_segments
+            and entry["jq"] == ".default_branch"
+            and entry["returncode"] == 0
+        ):
+            default_branch = entry["stdout"].strip()
+            if default_branch:
+                query["ref"] = default_branch
+            break
+
+
+def matches_resource(entry):
+    if entry["segments"] != segments:
+        return False
+    if is_contents:
+        return entry["query"].get("ref") == query.get("ref")
+    return entry["query"] == query
+
+
 match = None
 for entry in routes:
-    if entry["endpoint"] == endpoint and entry["jq"] == jq_expr:
+    if matches_resource(entry) and entry["jq"] == jq_expr:
         match = entry
         break
 if match is None:
     for entry in routes:
-        if entry["endpoint"] == endpoint and entry["jq"] is None:
+        if matches_resource(entry) and entry["jq"] is None:
             match = entry
             break
 
 if match is None:
-    sys.stderr.write(f"unmatched gh api call: endpoint={{endpoint!r}} jq={{jq_expr!r}}\\n")
+    sys.stderr.write(
+        f"unmatched gh api call: endpoint={{endpoint!r}} segments={{segments!r}} query={{query!r}} jq={{jq_expr!r}}\\n"
+    )
     sys.exit(99)
 
 sys.stdout.write(match["stdout"])

@@ -15,6 +15,16 @@ STEP = "Admit trusted bot"
 BASE_REPO = "acme/widget"
 
 
+def _split_output_lines(text: str) -> list[str]:
+    """Split `GITHUB_OUTPUT` only on line feeds, keeping trailing carriage returns."""
+    if not text:
+        return []
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return lines
+
+
 @dataclass(frozen=True)
 class PullRequest:
     """What GitHub's event says about a pull request and its author."""
@@ -43,6 +53,7 @@ def admit(
     *,
     trusted_bots: str,
     permission_authorized: str = "false",
+    base_repo: str = BASE_REPO,
 ) -> Admission:
     """Execute the shipped step after a permission check that ended without an error."""
     github_output = work_dir / "github_output"
@@ -56,12 +67,12 @@ def admit(
             "PR_AUTHOR": pull_request.author,
             "PR_AUTHOR_TYPE": pull_request.author_type,
             "HEAD_REPO": pull_request.head_repo,
-            "REPO": BASE_REPO,
+            "REPO": base_repo,
             "TRUSTED_BOTS": trusted_bots,
         },
         working_directory=work_dir,
     )
     return Admission(
         process=process,
-        output_lines=read_file_commands(github_output).splitlines(),
+        output_lines=_split_output_lines(read_file_commands(github_output)),
     )
