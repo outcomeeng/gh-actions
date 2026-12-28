@@ -1,0 +1,107 @@
+# Trial for outcomeeng/changes#2132: what GitHub makes of a step that reaches its
+# time limit, and whether the fetch of `Install spx` takes the main branch. It
+# starts no agent and reads no secret. This file stays on its trial branch, and
+# the run is red on purpose, because the timed-out step fails its job.
+name: Trial step timeout
+
+on:
+  push:
+    branches: [work/change-2132-trial-timeout]
+
+permissions: {}
+
+jobs:
+  timeout:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reach the time limit
+        id: verify
+        timeout-minutes: ${{ fromJSON('1') }}
+        run: |
+          set -euo pipefail
+          (
+            echo "started"
+            sleep 600
+          ) | tee "$RUNNER_TEMP/output.txt"
+
+      - name: Same condition as Resolve sealed review run
+        id: review-run
+        if: ${{ !cancelled() && 'review run' == 'review run' && steps.verify.outcome != 'skipped' }}
+        env:
+          OUTCOME: ${{ steps.verify.outcome }}
+          CONCLUSION: ${{ steps.verify.conclusion }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          echo "second step ran: outcome=$OUTCOME conclusion=$CONCLUSION job=$JOB_STATUS"
+          echo "output of the first step: $(cat "$RUNNER_TEMP/output.txt")"
+          echo "::error::Trial error of the second step."
+          exit 1
+
+      - name: Report whether the second step ran
+        if: always()
+        env:
+          FIRST: ${{ steps.verify.outcome }}
+          SECOND: ${{ steps.review-run.outcome }}
+          CANCELLED: ${{ cancelled() }}
+        run: |
+          set -euo pipefail
+          echo "first=$FIRST second=$SECOND cancelled=$CANCELLED"
+
+  skipped:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail before the agent would start
+        run: exit 1
+
+      - name: Agent step that never starts
+        id: verify
+        run: echo "must not run"
+
+      - name: Same condition as Resolve sealed review run
+        id: review-run
+        if: ${{ !cancelled() && 'review run' == 'review run' && steps.verify.outcome != 'skipped' }}
+        run: echo "must not run"
+
+      - name: Report whether the second step ran
+        if: always()
+        env:
+          FIRST: ${{ steps.verify.outcome }}
+          SECOND: ${{ steps.review-run.outcome }}
+        run: |
+          set -euo pipefail
+          echo "first=$FIRST second=$SECOND"
+
+  fetch-spx:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch spx as Install spx does
+        id: spx
+        env:
+          SPX_REF: main
+          SPX_FROM_MAIN: "true"
+          SPX_BUILD_ROOT: ${{ runner.temp }}/spx-build
+        run: |
+          set -euo pipefail
+          # The full name keeps a tag named main from being taken for the branch.
+          if [[ "$SPX_FROM_MAIN" == "true" ]]; then
+            SPX_REF=refs/heads/main
+          fi
+          rm -rf "$SPX_BUILD_ROOT"
+          mkdir -p "$SPX_BUILD_ROOT/package"
+          git init "$SPX_BUILD_ROOT/source"
+          cd "$SPX_BUILD_ROOT/source"
+          git remote add origin "https://github.com/outcomeeng/spx.git"
+          git fetch --depth=1 origin "$SPX_REF"
+          git checkout --detach FETCH_HEAD
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Compare with the main branch
+        env:
+          COMMIT: ${{ steps.spx.outputs.commit }}
+        run: |
+          set -euo pipefail
+          main=$(git ls-remote https://github.com/outcomeeng/spx.git refs/heads/main | cut -f1)
+          echo "fetched=$COMMIT main=$main"
+          [[ "$COMMIT" == "$main" ]]
