@@ -24,10 +24,11 @@ installs with `pip`.
 names each test file `test_<subject>.<evidence>.<level>.py`. The methodology
 admits the levels `l1`, `l2` and `l3` and leaves it to the product to define
 what each one means. No spec, Decision Record or guide of this product does.
-The product holds 18 test files named `l1` and one named `l2`. Eleven of the `l1`
-files, those of `spx/32-agent-invocation.substrate` and
-`spx/32-security.substrate`, run extracted shell with `/bin/bash` over temporary
-files.
+The test files carry a level all the same. For example,
+`spx/32-security.substrate/tests/test_trusted-bot-admission.compliance.l1.py`
+runs extracted shell with `/bin/bash` over temporary files and is named `l1`, and
+`spx/76-distribution.surface/tests/test_caller-manifest-and-sha-error-paths.property.l2.py`
+runs Python of `gh_actions` over temporary files and is named `l2`.
 
 **Impact:** Nobody can tell from this product's own records whether a test
 carries the right level, so two audits of one file can judge its name
