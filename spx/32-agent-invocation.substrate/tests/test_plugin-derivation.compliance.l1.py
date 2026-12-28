@@ -31,6 +31,7 @@ from gh_actions_testing.harnesses.github_commands import (
     read_file_commands,
     record_delimiters,
 )
+from gh_actions_testing.harnesses.near_values import near_values
 from gh_actions_testing.harnesses.plugin_derivation import (
     PLUGIN_DERIVATION_STEP,
     DerivedPlugins,
@@ -69,7 +70,7 @@ RETIRED_EXTRA_PLUGINS = (
 def _enabled(fixture: str) -> list[str]:
     """The plugins a settings fixture enables, read from the fixture itself."""
     payload = json.loads(fixture_path(fixture).read_text(encoding="utf-8"))
-    return [name for name, enabled in payload["enabledPlugins"].items() if enabled]
+    return [name for name, value in payload["enabledPlugins"].items() if value is True]
 
 
 def _assert_retired_replaced(derived: DerivedPlugins) -> None:
@@ -171,15 +172,75 @@ def test_extra_plugins_join_the_enabled_ones(workflow: str, tmp_path) -> None:
     assert sorted(derived.plugins) == sorted([*_enabled(fixture), "lint@acme"])
 
 
+@pytest.mark.parametrize(
+    "value",
+    [False, None, 0, 1, "", "true", "yes", "false", [], [True], {}, {"enabled": True}],
+    ids=repr,
+)
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_settings_count_only_when_the_caller_opts_in(workflow: str, tmp_path) -> None:
-    """With `use_project_plugins` off, the caller's own entries are the whole list."""
+def test_entry_is_enabled_by_true_alone(workflow: str, value: object, tmp_path) -> None:
+    """No other value enables a plugin, be it a retired one or not."""
+    settings = tmp_path / "settings.json"
+    entries = {SPEC_TREE: value, "lint@acme": value, "prose@acme": True}
+    settings.write_text(json.dumps({"enabledPlugins": entries}), encoding="utf-8")
+
+    derived = derive_plugins(workflow, tmp_path, settings)
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert derived.plugins == ("prose@acme",)
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [[SPEC_TREE], SPEC_TREE, 1, True],
+    ids=["array", "text", "number", "true"],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_entries_that_are_no_object_enable_nothing_and_are_named(
+    workflow: str, entries: object, tmp_path
+) -> None:
+    """The step says that it ignores such entries, and keeps the caller's own."""
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"enabledPlugins": entries}), encoding="utf-8")
+
+    derived = derive_plugins(workflow, tmp_path, settings, extra_plugins="lint@acme")
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert derived.plugins == ("lint@acme",)
+    assert "::warning::" in derived.stderr
+
+
+@pytest.mark.parametrize("retired", RETIRED)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_id_that_only_resembles_a_retired_one_stays(
+    workflow: str, retired: str, tmp_path
+) -> None:
+    """A retired id is replaced only as a whole and in its own letter case."""
+    # Blanks separate the entries, so none can stand at the end of one.
+    near = near_values(
+        retired, without=("blank-before", "blank-after", "line-feed-after")
+    ).values()
+
+    derived = derive_plugins(workflow, tmp_path, None, extra_plugins=" ".join(near))
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert sorted(derived.plugins) == sorted(near)
+
+
+@pytest.mark.parametrize(
+    "switch", ["false", "", "1", "yes", *near_values("true").values()], ids=repr
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_settings_count_only_when_the_caller_opts_in(
+    workflow: str, switch: str, tmp_path
+) -> None:
+    """Without the word `true`, the caller's own entries are the whole list."""
     derived = derive_plugins(
         workflow,
         tmp_path,
         fixture_path("consumer_settings_retired_plugins.json"),
         extra_plugins=f"lint@acme {SPEC_TREE}",
-        use_project_plugins="false",
+        use_project_plugins=switch,
     )
 
     assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"

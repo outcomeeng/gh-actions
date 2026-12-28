@@ -11,6 +11,7 @@ from gh_actions_testing.harnesses.github_commands import (
     read_file_commands,
     record_delimiters,
 )
+from gh_actions_testing.harnesses.near_values import near_values
 from gh_actions_testing.harnesses.workflow_steps import (
     read_step_shell,
     run_step_shell,
@@ -48,6 +49,7 @@ def _run(tmp_path: Path, *, agent: str, model: str):
         ("claude-code", "a\nother=1", "a\nother=1"),
         ("claude-code", "a\r\nb", "a\r\nb"),
         ("claude-code", "a  b", "a  b"),
+        ("codex", "\r\n\v\f o4 \v\f\r\n", "o4"),
         ("unknown-agent", "some-model", "some-model"),
     ],
 )
@@ -59,8 +61,20 @@ def test_verification_model_resolution(
     assert output == {"model": expected}
 
 
-def test_unsupported_agent_with_empty_model_fails_closed(tmp_path: Path) -> None:
-    result, output = _run(tmp_path, agent="unknown-agent", model="")
+@pytest.mark.parametrize(
+    "agent",
+    [
+        "unknown-agent",
+        "",
+        *near_values("claude-code").values(),
+        *near_values("codex").values(),
+    ],
+    ids=repr,
+)
+def test_unsupported_agent_with_empty_model_fails_closed(
+    agent: str, tmp_path: Path
+) -> None:
+    result, output = _run(tmp_path, agent=agent, model="")
     assert result.returncode != 0
     assert output == {}
     assert "::error::" in result.stderr

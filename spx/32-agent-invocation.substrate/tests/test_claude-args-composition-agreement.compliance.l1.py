@@ -81,6 +81,11 @@ def test_mention_workflows_are_byte_identical() -> None:
         ("  claude-opus-4-7 \n", "", "--model claude-opus-4-7"),
         ("  \t ", "  --max-turns 20  ", "--max-turns 20"),
         (
+            "\r\n\v\f sonnet \v\f\r\n",
+            "\r\n\v\f --debug  --x\r\n--y \v\f\r\n",
+            "--model sonnet --debug  --x\r\n--y",
+        ),
+        (
             "  claude-opus-4-7\n",
             "\t --max-turns 20 --debug  ",
             "--model claude-opus-4-7 --max-turns 20 --debug",
@@ -193,3 +198,25 @@ def test_two_runs_close_the_record_with_different_delimiters(
         delimiters.append(record_delimiters(written)["args"])
 
     assert delimiters[0] != delimiters[1]
+
+
+@pytest.mark.parametrize(
+    "extra_args",
+    [
+        "--disallowed-tools Bash",
+        "--disallowedTools Bash",
+        "--allowed tools",
+        "--ALLOWED-TOOLS Read",
+        "-allowed-tools Read",
+        "allowedTools",
+    ],
+)
+def test_review_workflow_does_not_warn_about_similar_arguments(
+    extra_args: str, tmp_path
+) -> None:
+    """Only the two spellings of the flag itself touch the composed allowlist."""
+    result, outputs, _ = _run_compose(REVIEW_WORKFLOW, tmp_path, extra_args=extra_args)
+
+    assert result.returncode == 0, result.stderr
+    assert outputs["args"].endswith(f" {extra_args}")
+    assert "::warning::" not in result.stdout

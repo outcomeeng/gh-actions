@@ -176,6 +176,9 @@ def test_value_with_a_nul_is_refused_and_writes_nothing(
         "one\u2028two\n",
         "  one  ",
         "one\\ntwo",
+        ".",
+        "one..",
+        "one\u0001two\u007f",
     ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -212,6 +215,16 @@ def test_exports_valid_keys_with_stringified_and_multiline_heredoc_records(
             "_LEADING_1": "ok",
             "CERT_PEM": "-----BEGIN CERT-----\nline-one\nline-two\n-----END CERT-----",
             "NESTED_JSON": '{"k": [1, 2]}',
+            "OBJECT": {"k": [1, {"n": None}], "t": "a b"},
+            "EMPTY_OBJECT": {},
+            "ARRAY": ["x", 1, True],
+            "EMPTY_ARRAY": [],
+            "ZERO": 0,
+            "NEGATIVE": -5,
+            "lower_case": "ok",
+            "a": "ok",
+            "_": "ok",
+            "Z9": "ok",
         }
     )
 
@@ -230,6 +243,16 @@ def test_exports_valid_keys_with_stringified_and_multiline_heredoc_records(
         "_LEADING_1": "ok",
         "CERT_PEM": "-----BEGIN CERT-----\nline-one\nline-two\n-----END CERT-----",
         "NESTED_JSON": '{"k": [1, 2]}',
+        "OBJECT": '{"k":[1,{"n":null}],"t":"a b"}',
+        "EMPTY_OBJECT": "{}",
+        "ARRAY": '["x",1,true]',
+        "EMPTY_ARRAY": "[]",
+        "ZERO": "0",
+        "NEGATIVE": "-5",
+        "lower_case": "ok",
+        "a": "ok",
+        "_": "ok",
+        "Z9": "ok",
     }
 
 
