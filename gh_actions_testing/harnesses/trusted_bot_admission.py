@@ -7,6 +7,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from gh_actions_testing.harnesses.github_commands import read_file_commands
 from gh_actions_testing.harnesses.workflow_steps import read_step_shell, run_step_shell
 
 WORKFLOW = "outcomeeng-verification.yml"
@@ -29,6 +30,11 @@ class Admission:
 
     process: subprocess.CompletedProcess[str]
     output_lines: list[str]
+
+    @property
+    def decision(self) -> tuple[int, list[str]]:
+        """The exit code with every line written, as one value to compare."""
+        return self.process.returncode, self.output_lines
 
 
 def admit(
@@ -57,5 +63,5 @@ def admit(
     )
     return Admission(
         process=process,
-        output_lines=github_output.read_text(encoding="utf-8").splitlines(),
+        output_lines=read_file_commands(github_output).splitlines(),
     )
