@@ -65,6 +65,9 @@
       "provider-configuration-axis": {
         "verdict": "not-run"
       },
+      "record-delimiters-random": {
+        "verdict": "not-run"
+      },
       "verdict-handed-over-whole": {
         "verdict": "not-run"
       }

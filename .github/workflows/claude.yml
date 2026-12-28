@@ -287,7 +287,7 @@ jobs:
           ')
           marketplaces=$(echo "$marketplaces" | sed '/^$/d')
 
-          delim="MULTILINE_${RANDOM}${RANDOM}${RANDOM}"
+          delim="MULTILINE_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
           {
             echo "plugins<<${delim}"
             echo "$plugins"
@@ -326,7 +326,7 @@ jobs:
             args="${args:+$args }$EXTRA_ARGS"
           fi
 
-          delim="ARGS_${RANDOM}${RANDOM}${RANDOM}"
+          delim="ARGS_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
           {
             printf '%s<<%s\n' "args" "$delim"
             printf '%s\n' "$args"
@@ -373,7 +373,7 @@ jobs:
             key=$(printf '%s' "$entry" | jq -r '.key')
             value=$(printf '%s' "$entry" | jq -r '(.value | tostring) + "."')
             value="${value%.}"
-            delim="ENV_${RANDOM}${RANDOM}${RANDOM}"
+            delim="ENV_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
             {
               printf '%s<<%s\n' "$key" "$delim"
               printf '%s\n' "$value"

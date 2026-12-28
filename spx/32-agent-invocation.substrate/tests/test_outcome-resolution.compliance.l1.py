@@ -409,6 +409,7 @@ WORKFLOW_COMMAND_PAYLOADS = [
     "x\n::notice::injected",
     "x\n  ::warning::injected",
     "x\r::error::injected",
+    "x\r  ::warning::injected",
     "##[error]injected",
     "prefix ##[add-mask]secret",
     "x\n##[warning]injected",

@@ -262,9 +262,26 @@ def test_comment_links_to_the_review_attempt_not_the_posting_attempt(
         f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "approved\\u0000"}}',
         f'{{"runToken": "{RUN_TOKEN}\\n", "terminalStatus": "approved"}}',
         '{"runToken": "bad token!", "terminalStatus": "approved"}',
+        '{"runToken": "2026-01-02_deadbeeg", "terminalStatus": "approved"}',
+        '{"runToken": "2026-01-02_DEADBEEF", "terminalStatus": "approved"}',
+        '{"runToken": "", "terminalStatus": "approved"}',
         f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "BAD"}}',
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "approved_1"}}',
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": ""}}',
     ],
-    ids=["missing", "not-json", "nul-status", "newline-token", "bad-token", "bad-status"],
+    ids=[
+        "missing",
+        "not-json",
+        "nul-status",
+        "newline-token",
+        "bad-token",
+        "non-hex-token",
+        "uppercase-token",
+        "empty-token",
+        "uppercase-status",
+        "underscore-digit-status",
+        "empty-status",
+    ],
 )
 def test_invalid_or_missing_verdict_file_fails_without_posting(
     verdict: str | None, tmp_path: Path

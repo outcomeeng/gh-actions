@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -224,11 +225,19 @@ def test_resolve_sealed_review_run_writes_verdict_file_and_outputs(
     }
     resolved = resolve_run(tmp_path, journal, run_attempt="3")
     assert resolved.process.returncode == 0, resolved.process.stderr
-    assert resolved.outputs == {
-        "scope": f"{BASE_SHA}..{HEAD_SHA}",
-        "run_attempt": "3",
-        "reviewed_head": HEAD_SHA,
+    assert resolved.outputs.keys() == {
+        "scope",
+        "run_attempt",
+        "verdict_artifact",
+        "reviewed_head",
     }
+    assert resolved.outputs["scope"] == f"{BASE_SHA}..{HEAD_SHA}"
+    assert resolved.outputs["run_attempt"] == "3"
+    assert resolved.outputs["reviewed_head"] == HEAD_SHA
+    assert re.fullmatch(
+        r"outcomeeng-review-verdict-attempt-3-[0-9a-f]{32}",
+        resolved.outputs["verdict_artifact"],
+    )
     assert resolved.verdict_file.exists()
     assert json.loads(resolved.verdict_file.read_text(encoding="utf-8")) == {
         "runToken": RUN_TOKEN,
@@ -296,6 +305,27 @@ def test_head_is_handed_on_whole(head: str, place: str, tmp_path: Path) -> None:
     resolved = resolve_run(tmp_path, APPROVED | named)
     assert resolved.process.returncode == 0, resolved.process.stderr
     assert resolved.outputs["reviewed_head"] == head
+
+
+@pytest.mark.parametrize("place", ["event", "journal"])
+@pytest.mark.parametrize(
+    "head",
+    ["a\u0000b", f"{HEAD_SHA}\u0000", f"\u0000{HEAD_SHA}"],
+    ids=["middle-nul", "trailing-nul", "leading-nul"],
+)
+def test_resolve_rejects_reviewed_head_holding_nul(
+    head: str, place: str, tmp_path: Path
+) -> None:
+    """A reviewed head holding a NUL byte fails and writes no output or verdict file."""
+    event = {"type": "sh.spx.verify.run-context", "data": {"headCommit": head}}
+    named = {"events": [event]} if place == "event" else {"headCommit": head}
+    resolved = resolve_run(tmp_path, APPROVED | named)
+    assert resolved.process.returncode != 0
+    [error] = [line for line in resolved.process.stdout.splitlines() if line.strip()]
+    assert error.startswith("::error::")
+    assert "NUL" in error
+    assert resolved.outputs == {}
+    assert not resolved.verdict_file.exists()
 
 
 def test_head_of_the_run_context_goes_before_that_of_the_journal(
