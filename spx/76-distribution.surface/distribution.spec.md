@@ -1,6 +1,6 @@
 ---
 id: 01a26d50-4e7e-7020-8321-c2936b6a8a07
-malleability: implementation
+malleability: spec
 ---
 
 # Distribution
@@ -12,17 +12,16 @@ CAN adopt a reusable workflow by copying a SHA-pinned caller stub, setting one s
 
 ## Assertions
 
-### Test.Compliance: caller workflow templates
+### Audit: caller workflow templates
 
-- [caller-template-manifest-sync](tests/test_caller-workflows.compliance.l1.py): ALWAYS: each `workflow_call` reusable workflow has a manifest entry and matching drop-in caller template under `examples/caller-workflows/` with zero missing or extra example templates or unmanaged reusables, and `write_workspace` regenerates templates and manifest SHA consistently.
-- [caller-sha-and-ref-validation](tests/test_caller-workflows.compliance.l1.py): ALWAYS: caller-workflow validation enforces full 40-hex commit SHA values from `resolve_git_sha`, rejects conflicting `--expected-sha` and `--expected-ref` flags or an empty `--expected-sha` value, and rejects invalid manifest YAML syntax.
-- [caller-uses-comment-exact-match](tests/test_caller-workflows.compliance.l1.py): ALWAYS: drift detection checks every executable `uses:` line against the expected full SHA and exact trailing `# <tracked_ref>` comment (rejecting prefix matches) while ignoring commented-out `uses:` lines, across both caller templates and README release-lane snippets.
-- [caller-timeout-default-parity](tests/test_caller-workflows.compliance.l1.py): ALWAYS: each caller template's `timeout_minutes` fallback matches its reusable workflow's declared `timeout_minutes` default, failing when either default or fallback drifts or is missing.
-- pinned-commit-accepts-caller: ALWAYS: drift detection reports every caller template and README release-lane snippet whose pinned commit does not hold the reusable workflow it names, or holds one that does not declare an input or secret the caller passes, and reports a pinned commit that the repository's history does not contain.
+- caller-template-manifest-sync: ALWAYS: each `workflow_call` reusable workflow has a manifest entry and matching drop-in caller template under `examples/caller-workflows/` with zero missing or extra example templates or unmanaged reusables, and `write_workspace` regenerates templates and manifest SHA consistently.
+- caller-sha-and-ref-validation: ALWAYS: caller-workflow validation enforces full 40-hex commit SHA values from `resolve_git_sha`, rejects conflicting `--expected-sha` and `--expected-ref` flags or an empty `--expected-sha` value, and rejects invalid manifest YAML syntax.
+- caller-uses-comment-exact-match: ALWAYS: drift detection checks every executable `uses:` line against the expected full SHA and exact trailing `# <tracked_ref>` comment (rejecting prefix matches) while ignoring commented-out `uses:` lines, across both caller templates and README release-lane snippets.
+- caller-timeout-default-parity: ALWAYS: each caller template's `timeout_minutes` fallback matches its reusable workflow's declared `timeout_minutes` default, failing when either default or fallback drifts or is missing.
 
-### Test.Property: caller manifest and SHA validation
+### Audit: caller manifest and SHA validation
 
-- [caller-manifest-and-sha-error-paths](tests/test_caller-manifest-and-sha-error-paths.property.l2.py): For any manifest YAML document whose root is not a mapping, whose `schema_version` is not integer `1` (including booleans), or whose `default_expected_sha` is not a 40-character hexadecimal string, `load_manifest` raises `ValueError`; and for any non-empty `--expected-sha` string that is not a 40-character hexadecimal string, the CLI exits with a non-zero `SystemExit` without mutating the manifest.
+- caller-manifest-and-sha-error-paths: ALWAYS: for any manifest YAML document whose root is not a mapping, whose `schema_version` is not integer `1` (including booleans), or whose `default_expected_sha` is not a 40-character hexadecimal string, `load_manifest` raises `ValueError`; and for any non-empty `--expected-sha` string that is not a 40-character hexadecimal string, the CLI exits with a non-zero `SystemExit` without mutating the manifest.
 
 ### Audit: evidence model
 
