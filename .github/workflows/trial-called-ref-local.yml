@@ -1,0 +1,15 @@
+# Trial for outcomeeng/changes#2132: call one reusable workflow in each way a
+# consumer can name it. It runs on its trial branch alone.
+name: Trial called ref local
+
+on:
+  push:
+    branches: [work/change-2132-called-ref]
+
+permissions: {}
+
+jobs:
+  local:
+    uses: ./.github/workflows/trial-called-ref.yml
+    with:
+      expected: a local path, as the self-test callers do
