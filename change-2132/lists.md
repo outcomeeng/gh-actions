@@ -1,8 +1,8 @@
 # Lists for the evidence Audits of #2132
 
-> **State on 28 December at `df769d0`.** The gate is green there with 2427 tests, on
+> **State on 28 December at `f5fd31f`.** The gate is green there with 2903 tests, on
 > this Mac and on a GitHub-hosted Linux runner:
-> https://github.com/outcomeeng/gh-actions/actions/runs/52252968735 . Of 397 breaks 387
+> https://github.com/outcomeeng/gh-actions/actions/runs/52268817073 . Of 456 breaks 446
 > are caught. The ten others stand below with their reasons; none shows a gap.
 >
 > `applies.py <breaks.py> <tree> <empty folder>` shows in a few seconds whether each
@@ -10,11 +10,13 @@
 >
 > For the older faults, by order of the Maintainer: the surplus warning of `Compose
 > claude_args` for `--allowed-tools-file` and for a flag named inside another
-> argument, and the baseline allow list that no rule states.
+> argument, and the baseline allow list that no rule states. Also the notice of the
+> caller comparison in `claude-code-review.yml` after a failed lookup: it says that the
+> file is not on the default branch, or not at the head, where GitHub gave an error.
 
 Both lists cover the old tests and steps of `spx/32-security.substrate` and
 `spx/32-agent-invocation.substrate`, on `work/change-2132-old-faults-2` at
-`df769d0`. The commits of `work/change-2132-old-faults` stand there on main `b873544`;
+`f5fd31f`. The commits of `work/change-2132-old-faults` stand there on main `b873544`;
 the commits named below up to `af5fd48` are those of `work/change-2132-old-faults`.
 This branch holds the lists and the script behind the second one. It is no part of
 the product and is not merged.
@@ -48,11 +50,10 @@ the Linux runner named above, with its versions of these programs.
 ## 2. Breaks
 
 `breaks.py <tree> <empty folder> <python>` breaks one part of a rule at a time in
-a copy of the tree, in every workflow that carries the text, and runs the test of
-that rule. The whole run was made at `995ea05` with 391 breaks. The files changed
-since then ran again: `deps` at `26b47fe`, `outcome` and `gate` at `df769d0`, with six
-new breaks. Together these are 397 breaks and 11 controls. All controls passed. 387
-breaks were caught, 10 were not, none was left
+a copy of the tree, in every workflow that carries the text or in the one it names,
+and runs the test of that rule. The whole run was made at `f5fd31f`: 454 breaks and 12
+controls. Two more breaks of the caller comparison ran there after it. All controls
+passed. 446 breaks were caught, 10 were not, none was left
 unapplied. "NOT CAUGHT" beside `control` is the wanted result. The shell of every
 break was checked with `bash -n`, so none is caught for a syntax error of the shell.
 A test that cannot be set up does not count as a catch.
@@ -68,6 +69,14 @@ A test that cannot be set up does not count as a catch.
 | the same | the error text of another failure is lost | The rule asks for no text. |
 | `caller-workflow-validation-agreement` | the error output of one lookup is kept; a file missing on the default branch is not seen; one missing at the head is not seen (three breaks) | Each only changes which notice appears. The outputs and the exit code stay as the rule names them. |
 | `additional-env-agreement` | no document passes | The break changes nothing. Without a document the second half of the condition, that the first one is an object, is false as well. |
+
+### Copies of a step
+
+No test compares the text of copied steps since `df1586c`; an Audit does. The seven
+breaks that made one copy differ without another result are gone from `breaks.py`. In
+their place 59 breaks each go into one workflow alone, for the permission checks, the
+dependency check, the keys of `additional_env`, the error flag, the retired ids, the
+trimming of the model and the trigger phrase. All are caught.
 
 ### The Maintainer's eight
 
@@ -141,8 +150,8 @@ asks for `::error::` now, and no longer by a failing case.
 
 ## 3. State of the tests
 
-All 2427 tests of the repository pass with `just check-verify` at `df769d0`, 2105 of
-them of both Nodes, and `spx validation all` passes there. Every test that reads
+All 2903 tests of the repository pass with `just check-verify` at `f5fd31f`, and
+`spx validation all` passes there. Every test that reads
 `GITHUB_OUTPUT` or `GITHUB_ENV` takes the bytes, through `read_file_commands`.
 
 ## 4. New cases against the old steps
