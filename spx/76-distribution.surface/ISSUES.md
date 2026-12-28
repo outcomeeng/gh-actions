@@ -124,3 +124,26 @@ Claude Code and Codex drift in place.
 **Settled when** the template's `claude_code_version` and `codex_version`
 fallbacks equal the reusable's defaults, and Renovate moves both copies in the
 same update.
+
+## 8. Two callers at `main` grant less than the review workflow asks for, so their reviews do not start
+
+**Evidence:** The job `claude-review` of `.github/workflows/claude-code-review.yml`
+asks for `actions: read`. The callers of that workflow at `@main` in
+`outcomeeng/outcome.engineering` and `outcomeeng/.github` grant `contents`,
+`issues`, `pull-requests` and `id-token`, and no `actions`. GitHub does not start
+a run whose caller grants less than a called job asks for. The last review runs of
+both repositories ended as `startup_failure`:
+[outcome.engineering, 2026-08-03](https://github.com/outcomeeng/outcome.engineering/actions/runs/30820749592)
+and
+[.github, 2026-07-25](https://github.com/outcomeeng/.github/actions/runs/30180335694).
+GitHub names no reason in either run, and a caller with the missing grant has not
+been tried. The caller template and `README.md` here show the grant.
+
+**Impact:** Neither repository gets a review on its pull requests. A failed start
+leaves no check that says so. Any later rise in the permissions of a reusable
+workflow would stop each caller at `@main` that does not grant them in the same
+way, and nothing here tells such a caller.
+
+**Settlement condition:** A pull request in each of the two repositories starts
+its review, and `README.md` says that a caller at `@main` has to grant what the
+reusable workflow asks for, and what GitHub does when it does not.
