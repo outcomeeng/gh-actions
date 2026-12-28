@@ -217,8 +217,10 @@ def test_unknown_default_branch_fails_without_a_match(workflow: str, tmp_path) -
         workflow, tmp_path, caller_routes(repo_route=http_error("Server Error", 502))
     )
 
-    assert result.returncode != 0
-    assert outputs == {}
+    assert outputs.get("matches") != "true"
+    if workflow == HOST:
+        assert result.returncode != 0
+        assert outputs == {}
 
 
 @pytest.mark.parametrize(

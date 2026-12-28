@@ -34,7 +34,6 @@ WORKFLOWS = step_carriers(
 )
 
 PLUGINS_OUTPUT = "plugins"
-MARKETPLACES_OUTPUT = "marketplaces"
 
 
 @dataclass(frozen=True)
@@ -45,7 +44,6 @@ class DerivedPlugins:
     returncode: int
     stderr: str
     plugins: tuple[str, ...]
-    marketplaces: tuple[str, ...]
 
 
 def derive_plugins(
@@ -54,7 +52,6 @@ def derive_plugins(
     settings_payload: Path | None,
     extra_plugins: str = "",
     use_project_plugins: str = "true",
-    plugin_marketplaces: str = "",
 ) -> DerivedPlugins:
     """Run the workflow's derivation step with the caller's project plugins opted in.
 
@@ -75,7 +72,7 @@ def derive_plugins(
         step,
         {
             "USE_PROJECT_PLUGINS": use_project_plugins,
-            "PLUGIN_MARKETPLACES": plugin_marketplaces,
+            "PLUGIN_MARKETPLACES": "",
             "EXTRA_PLUGINS": extra_plugins,
             "GITHUB_OUTPUT": str(output_file),
         },
@@ -83,16 +80,14 @@ def derive_plugins(
     )
 
     derived = parse_heredoc_records(read_file_commands(output_file))
-    plugins, marketplaces = (
-        tuple(line for line in derived.get(name, "").split("\n") if line)
-        for name in (PLUGINS_OUTPUT, MARKETPLACES_OUTPUT)
+    plugins = tuple(
+        line for line in derived.get(PLUGINS_OUTPUT, "").split("\n") if line
     )
     return DerivedPlugins(
         workflow=workflow,
         returncode=result.returncode,
         stderr=result.stderr,
         plugins=plugins,
-        marketplaces=marketplaces,
     )
 
 

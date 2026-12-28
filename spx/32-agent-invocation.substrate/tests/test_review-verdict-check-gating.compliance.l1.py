@@ -387,7 +387,7 @@ def test_no_field_of_the_verdict_starts_a_line_of_the_error(field: str) -> None:
     assert escaped in error
 
 
-@pytest.mark.parametrize(("size", "kept"), [(50_000, True), (70_000, False)])
+@pytest.mark.parametrize(("size", "kept"), [(59_000, True), (61_000, False)])
 def test_verdict_is_emitted_also_when_its_findings_are_too_long(
     size: int, kept: bool, tmp_path: Path
 ) -> None:

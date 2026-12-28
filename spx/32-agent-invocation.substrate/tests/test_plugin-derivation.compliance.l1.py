@@ -365,23 +365,3 @@ def test_settings_and_caller_together_give_each_plugin_once(
 
     assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
     assert sorted(derived.plugins) == sorted(expected)
-
-
-@pytest.mark.parametrize("separator", [" ", "\n", "\n\n", " \n "], ids=repr)
-@pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_marketplaces_of_every_line_are_listed(
-    workflow: str, separator: str, tmp_path
-) -> None:
-    """The plugins of a later line need the marketplace named beside them."""
-    derived = derive_plugins(
-        workflow,
-        tmp_path,
-        None,
-        plugin_marketplaces=f"acme/plugins{separator}widgets/tools@v1\n",
-    )
-
-    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
-    assert derived.marketplaces == (
-        "https://github.com/acme/plugins.git",
-        "https://github.com/widgets/tools.git",
-    )

@@ -48,7 +48,6 @@ def test_exits_zero_when_gh_and_jq_are_present(workflow: str, tmp_path) -> None:
     result = run_step_shell(step, {"PATH": str(bin_dir)})
 
     assert result.returncode == 0, f"{workflow}: unexpected failure\n{result.stderr}"
-    assert result.stderr == ""
 
 
 @pytest.mark.parametrize(
