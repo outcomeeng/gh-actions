@@ -51,7 +51,7 @@ check-actions:
     @echo "=== actionlint ==="
     actionlint -color
 
-# shellcheck over gh_actions/ (inline run-blocks are covered by lint-actions).
+# shellcheck over gh_actions/ (inline run-blocks are covered by check-actions).
 check-shell:
     @echo "=== shellcheck ==="
     @if find gh_actions -type f \( -name '*.sh' -o -name '*.bash' \) -print -quit 2>/dev/null | grep -q .; then \
