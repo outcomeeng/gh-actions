@@ -1,1 +1,12 @@
-Log saved to /home/runner/work/_temp/claude-exe
+[
+  {
+    "type": "system",
+    "subtype": "init",
+    "message": "Claude Code initialized",
+    "model": "claude-sonnet-5"
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 264477,
