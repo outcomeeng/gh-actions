@@ -16,9 +16,9 @@ plugins of the same names from another marketplace.
 
 The expected plugins besides the successors come from the fixture a case
 supplies, so the evidence does not restate which plugins a consumer enabled.
-The shell under test is read from the workflow file it ships in, and every
-workflow carrying the step is exercised, which also establishes that the copies
-still agree.
+The shell under test is read from the workflow file it ships in. The workflows
+that install plugins are named here, so one that loses the step fails the
+evidence.
 """
 
 from __future__ import annotations
@@ -38,11 +38,7 @@ from gh_actions_testing.harnesses.workflow_steps import (
     workflows_carrying_step,
 )
 
-# Discovered, not listed by hand, so a workflow that gains the step later is
-# covered without anyone remembering to add it. test_step_is_carried guards the
-# discovery: an empty list would let every parametrized case pass by running
-# nothing.
-WORKFLOWS = workflows_carrying_step(PLUGIN_DERIVATION_STEP)
+WORKFLOWS = ["claude-code-review.yml", "claude.yml", "outcomeeng.yml"]
 
 SPEC_TREE = "spec-tree@outcomeeng"
 PRODUCT_TREE = "product-tree@outcomeeng"
@@ -89,12 +85,9 @@ def _assert_retired_replaced(derived: DerivedPlugins) -> None:
         )
 
 
-def test_step_is_carried() -> None:
-    """The step exists somewhere, so the parametrized evidence runs at all."""
-    assert WORKFLOWS, (
-        f"no workflow carries a step named {PLUGIN_DERIVATION_STEP!r}; the "
-        "parametrized cases below would all pass vacuously"
-    )
+def test_step_is_carried_by_every_plugin_installing_workflow() -> None:
+    """A workflow that loses or renames the step, or gains it, is noticed here."""
+    assert workflows_carrying_step(PLUGIN_DERIVATION_STEP) == WORKFLOWS
 
 
 @pytest.mark.parametrize("fixture", RETIRED_SETTINGS)
@@ -120,6 +113,58 @@ def test_extra_plugins_retired_id_installs_each_successor_once(
     derived = derive_plugins(workflow, tmp_path, None, extra_plugins=extra_plugins)
 
     _assert_retired_replaced(derived)
+
+
+@pytest.mark.parametrize(
+    ("extra_plugins", "expected"),
+    [
+        ("prose@outcomeeng", ["prose@outcomeeng"]),
+        (
+            f"prose@outcomeeng {SPEC_TREE} lint@acme",
+            ["prose@outcomeeng", *SUCCESSORS, "lint@acme"],
+        ),
+        (
+            f"{PRODUCT_TREE} spec-tree@acme product-tree@acme",
+            [*SUCCESSORS, "spec-tree@acme", "product-tree@acme"],
+        ),
+        (
+            f"my-{SPEC_TREE} {PRODUCT_TREE}-next",
+            [f"my-{SPEC_TREE}", f"{PRODUCT_TREE}-next"],
+        ),
+        ("prose@outcomeeng  prose@outcomeeng", ["prose@outcomeeng"]),
+        ("", []),
+    ],
+    ids=[
+        "one-other",
+        "others-around-a-retired-id",
+        "same-names-of-another-marketplace",
+        "names-that-hold-a-retired-id",
+        "named-twice",
+        "empty",
+    ],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_other_extra_plugins_stay_in_the_list(
+    workflow: str, extra_plugins: str, expected: list[str], tmp_path
+) -> None:
+    """Only a retired id is replaced; every other entry of the caller is kept."""
+    derived = derive_plugins(workflow, tmp_path, None, extra_plugins=extra_plugins)
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert sorted(derived.plugins) == sorted(expected)
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_extra_plugins_join_the_enabled_ones(workflow: str, tmp_path) -> None:
+    """The caller's entries come on top of the plugins the settings enable."""
+    fixture = "consumer_settings_successor_plugins.json"
+
+    derived = derive_plugins(
+        workflow, tmp_path, fixture_path(fixture), extra_plugins="lint@acme"
+    )
+
+    assert derived.returncode == 0, f"{workflow}: the step failed\n{derived.stderr}"
+    assert sorted(derived.plugins) == sorted([*_enabled(fixture), "lint@acme"])
 
 
 @pytest.mark.parametrize(

@@ -15,9 +15,13 @@ captured from live runs — the second is the one that produced a passing check
 for a run that never reviewed anything, which is the condition this step exists
 to reject.
 
+`execution_truncated.json` and `execution_truncated_at_the_end.json` are the
+completed record cut off inside its result entry and right before its last
+character, as a run killed while writing leaves it.
+
 The shell under test is read from the workflow file it ships in, so the evidence
-follows an edit to the shipped step. Every workflow carrying the step is
-exercised, which is also what establishes that the copies still agree.
+follows an edit to the shipped step. The workflows that invoke the agent action
+are named here, so one that loses the step fails the evidence.
 """
 
 from __future__ import annotations
@@ -34,23 +38,12 @@ from gh_actions_testing.harnesses.workflow_steps import (
 
 STEP_NAME = "Verify the agent run completed"
 
-# Discovered, not listed by hand, so a workflow that gains the step later is
-# covered without anyone remembering to add it here. test_step_is_carried
-# guards the discovery: an empty list would let every parametrized case pass
-# by running nothing.
-WORKFLOWS = workflows_carrying_step(STEP_NAME)
+WORKFLOWS = ["claude-code-review.yml", "claude.yml", "outcomeeng.yml"]
 
 
-def test_step_is_carried() -> None:
-    """The step exists somewhere, so the parametrized evidence runs at all.
-
-    A renamed or deleted step yields an empty discovery; without this guard the
-    suite would go green while exercising nothing.
-    """
-    assert WORKFLOWS, (
-        f"no workflow carries a step named {STEP_NAME!r}; the parametrized "
-        "cases below would all pass vacuously"
-    )
+def test_step_is_carried_by_every_agent_invoking_workflow() -> None:
+    """A workflow that loses or renames the step, or gains it, is noticed here."""
+    assert workflows_carrying_step(STEP_NAME) == WORKFLOWS
 
 
 PASSING_RECORDS = [
@@ -63,7 +56,9 @@ REJECTED_RECORDS = [
     ("execution_error_subtype.json", "a result with only a non-success subtype"),
     ("execution_no_result.json", "no result entry"),
     ("execution_no_messages.json", "no messages at all"),
-    ("execution_truncated.json", "a record truncated mid-write"),
+    ("execution_truncated.json", "a record cut off inside its result entry"),
+    ("execution_truncated_at_the_end.json", "a record that lacks its last character"),
+    ("execution_log_line.json", "a log line in place of the record"),
     ("execution_null.json", "a null record"),
     ("execution_object.json", "an object where the array is expected"),
     ("execution_number.json", "a number where the array is expected"),

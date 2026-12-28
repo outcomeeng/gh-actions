@@ -3,25 +3,21 @@
 from __future__ import annotations
 
 import json
-import os
-import stat
 from pathlib import Path
 
 import pytest
 
-from gh_actions_testing.harnesses.workflow_steps import (
-    read_step_shell,
-    run_step_shell,
+from gh_actions_testing.harnesses.review_run import (
+    ResolvedRun,
+    gate_on_verdict,
+    resolve_sealed_run,
 )
-
-WORKFLOW = "outcomeeng-verification.yml"
-GATE_STEP = "Gate check on sealed review verdict"
-RESOLVE_STEP = "Resolve sealed review run"
 
 BASE_SHA = "1111111111111111111111111111111111111111"
 HEAD_SHA = "2222222222222222222222222222222222222222"
 STALE_SHA = "3333333333333333333333333333333333333333"
 RUN_TOKEN = "2026-01-02" + "_" + "03-04-05-678-deadbeef"
+OTHER_TOKEN = "2026-01-02" + "_" + "03-04-05-111-0badcafe"
 
 
 def _run_gate(
@@ -31,49 +27,23 @@ def _run_gate(
     scope: str = f"{BASE_SHA}..{HEAD_SHA}",
     reviewed_head: str = HEAD_SHA,
 ):
-    step = read_step_shell(WORKFLOW, GATE_STEP)
-    return run_step_shell(
-        step,
-        {
-            "HEAD_REF": head_ref,
-            "SCOPE": scope,
-            "REVIEWED_HEAD": reviewed_head,
-            "VERDICT": verdict,
-        },
+    return gate_on_verdict(
+        verdict=verdict, head_ref=head_ref, scope=scope, reviewed_head=reviewed_head
     )
 
 
-def _run_resolve(tmp_path: Path, journal: dict[str, object]):
-    runner_temp = tmp_path / "temp"
-    runner_temp.mkdir()
-    github_output = tmp_path / "github_output.txt"
-    github_output.write_text("", encoding="utf-8")
-
-    output_file = runner_temp / "outcomeeng-verification-output.txt"
-    output_file.write_text(f"Sealed review run token: {RUN_TOKEN}\n", encoding="utf-8")
-
-    fake_bin = tmp_path / "bin"
-    fake_bin.mkdir()
-    fake_spx = fake_bin / "spx"
-    journal_payload = json.dumps(journal)
-    fake_spx.write_text(
-        f"#!/usr/bin/env bash\nprintf '%s\\n' '{journal_payload}'\n",
-        encoding="utf-8",
+def _run_resolve(
+    tmp_path: Path,
+    journal: dict[str, object],
+    agent_output: str | None = f"Sealed review run token: {RUN_TOKEN}\n",
+) -> ResolvedRun:
+    return resolve_sealed_run(
+        tmp_path,
+        base=BASE_SHA,
+        head=HEAD_SHA,
+        agent_output=agent_output,
+        journals={RUN_TOKEN: journal},
     )
-    fake_spx.chmod(fake_spx.stat().st_mode | stat.S_IEXEC)
-
-    step = read_step_shell(WORKFLOW, RESOLVE_STEP)
-    result = run_step_shell(
-        step,
-        {
-            "RUNNER_TEMP": str(runner_temp),
-            "GITHUB_OUTPUT": str(github_output),
-            "BASE_REF": BASE_SHA,
-            "HEAD_REF": HEAD_SHA,
-            "PATH": f"{fake_bin}:{os.environ.get('PATH', '')}",
-        },
-    )
-    return result, github_output.read_text(encoding="utf-8")
 
 
 def test_approved_matching_head_passes() -> None:
@@ -152,11 +122,15 @@ def test_resolve_sealed_review_run_emits_verdict_and_cloud_event_head_for_reject
             }
         ],
     }
-    result, emitted = _run_resolve(tmp_path, journal)
-    assert result.returncode == 0, result.stderr
-    assert f"scope={BASE_SHA}..{HEAD_SHA}\n" in emitted
-    assert f"reviewed_head={HEAD_SHA}\n" in emitted
-    assert '"terminalStatus":"rejected"' in emitted
+    resolved = _run_resolve(tmp_path, journal)
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    assert resolved.outputs["scope"] == f"{BASE_SHA}..{HEAD_SHA}"
+    assert resolved.outputs["reviewed_head"] == HEAD_SHA
+    assert json.loads(resolved.outputs["verdict"]) == {
+        "runToken": RUN_TOKEN,
+        "sealed": True,
+        "terminalStatus": "rejected",
+    }
 
 
 def test_resolve_sealed_review_run_preserves_stale_head_from_cloud_event(
@@ -173,9 +147,10 @@ def test_resolve_sealed_review_run_preserves_stale_head_from_cloud_event(
             }
         ],
     }
-    result, emitted = _run_resolve(tmp_path, journal)
-    assert result.returncode == 0, result.stderr
-    assert f"reviewed_head={STALE_SHA}\n" in emitted
+    resolved = _run_resolve(tmp_path, journal)
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    assert resolved.outputs["reviewed_head"] == STALE_SHA
+    assert json.loads(resolved.outputs["verdict"])["terminalStatus"] == "approved"
 
 
 def test_resolve_sealed_review_run_emits_empty_reviewed_head_when_absent(
@@ -187,9 +162,40 @@ def test_resolve_sealed_review_run_emits_empty_reviewed_head_when_absent(
         "terminalStatus": "approved",
         "events": [{"type": "sh.spx.verify.run-started", "data": {}}],
     }
-    result, emitted = _run_resolve(tmp_path, journal)
-    assert result.returncode == 0, result.stderr
-    assert "reviewed_head=\n" in emitted
+    resolved = _run_resolve(tmp_path, journal)
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    assert resolved.outputs["reviewed_head"] == ""
+
+
+def test_resolve_takes_the_last_run_token_the_agent_printed(tmp_path: Path) -> None:
+    """The command reports its token at the end, after any token named before."""
+    journal = {"runToken": RUN_TOKEN, "sealed": True, "terminalStatus": "approved"}
+    resolved = _run_resolve(
+        tmp_path, journal, f"Earlier run {OTHER_TOKEN}\nRun token: {RUN_TOKEN}\n"
+    )
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    assert json.loads(resolved.outputs["verdict"])["runToken"] == RUN_TOKEN
+
+
+@pytest.mark.parametrize(
+    ("journal", "agent_output"),
+    [
+        ({"sealed": True, "terminalStatus": "approved"}, None),
+        ({"sealed": True, "terminalStatus": "approved"}, "The agent stopped.\n"),
+        ({"sealed": True, "terminalStatus": "approved"}, f"{OTHER_TOKEN}\n"),
+        ({"sealed": False, "terminalStatus": "approved"}, f"{RUN_TOKEN}\n"),
+        ({"terminalStatus": "approved"}, f"{RUN_TOKEN}\n"),
+    ],
+    ids=["no-output", "no-token", "unknown-run", "unsealed", "no-seal-field"],
+)
+def test_resolve_without_a_sealed_run_fails_and_emits_no_verdict(
+    journal: dict[str, object], agent_output: str | None, tmp_path: Path
+) -> None:
+    """Only a run that `spx` renders as sealed counts as a verdict."""
+    resolved = _run_resolve(tmp_path, journal, agent_output)
+    assert resolved.process.returncode != 0
+    assert "::error::" in resolved.process.stdout
+    assert resolved.outputs == {}
 
 
 def test_gate_sanitizes_workflow_command_injection_in_error_output() -> None:
