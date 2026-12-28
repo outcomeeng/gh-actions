@@ -197,3 +197,33 @@ read, are named there as not looked up. The agent gets no new command that
 reaches the network, because its session holds the agent credential and reads
 text from the pull request. A Review of an update to a release newer than its
 model ends with a sealed verdict.
+
+## 8. The Review session holds the agent credential and is not kept from the network
+
+**Evidence:** Step `Run verification skill` of
+`.github/workflows/outcomeeng-verification.yml` starts the agent with its
+credential in reach, on files that the pull request supplies. The host limits
+which tools the agent may call. No rule of this Node and no step of the workflow
+limits which addresses the session can reach. This was read in the workflow and
+has not been tried. What the Codex adapter's own permissions leave open has not
+been checked.
+
+What limits it today:
+
+- The agent job runs only for an author with write permission or more, or for a
+  bot that the caller names and that works on a branch of the same repository.
+- The caller's workflow file has to equal the one on the default branch, outside
+  the preview exception.
+- The checkout keeps no GitHub token, and the session gets none. The job that
+  posts the verdict is a separate one.
+- The agent's prompt is written by the host and holds no text of the pull request
+  but the names of the changed files.
+
+**Impact:** The agent credential is protected only as far as the agent follows no
+instruction it finds in a changed file. An author with write permission can bring
+in text that others wrote, such as an update of vendored files.
+
+**Settlement condition:** The Review session reaches the model provider and no
+other address, or it holds no credential that is of use outside the run, for each
+supported agent. A check shows it in a real run, and a rule of this Node states
+it.
