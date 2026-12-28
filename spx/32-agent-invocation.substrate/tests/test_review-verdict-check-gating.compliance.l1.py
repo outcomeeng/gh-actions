@@ -429,11 +429,13 @@ def test_pull_request_head_starts_no_line_of_the_error(reviewed_head: str) -> No
 def test_verdict_is_emitted_also_when_its_findings_are_too_long(
     size: int, kept: bool, sign: str, tmp_path: Path
 ) -> None:
-    """The comment can post in both cases, and says so when findings are left out."""
+    """Only the findings are left out, and the event log does not count."""
     journal = journal_of_size(size, sign)
-    resolved = resolve_run(tmp_path, journal)
+    log = [{"type": "sh.spx.verify.finding", "data": {"text": "x" * 70_000}}]
+    resolved = resolve_run(tmp_path, journal | {"events": log})
     assert resolved.process.returncode == 0, resolved.process.stderr
     verdict = json.loads(resolved.outputs["verdict"])
-    assert verdict["terminalStatus"] == "approved"
-    assert verdict.get("findings") == (journal["findings"] if kept else None)
-    assert ("findingsOmitted" in verdict) is not kept
+    assert bool(verdict.pop("findingsOmitted", "")) is not kept
+    if not kept:
+        del journal["findings"]
+    assert verdict == journal

@@ -46,19 +46,36 @@ PASSING_RECORDS = [
     ("execution_completed_findings.json", "a completed run reporting findings"),
 ]
 
+# What each message says, and no other one.
+REPORTED_ERROR = "The agent run reported an error"
+NO_RESULT = "carries no result entry"
+NO_ARRAY = "is not a JSON array of messages"
+
 REJECTED_RECORDS = [
-    ("execution_error_flag.json", "a result raising only the error flag"),
-    ("execution_error_subtype.json", "a result with only a non-success subtype"),
-    ("execution_no_result.json", "no result entry"),
-    ("execution_no_messages.json", "no messages at all"),
-    ("execution_truncated.json", "a record cut off inside its result entry"),
-    ("execution_truncated_at_the_end.json", "a record that lacks its last character"),
-    ("execution_log_line.json", "a log line in place of the record"),
-    ("execution_null.json", "a null record"),
-    ("execution_object.json", "an object where the array is expected"),
-    ("execution_number.json", "a number where the array is expected"),
-    ("execution_string.json", "a string where the array is expected"),
-    ("execution_scalar_element.json", "a scalar among the message objects"),
+    (
+        "execution_error_flag.json",
+        "a result raising only the error flag",
+        REPORTED_ERROR,
+    ),
+    (
+        "execution_error_subtype.json",
+        "a result with only a non-success subtype",
+        REPORTED_ERROR,
+    ),
+    ("execution_no_result.json", "no result entry", NO_RESULT),
+    ("execution_no_messages.json", "no messages at all", NO_RESULT),
+    ("execution_truncated.json", "a record cut off inside its result entry", NO_ARRAY),
+    (
+        "execution_truncated_at_the_end.json",
+        "a record that lacks its last character",
+        NO_ARRAY,
+    ),
+    ("execution_log_line.json", "a log line in place of the record", NO_ARRAY),
+    ("execution_null.json", "a null record", NO_ARRAY),
+    ("execution_object.json", "an object where the array is expected", NO_ARRAY),
+    ("execution_number.json", "a number where the array is expected", NO_ARRAY),
+    ("execution_string.json", "a string where the array is expected", NO_ARRAY),
+    ("execution_scalar_element.json", "a scalar among the message objects", NO_ARRAY),
 ]
 
 
@@ -79,8 +96,10 @@ def test_completed_run_passes(workflow: str, fixture: str, condition: str) -> No
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-@pytest.mark.parametrize("fixture,condition", REJECTED_RECORDS)
-def test_incomplete_run_fails(workflow: str, fixture: str, condition: str) -> None:
+@pytest.mark.parametrize("fixture,condition,message", REJECTED_RECORDS)
+def test_incomplete_run_fails(
+    workflow: str, fixture: str, condition: str, message: str
+) -> None:
     """Every record that does not show a completed run fails the job."""
     result = verify_agent_run(workflow, str(fixture_path(fixture)))
 
@@ -148,7 +167,8 @@ def test_error_flag_other_than_false_fails(workflow: str, flag: str, tmp_path) -
     result = verify_agent_run(workflow, str(path))
 
     assert result.returncode != 0, f"{workflow}: accepted is_error {flag}"
-    assert "::error::" in result.stderr
+    assert f"::error::{REPORTED_ERROR}" in result.stderr
+    assert NO_RESULT not in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -168,7 +188,8 @@ def test_subtype_other_than_success_fails(
     result = verify_agent_run(workflow, str(path))
 
     assert result.returncode != 0, f"{workflow}: accepted the subtype {subtype!r}"
-    assert "::error::" in result.stderr
+    assert f"::error::{REPORTED_ERROR}" in result.stderr
+    assert NO_RESULT not in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -234,16 +255,31 @@ def test_element_that_is_no_message_fails(
     ],
     ids=repr,
 )
+@pytest.mark.parametrize(
+    "failure",
+    [
+        {"subtype": "success", "is_error": True},
+        {"subtype": "error_during_execution", "is_error": False},
+        {"subtype": "error_during_execution"},
+        {"subtype": "error_during_execution", "is_error": True},
+    ],
+    ids=["flag", "subtype", "subtype-without-a-flag", "both"],
+)
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_failed_run_without_work_is_named_as_rejected_before_it_began(
-    workflow: str, fields: dict[str, object], hinted: bool, tmp_path
+    workflow: str,
+    failure: dict[str, object],
+    fields: dict[str, object],
+    hinted: bool,
+    tmp_path,
 ) -> None:
     """One turn at most and no cost point to the credential.
 
-    A field that is missing, null or false counts as zero.
+    A field that is missing, null or false counts as zero, and either way to
+    report an error counts.
     """
     path = tmp_path / "claude-execution-output.json"
-    entry = {"type": "result", "subtype": "success", "is_error": True, **fields}
+    entry = {"type": "result", **failure, **fields}
     path.write_text(json.dumps([entry]), encoding="utf-8")
 
     result = verify_agent_run(workflow, str(path))
@@ -427,9 +463,9 @@ def test_record_without_a_result_is_named_as_such(workflow: str, fixture: str) -
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-@pytest.mark.parametrize("fixture,condition", REJECTED_RECORDS)
+@pytest.mark.parametrize("fixture,condition,message", REJECTED_RECORDS)
 def test_rejection_names_the_condition(
-    workflow: str, fixture: str, condition: str
+    workflow: str, fixture: str, condition: str, message: str
 ) -> None:
     """A rejection reports why, rather than surfacing a raw parser failure.
 
@@ -443,6 +479,8 @@ def test_rejection_names_the_condition(
         f"{workflow}: rejected {condition} ({fixture}) without an actionable "
         f"message\nstderr: {result.stderr}"
     )
+    named = [m for m in (REPORTED_ERROR, NO_RESULT, NO_ARRAY) if m in result.stderr]
+    assert named == [message]
 
 
 def test_every_copy_of_the_step_is_identical() -> None:
