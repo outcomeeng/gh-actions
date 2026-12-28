@@ -27,6 +27,10 @@ import json
 
 import pytest
 
+from gh_actions_testing.harnesses.github_commands import (
+    read_file_commands,
+    record_delimiters,
+)
 from gh_actions_testing.harnesses.plugin_derivation import (
     PLUGIN_DERIVATION_STEP,
     DerivedPlugins,
@@ -267,3 +271,21 @@ def test_every_copy_of_the_step_is_identical() -> None:
         f"the step's shell differs in {drifted} from {WORKFLOWS[0]}, so a change "
         "reached some workflows and not others"
     )
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_two_runs_close_the_records_with_different_delimiters(
+    workflow: str, tmp_path
+) -> None:
+    """A value cannot hold the closing line, because no run uses it twice."""
+    delimiters = []
+    for name in ("first", "second"):
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        derive_plugins(workflow, run_dir, None, extra_plugins="lint@acme")
+        written = read_file_commands(run_dir / "github_output")
+        delimiters.append(record_delimiters(written))
+
+    first, second = delimiters
+    assert first.keys() == second.keys() == {"plugins", "marketplaces"}
+    assert not set(first.values()) & set(second.values())

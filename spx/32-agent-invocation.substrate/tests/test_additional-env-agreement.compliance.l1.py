@@ -17,6 +17,7 @@ import pytest
 from gh_actions_testing.harnesses.github_commands import (
     parse_heredoc_records,
     read_file_commands,
+    record_delimiters,
 )
 from gh_actions_testing.harnesses.workflow_steps import (
     drifted_copies,
@@ -230,3 +231,18 @@ def test_exports_valid_keys_with_stringified_and_multiline_heredoc_records(
         "CERT_PEM": "-----BEGIN CERT-----\nline-one\nline-two\n-----END CERT-----",
         "NESTED_JSON": '{"k": [1, 2]}',
     }
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_two_runs_close_a_record_with_different_delimiters(
+    workflow: str, tmp_path
+) -> None:
+    """A value cannot hold the closing line, because no run uses it twice."""
+    delimiters = []
+    for name in ("first", "second"):
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        _, env_text = _run_apply_env(workflow, '{"NAME": "value"}', run_dir)
+        delimiters.append(record_delimiters(env_text)["NAME"])
+
+    assert delimiters[0] != delimiters[1]

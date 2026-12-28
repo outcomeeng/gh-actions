@@ -14,6 +14,7 @@ import pytest
 from gh_actions_testing.harnesses.github_commands import (
     parse_heredoc_records,
     read_file_commands,
+    record_delimiters,
 )
 from gh_actions_testing.harnesses.workflow_steps import (
     drifted_copies,
@@ -176,3 +177,19 @@ def test_review_workflow_warns_when_extra_args_passes_allowed_tools(
     baseline = step.env["BASELINE_ALLOW_LIST"]
     assert outputs["args"] == f'--allowed-tools "{baseline}" {extra_args}'
     assert "::warning::" in result.stdout
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_two_runs_close_the_record_with_different_delimiters(
+    workflow: str, tmp_path
+) -> None:
+    """A value cannot hold the closing line, because no run uses it twice."""
+    delimiters = []
+    for name in ("first", "second"):
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        _run_compose(workflow, run_dir, model="sonnet")
+        written = read_file_commands(run_dir / "github_output")
+        delimiters.append(record_delimiters(written)["args"])
+
+    assert delimiters[0] != delimiters[1]
