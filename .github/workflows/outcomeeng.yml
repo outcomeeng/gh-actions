@@ -343,19 +343,28 @@ jobs:
             echo "No additional env to apply"
             exit 0
           fi
-          # Validate JSON object before exporting; reject non-objects.
-          echo "$ADDITIONAL_ENV" | jq -e 'type == "object"' >/dev/null
+          # Validate before exporting anything. Slurping reads every document,
+          # so a second one behind the first object is refused too.
+          if ! echo "$ADDITIONAL_ENV" | jq -es 'length == 1 and (.[0] | type == "object")' >/dev/null; then
+            echo "::error::additional_env is not one JSON object"
+            exit 1
+          fi
+          # Reject keys that aren't valid POSIX env var names so a malformed
+          # input can't silently inject garbage. jq judges them, because a
+          # command substitution would drop a line feed at the end. The message
+          # shows the key as JSON, on one line.
+          bad_key=$(echo "$ADDITIONAL_ENV" | jq -c 'first(keys_unsorted[] | select(test("\\A[A-Za-z_][A-Za-z0-9_]*\\z") | not))')
+          if [[ -n "$bad_key" ]]; then
+            echo "::error::additional_env key $bad_key is not a valid env var name"
+            exit 1
+          fi
           # Emit each key as a heredoc-delimited GITHUB_ENV record so multiline
-          # values (JSON, cert material, etc.) survive unmangled. Reject keys
-          # that aren't valid POSIX env var names so a malformed input can't
-          # silently inject garbage.
+          # values (JSON, cert material, etc.) survive unmangled. The dot keeps
+          # the line feeds at a value's end from the command substitution.
           while IFS= read -r entry; do
             key=$(printf '%s' "$entry" | jq -r '.key')
-            if ! [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-              echo "::error::additional_env key '$key' is not a valid env var name"
-              exit 1
-            fi
-            value=$(printf '%s' "$entry" | jq -r '.value | tostring')
+            value=$(printf '%s' "$entry" | jq -r '(.value | tostring) + "."')
+            value="${value%.}"
             delim="ENV_${RANDOM}${RANDOM}${RANDOM}"
             {
               printf '%s<<%s\n' "$key" "$delim"
