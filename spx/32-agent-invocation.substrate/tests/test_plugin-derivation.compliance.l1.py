@@ -114,7 +114,10 @@ def test_extra_plugins_retired_id_installs_each_successor_once(
         ),
         ("lint@acme\n", ["lint@acme"]),
         ("lint@acme\n\nprose@acme", ["lint@acme", "prose@acme"]),
+        (f"{SPEC_TREE}\r\nlint@acme", [*SUCCESSORS, "lint@acme"]),
+        ("prose@acme\r\n\r\nlint@acme\r", ["prose@acme", "lint@acme"]),
         ("\n", []),
+        ("\r\n", []),
         ("", []),
     ],
     ids=[
@@ -127,7 +130,10 @@ def test_extra_plugins_retired_id_installs_each_successor_once(
         "another-plugin-on-the-last-line",
         "line-feed-at-the-end",
         "empty-line-between",
+        "retired-id-before-a-windows-line-end",
+        "carriage-return-at-the-end",
         "line-feed-alone",
+        "windows-line-end-alone",
         "empty",
     ],
 )
