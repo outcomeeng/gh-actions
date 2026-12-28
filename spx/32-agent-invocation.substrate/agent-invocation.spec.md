@@ -31,7 +31,7 @@ CAN invoke an AI coding agent through one configurable shape regardless of agent
 ### Audit: execution outcome boundary
 
 - verdict-handed-over-whole: ALWAYS: in `.github/workflows/outcomeeng-verification.yml`, the file that `Resolve sealed review run` writes reaches the job `post-verdict` unchanged at any size, and each step there that uses the verdict reads it from that file. No job output and no environment value carries it. The file is uploaded, and a summary shows it as the sealed verdict, only when `Resolve sealed review run` and `Check verdict for credentials` have both succeeded.
-- record-delimiters-random: ALWAYS: the closing delimiter of each record that `record-delimiters` covers is drawn at random in that run, never derived from a clock, a counter, a process or the value, so nobody who writes the value can know it.
+- record-delimiters-random: ALWAYS: the closing delimiter of each record that `record-delimiters` covers, and of each output value of `Resolve tool commits`, is drawn at random in that run, never derived from a clock, a counter, a process or the value, so nobody who writes the value can know it.
 - outcome-completion-only: NEVER: the outcome check of a non-host agent-invoking workflow (`.github/workflows/{claude,outcomeeng,claude-code-review}.yml`) reads the agent's findings or verdict — it resolves completion alone, leaving verdict-gated check failure exclusively to the verification host (`outcomeeng-verification.yml`) under [`spx/54-verification-gates.surface/15-verification-host.pdr.md`](spx/54-verification-gates.surface/15-verification-host.pdr.md).
 
 ### Audit: Codex subscription and provider axis
