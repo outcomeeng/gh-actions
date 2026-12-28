@@ -26,8 +26,9 @@ from gh_actions_testing.harnesses.workflow_steps import (
 )
 
 STEP_NAME = "Compare caller workflow file to default branch"
+REVIEW = "claude-code-review.yml"
 HOST = "outcomeeng-verification.yml"
-KNOWN = ("claude-code-review.yml", HOST)
+KNOWN = (REVIEW, HOST)
 WORKFLOWS = step_carriers(STEP_NAME, *KNOWN)
 
 
