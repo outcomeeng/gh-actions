@@ -413,20 +413,29 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
 
 
 @pytest.mark.parametrize(
+    "api_err",
+    [
+        http_error("Internal Server Error", 500),
+        http_error("Upstream Not Found", 502),
+        GhRoute(returncode=2, stderr="the request was canceled\n"),
+        GhRoute(returncode=4, stderr="To get started with GitHub CLI, please run:\n"),
+    ],
+    ids=["server-error", "not-found-in-another-error", "canceled", "no-sign-in"],
+)
+@pytest.mark.parametrize(
     "failing_route_key",
     ["repo_route", "head_content_route", "head_sha_route", "default_sha_route"],
 )
 def test_verification_host_propagates_non_404_api_errors(
-    failing_route_key: str, tmp_path
+    failing_route_key: str, api_err: GhRoute, tmp_path
 ) -> None:
     """Non-404 `gh api` failures propagate non-zero exit codes without authorizing."""
-    api_err = http_error("Internal Server Error", 500)
     result, outputs, _ = _run_compare(
         "outcomeeng-verification.yml",
         tmp_path,
         _routes(**{failing_route_key: api_err}),
     )
 
-    assert result.returncode == 1
+    assert result.returncode == api_err.returncode
     assert outputs == {}
-    assert "Internal Server Error" in result.stderr
+    assert api_err.stderr.strip() in result.stderr
