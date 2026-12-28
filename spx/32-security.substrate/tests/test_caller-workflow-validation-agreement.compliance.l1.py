@@ -4,8 +4,9 @@ Both `claude-code-review.yml` and `outcomeeng-verification.yml` carry
 `Compare caller workflow file to default branch` to reject pull-request edits
 that tamper with caller inputs outside an authorized exception. Extracted-shell
 execution with a mocked `gh` CLI exercises path extraction, matching/missing/
-mismatched blob checks, `SKILL_REF` SHA enforcement, same-repo `# BETA TESTER:`
-preview handling, fork rejection, and non-404 API error propagation.
+mismatched blob checks, `SKILL_REF` SHA enforcement and its exception for a skill
+taken from main, same-repo `# BETA TESTER:` preview handling, fork rejection, and
+non-404 API error propagation.
 """
 
 from __future__ import annotations
@@ -92,6 +93,7 @@ def _run_compare(
     head_repo: str = REPO,
     base_repo: str = REPO,
     skill_ref: str = VALID_SKILL_SHA,
+    skill_from_main: str = "false",
 ):
     bin_dir, call_log = stage_gh_api_stub(tmp_path, routes)
     output_file = tmp_path / "github_output"
@@ -113,6 +115,7 @@ def _run_compare(
                 "BASE_REPO": base_repo,
                 "ALLOW_BRANCH_PREVIEW": allow_branch_preview,
                 "SKILL_REF": skill_ref,
+                "SKILL_FROM_MAIN": skill_from_main,
             }
         )
 
@@ -287,6 +290,78 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
     assert result.returncode == 1
     assert "::error::" in result.stdout
     assert outputs.get("matches") != "true"
+
+
+@pytest.mark.parametrize("skill_from_main", ["false", ""])
+def test_verification_host_rejects_empty_skill_ref_in_preview(
+    skill_from_main: str, tmp_path
+) -> None:
+    """The preview admits a floating ref and still needs one; the error names the input."""
+    result, outputs, _ = _run_compare(
+        "outcomeeng-verification.yml",
+        tmp_path,
+        _routes(head_content_text=BETA_WORKFLOW_TEXT),
+        allow_branch_preview="true",
+        skill_ref="",
+        skill_from_main=skill_from_main,
+    )
+
+    assert result.returncode == 1
+    assert "::error::inputs.ref" in result.stdout
+    assert outputs.get("matches") != "true"
+
+
+def test_verification_host_admits_skill_taken_from_main(tmp_path) -> None:
+    """A skill the host takes from main needs no SHA and no preview."""
+    result, outputs, _ = _run_compare(
+        "outcomeeng-verification.yml",
+        tmp_path,
+        _routes(),
+        skill_ref="main",
+        skill_from_main="true",
+    )
+
+    assert result.returncode == 0, result.stdout
+    assert outputs == {"matches": "true", "preview": "false"}
+
+
+@pytest.mark.parametrize(
+    ("allow_branch_preview", "head_repo", "head_content_text", "matches"),
+    [
+        ("false", REPO, BETA_WORKFLOW_TEXT, "false"),
+        ("true", "fork/widget", BETA_WORKFLOW_TEXT, "false"),
+        ("true", REPO, REGULAR_WORKFLOW_TEXT, "false"),
+        ("true", REPO, BETA_WORKFLOW_TEXT, "true"),
+    ],
+    ids=["no-flag", "fork", "no-marker", "preview"],
+)
+@pytest.mark.parametrize("default_sha_blob", ["blob-default", None])
+def test_skill_from_main_admits_no_changed_caller_outside_preview(
+    allow_branch_preview: str,
+    head_repo: str,
+    head_content_text: str,
+    matches: str,
+    default_sha_blob: str | None,
+    tmp_path,
+) -> None:
+    """Taking the skill from main frees the ref alone, not a changed caller file."""
+    result, outputs, _ = _run_compare(
+        "outcomeeng-verification.yml",
+        tmp_path,
+        _routes(
+            head_sha_blob="blob-head",
+            default_sha_blob=default_sha_blob,
+            head_content_text=head_content_text,
+        ),
+        allow_branch_preview=allow_branch_preview,
+        head_repo=head_repo,
+        skill_ref="main",
+        skill_from_main="true",
+    )
+
+    assert result.returncode == 0, result.stdout
+    assert outputs == {"matches": matches, "preview": matches}
+    assert "::notice::" in result.stdout
 
 
 @pytest.mark.parametrize(
