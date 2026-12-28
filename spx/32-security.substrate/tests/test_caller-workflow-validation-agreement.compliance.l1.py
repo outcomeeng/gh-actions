@@ -432,6 +432,9 @@ def test_verification_host_rejects_incomplete_preview_conditions(
             ("head repository", near)
             for near in ["acme/widget-fork", *near_values(REPO).values()]
         ),
+        ("marker", "#BETA TESTER:"),
+        ("marker", "#  BETA TESTER:"),
+        ("marker", "# BETA-TESTER:"),
         *(
             ("marker", near)
             # The other variants still hold the marker.
