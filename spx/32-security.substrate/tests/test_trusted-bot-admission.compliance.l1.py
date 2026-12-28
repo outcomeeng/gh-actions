@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from gh_actions_testing.harnesses.near_values import near_values
 from gh_actions_testing.harnesses.trusted_bot_admission import (
     Admission,
     PullRequest,
@@ -72,7 +73,20 @@ def test_bot_the_caller_does_not_name_is_refused(
 
 @pytest.mark.parametrize(
     "entry",
-    ["*", "renovate*", "renovate?bot?", "renovate", "[bot]", "my-renovate[bot]"],
+    [
+        "*",
+        "renovate*",
+        "renovate?bot?",
+        "renovate",
+        "[bot]",
+        "my-renovate[bot]",
+        "dependabot[bot];renovate[bot]",
+        # Blanks separate the entries, so none can stand at the end of one.
+        *near_values(
+            "renovate[bot]",
+            without=("blank-before", "blank-after", "line-feed-after"),
+        ).values(),
+    ],
 )
 def test_entry_that_only_resembles_the_login_is_refused(
     entry: str, tmp_path: Path
@@ -89,7 +103,19 @@ def test_brackets_of_an_entry_match_no_other_login(tmp_path: Path) -> None:
     _assert_decision(admit(tmp_path, look_alike, trusted_bots="renovate[bot]"), REFUSED)
 
 
-@pytest.mark.parametrize("author_type", ["User", "Organization", ""])
+@pytest.mark.parametrize("login", near_values("renovate[bot]").values(), ids=repr)
+def test_login_that_only_resembles_an_entry_is_refused(
+    login: str, tmp_path: Path
+) -> None:
+    """The login is compared whole and in its own letter case."""
+    look_alike = PullRequest(author=login, author_type="Bot")
+
+    _assert_decision(admit(tmp_path, look_alike, trusted_bots="renovate[bot]"), REFUSED)
+
+
+@pytest.mark.parametrize(
+    "author_type", ["User", "Organization", "", *near_values("Bot").values()], ids=repr
+)
 def test_named_login_that_is_no_bot_is_refused(
     author_type: str, tmp_path: Path
 ) -> None:
@@ -101,8 +127,14 @@ def test_named_login_that_is_no_bot_is_refused(
 
 @pytest.mark.parametrize(
     "head_repo",
-    ["mallory/widget", "acme/widget-fork", "acme", ""],
-    ids=["fork", "longer-name", "owner-alone", "deleted-repository"],
+    [
+        "mallory/widget",
+        "acme/widget-fork",
+        "acme",
+        "",
+        *near_values("acme/widget").values(),
+    ],
+    ids=repr,
 )
 def test_named_bot_from_another_repository_is_refused(
     head_repo: str, tmp_path: Path
@@ -122,7 +154,9 @@ def test_missing_author_is_refused(tmp_path: Path) -> None:
     _assert_decision(admit(tmp_path, nobody, trusted_bots="renovate[bot] ,"), REFUSED)
 
 
-@pytest.mark.parametrize("permission_authorized", ["false", "", "TRUE", "true "])
+@pytest.mark.parametrize(
+    "permission_authorized", ["false", "", "1", *near_values("true").values()], ids=repr
+)
 def test_only_the_word_true_carries_the_permission_over(
     permission_authorized: str, tmp_path: Path
 ) -> None:

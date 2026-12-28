@@ -26,6 +26,7 @@ from gh_actions_testing.harnesses.github_commands import (
     parse_github_file_commands,
     read_file_commands,
 )
+from gh_actions_testing.harnesses.near_values import near_values
 from gh_actions_testing.harnesses.workflow_steps import (
     drifted_copies,
     read_step_shell,
@@ -175,6 +176,48 @@ def test_insufficient_or_empty_permissions_emit_notice_and_false(
 
     assert result.returncode == 0, f"{workflow}: failed for {permission!r}\n{result.stderr}"
     assert outputs.get("authorized") == "false"
+    assert "::notice::" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "permission",
+    [
+        # `gh` ends its answer with a line feed, so one more cannot be told apart.
+        *(
+            near
+            for word in AUTHORIZED_PERMISSIONS
+            for near in near_values(word, without=("line-feed-after",)).values()
+        ),
+        "true",
+        "null",
+        '["admin"]',
+    ],
+    ids=repr,
+)
+@pytest.mark.parametrize(
+    ("workflow", "step_name", "identity_var"),
+    [ALL_CASES[0], ALL_CASES[-1]],
+)
+def test_word_that_only_resembles_a_permission_is_refused(
+    workflow: str,
+    step_name: str,
+    identity_var: str,
+    permission: str,
+    tmp_path,
+) -> None:
+    """One workflow of each pair; the other one carries the same shell."""
+    routes = {
+        ("repos/acme/widget/collaborators/reader/permission", ".permission"): GhRoute(
+            returncode=0, stdout=f"{permission}\n"
+        )
+    }
+
+    result, outputs, _ = _run_permission_check(
+        workflow, step_name, identity_var, "reader", tmp_path, routes
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs == {"authorized": "false"}
     assert "::notice::" in result.stdout
 
 

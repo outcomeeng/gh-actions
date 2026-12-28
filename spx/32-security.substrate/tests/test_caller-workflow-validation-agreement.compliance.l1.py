@@ -27,6 +27,7 @@ from gh_actions_testing.harnesses.github_commands import (
     parse_github_file_commands,
     read_file_commands,
 )
+from gh_actions_testing.harnesses.near_values import near_values
 from gh_actions_testing.harnesses.workflow_steps import (
     read_step_shell,
     run_step_shell,
@@ -41,6 +42,9 @@ CALLER_PATH = ".github/workflows/nested/verify.yml"
 HEAD_SHA = "1" * 40
 DEFAULT_BRANCH = "main"
 VALID_SKILL_SHA = "a" * 40
+BLOB_SHA = "89abcdef0123456789abcdef0123456789abcdef"
+HOST = "outcomeeng-verification.yml"
+MARKER = "# BETA TESTER:"
 
 REGULAR_WORKFLOW_TEXT = "name: caller\non: pull_request\n"
 BETA_WORKFLOW_TEXT = "name: caller\n# BETA TESTER: preview enabled\non: pull_request\n"
@@ -185,6 +189,10 @@ def test_matching_caller_blobs_emit_matches_true_and_extract_path(
                 "default_sha_blob": None,
             },
         ),
+        (
+            "an answer without a blob on both sides",
+            {"head_sha_blob": "", "default_sha_blob": ""},
+        ),
     ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -210,6 +218,8 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
         (CALLER_PATH, "refs/heads/a@refs/heads/b"),
         (".github/workflows/verify@next.yml", "refs/pull/42/merge"),
         (".github/workflows/verify@next.yml", "refs/heads/a@b"),
+        (".github/workflows/verify@refs.yml", "refs/pull/42/merge"),
+        (f".github/workflows/{REPO}/verify.yml", "refs/pull/42/merge"),
     ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -227,6 +237,29 @@ def test_path_is_cut_where_the_ref_begins(
     assert result.returncode == 0, result.stderr
     assert f"Caller workflow file: {caller_path}\n" in result.stdout
     assert outputs["matches"] == "true"
+
+
+@pytest.mark.parametrize(
+    "near",
+    # `gh` ends its answer with a line feed, so one more cannot be told apart.
+    near_values(BLOB_SHA, without=("line-feed-after",)).values(),
+    ids=repr,
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_blobs_that_only_resemble_each_other_do_not_match(
+    workflow: str, near: str, tmp_path
+) -> None:
+    """The two blobs are compared whole, whichever side holds the longer one."""
+    for name, head, default in (("a", near, BLOB_SHA), ("b", BLOB_SHA, near)):
+        result, outputs, _ = _run_compare(
+            workflow,
+            tmp_path / name,
+            _routes(head_sha_blob=head, default_sha_blob=default),
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert outputs["matches"] == "false", f"{head!r} matches {default!r}"
+        assert "::notice::" in result.stdout
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -392,8 +425,87 @@ def test_verification_host_rejects_incomplete_preview_conditions(
 
 
 @pytest.mark.parametrize(
+    ("condition", "near"),
+    [
+        *(("flag", near) for near in ["1", *near_values("true").values()]),
+        *(
+            ("head repository", near)
+            for near in ["acme/widget-fork", *near_values(REPO).values()]
+        ),
+        *(
+            ("marker", near)
+            # The other variants still hold the marker.
+            for near in near_values(
+                MARKER,
+                without=(
+                    "longer-at-the-end",
+                    "longer-at-the-beginning",
+                    "blank-before",
+                    "blank-after",
+                    "line-feed-after",
+                ),
+            ).values()
+        ),
+    ],
+    ids=repr,
+)
+def test_condition_that_only_resembles_a_preview_admits_none(
+    condition: str, near: str, tmp_path
+) -> None:
+    """The flag, the head repository and the marker count only as they stand."""
+    marker = near if condition == "marker" else MARKER
+    result, outputs, _ = _run_compare(
+        HOST,
+        tmp_path,
+        _routes(
+            head_sha_blob="blob-head",
+            default_sha_blob="blob-default",
+            head_content_text=f"name: caller\n{marker} preview\non: pull_request\n",
+        ),
+        allow_branch_preview=near if condition == "flag" else "true",
+        head_repo=near if condition == "head repository" else REPO,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs == {"matches": "false", "preview": "false"}
+
+
+@pytest.mark.parametrize(
+    "skill_ref",
+    [
+        BLOB_SHA,
+        BLOB_SHA.upper(),
+        "0123456789abcdefABCDEF0123456789abcdefAB",
+        "0" * 40,
+        "F" * 40,
+    ],
+)
+def test_verification_host_admits_every_full_commit_sha(
+    skill_ref: str, tmp_path
+) -> None:
+    """A SHA counts with letters of either case and with digits alone."""
+    result, outputs, _ = _run_compare(HOST, tmp_path, _routes(), skill_ref=skill_ref)
+
+    assert result.returncode == 0, result.stdout
+    assert outputs == {"matches": "true", "preview": "false"}
+
+
+@pytest.mark.parametrize(
     "bad_ref",
-    ["main", "v1.0.0", "a" * 39, "a" * 41, "g" * 40, ""],
+    [
+        "main",
+        "v1.0.0",
+        "a" * 39,
+        "a" * 41,
+        "a" * 64,
+        "g" * 40,
+        "G" * 40,
+        "",
+        f"{'a' * 40}\nmain",
+        f"main\n{'a' * 40}",
+        *near_values(BLOB_SHA, without=("capitals",)).values(),
+    ],
+    ids=repr,
 )
 def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
     bad_ref: str, tmp_path
