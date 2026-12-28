@@ -1,0 +1,28 @@
+# Trial for outcomeeng/changes#2132: what a reusable workflow knows about the
+# ref it was called at. It starts no agent and reads no secret. This file stays
+# on its trial branch.
+name: Trial called ref
+
+on:
+  workflow_call:
+    inputs:
+      expected:
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show the ref this workflow was called at
+        env:
+          JOB_CONTEXT: ${{ toJSON(job) }}
+          CALLER_REF: ${{ github.workflow_ref }}
+          EXPECTED: ${{ inputs.expected }}
+        run: |
+          set -euo pipefail
+          echo "expected:        $EXPECTED"
+          echo "caller ref:      $CALLER_REF"
+          jq -r '"called ref:      \(.workflow_ref // "absent")\ncalled sha:      \(.workflow_sha // "absent")\ncalled repo:     \(.workflow_repository // "absent")\ncalled file:     \(.workflow_file_path // "absent")"' <<< "$JOB_CONTEXT"
