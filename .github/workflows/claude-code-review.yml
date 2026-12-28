@@ -175,7 +175,7 @@ jobs:
           # github.workflow_ref is "<owner>/<repo>/<path>@<ref>".
           prefix="$REPO/"
           path="${WORKFLOW_REF#"$prefix"}"
-          path="${path%@*}"
+          path="${path%%@refs/*}"
           echo "Caller workflow file: $path"
 
           default_branch=$(gh api "repos/$REPO" --jq '.default_branch')

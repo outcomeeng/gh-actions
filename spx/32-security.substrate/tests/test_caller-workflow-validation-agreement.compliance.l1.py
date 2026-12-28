@@ -55,13 +55,14 @@ def _routes(
     head_sha_blob: str | None = "blob-same",
     default_sha_blob: str | None = "blob-same",
     head_content_text: str | None = REGULAR_WORKFLOW_TEXT,
+    caller_path: str = CALLER_PATH,
     repo_route: GhRoute | None = None,
     head_content_route: GhRoute | None = None,
     head_sha_route: GhRoute | None = None,
     default_sha_route: GhRoute | None = None,
 ) -> dict[tuple[str, str | None], GhRoute]:
-    head_endpoint = f"repos/{REPO}/contents/{CALLER_PATH}?ref={HEAD_SHA}"
-    default_endpoint = f"repos/{REPO}/contents/{CALLER_PATH}?ref={DEFAULT_BRANCH}"
+    head_endpoint = f"repos/{REPO}/contents/{caller_path}?ref={HEAD_SHA}"
+    default_endpoint = f"repos/{REPO}/contents/{caller_path}?ref={DEFAULT_BRANCH}"
     not_found = http_error("Not Found", 404)
 
     routes: dict[tuple[str, str | None], GhRoute] = {
@@ -98,6 +99,7 @@ def _run_compare(
     head_repo: str = REPO,
     base_repo: str = REPO,
     skill_ref: str = VALID_SKILL_SHA,
+    workflow_ref: str = f"{REPO}/{CALLER_PATH}@refs/pull/42/merge",
 ):
     bin_dir, call_log = stage_gh_api_stub(tmp_path, routes)
     output_file = tmp_path / "github_output"
@@ -108,7 +110,7 @@ def _run_compare(
         "PATH": f"{bin_dir}:{os.environ.get('PATH', '')}",
         "GH_TOKEN": "test-token",
         "REPO": REPO,
-        "WORKFLOW_REF": f"{REPO}/{CALLER_PATH}@refs/pull/42/merge",
+        "WORKFLOW_REF": workflow_ref,
         "HEAD_SHA": HEAD_SHA,
         "GITHUB_OUTPUT": str(output_file),
     }
@@ -199,6 +201,43 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
 
 
 @pytest.mark.parametrize(
+    ("caller_path", "ref"),
+    [
+        (CALLER_PATH, "refs/heads/a@b"),
+        (CALLER_PATH, "refs/heads/a@refs/heads/b"),
+        (".github/workflows/verify@next.yml", "refs/pull/42/merge"),
+        (".github/workflows/verify@next.yml", "refs/heads/a@b"),
+    ],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_path_is_cut_where_the_ref_begins(
+    workflow: str, caller_path: str, ref: str, tmp_path
+) -> None:
+    """An `@` in a branch name or in the file name does not move the cut."""
+    result, outputs, _ = _run_compare(
+        workflow,
+        tmp_path,
+        _routes(caller_path=caller_path),
+        workflow_ref=f"{REPO}/{caller_path}@{ref}",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert f"Caller workflow file: {caller_path}\n" in result.stdout
+    assert outputs["matches"] == "true"
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_unknown_head_commit_is_no_match(workflow: str, tmp_path) -> None:
+    """GitHub answers a commit it does not know with a 404 of another wording."""
+    error = http_error(f"No commit found for the ref {HEAD_SHA}", 404)
+    _, outputs, _ = _run_compare(
+        workflow, tmp_path, _routes(head_content_route=error, head_sha_route=error)
+    )
+
+    assert outputs.get("matches") != "true"
+
+
+@pytest.mark.parametrize(
     ("missing", "notice"),
     [
         ("default_sha_blob", f"is not on {DEFAULT_BRANCH} yet"),
@@ -256,6 +295,12 @@ def test_unknown_default_branch_fails_without_a_match(workflow: str, tmp_path) -
             "head_sha_blob": "blob-head",
             "default_sha_blob": "blob-default",
             "head_content_text": BETA_WORKFLOW_TEXT,
+        },
+        {
+            # The marker stands across the end of the first base64 line.
+            "head_sha_blob": "blob-head",
+            "default_sha_blob": "blob-default",
+            "head_content_text": f"name: {'c' * 30}\n{BETA_WORKFLOW_TEXT}",
         },
     ],
 )
