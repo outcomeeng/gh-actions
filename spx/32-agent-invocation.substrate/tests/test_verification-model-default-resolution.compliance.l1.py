@@ -9,6 +9,7 @@ import pytest
 from gh_actions_testing.harnesses.github_commands import (
     parse_github_file_commands,
     read_file_commands,
+    record_delimiters,
 )
 from gh_actions_testing.harnesses.workflow_steps import (
     read_step_shell,
@@ -63,3 +64,16 @@ def test_unsupported_agent_with_empty_model_fails_closed(tmp_path: Path) -> None
     assert result.returncode != 0
     assert output == {}
     assert "::error::" in result.stderr
+
+
+def test_two_runs_close_the_record_with_different_delimiters(tmp_path: Path) -> None:
+    """A value cannot hold the closing line, because no run uses it twice."""
+    delimiters = []
+    for name in ("first", "second"):
+        run_dir = tmp_path / name
+        run_dir.mkdir()
+        _run(run_dir, agent="codex", model="")
+        written = read_file_commands(run_dir / "github_output.txt")
+        delimiters.append(record_delimiters(written)["model"])
+
+    assert delimiters[0] != delimiters[1]

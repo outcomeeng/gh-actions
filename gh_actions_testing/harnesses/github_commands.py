@@ -45,6 +45,20 @@ def parse_github_file_commands(text: str) -> dict[str, str]:
     return values
 
 
+def record_delimiters(text: str) -> dict[str, str]:
+    """Name the delimiter each `name<<delimiter` block of the text is closed by."""
+    delimiters: dict[str, str] = {}
+    closing: str | None = None
+    for line in text.split("\n"):
+        if closing is not None:
+            if line == closing:
+                closing = None
+        elif "<<" in line:
+            name, _, closing = line.partition("<<")
+            delimiters[name] = closing
+    return delimiters
+
+
 def parse_heredoc_records(text: str) -> dict[str, str]:
     """Read strictly `name<<delimiter` heredoc blocks, rejecting single-line `name=value`."""
     values: dict[str, str] = {}
