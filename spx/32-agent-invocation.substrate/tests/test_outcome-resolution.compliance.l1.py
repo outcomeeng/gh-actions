@@ -100,6 +100,93 @@ def test_incomplete_run_fails(workflow: str, fixture: str, condition: str) -> No
     )
 
 
+GOOD = '{"type": "result", "subtype": "success", "is_error": false}'
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        "",
+        "\n",
+        f"null [{GOOD}]",
+        f"[] [{GOOD}]",
+        f"[{GOOD}] []",
+        f"[{GOOD}]\n[{GOOD}]\n",
+        f"[{GOOD}] {GOOD}",
+        f"[{GOOD}] trailing text",
+    ],
+    ids=[
+        "empty-file",
+        "blank-file",
+        "null-before",
+        "empty-array-before",
+        "empty-array-after",
+        "two-records",
+        "message-after",
+        "text-after",
+    ],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_file_that_is_not_one_record_fails(
+    workflow: str, record: str, tmp_path
+) -> None:
+    """One good record does not vouch for whatever else stands in the file."""
+    path = tmp_path / "claude-execution-output.json"
+    path.write_text(record, encoding="utf-8")
+
+    result = _run(workflow, str(path))
+
+    assert result.returncode != 0, f"{workflow}: accepted {record!r}"
+    assert "::error::" in result.stderr
+
+
+@pytest.mark.parametrize("flag", ["true", "1", "0", "null", '"false"', '""', "[]"])
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_error_flag_other_than_false_fails(workflow: str, flag: str, tmp_path) -> None:
+    """Only `false` says that the run reported no error."""
+    path = tmp_path / "claude-execution-output.json"
+    path.write_text(
+        f'[{{"type": "result", "subtype": "success", "is_error": {flag}}}]',
+        encoding="utf-8",
+    )
+
+    result = _run(workflow, str(path))
+
+    assert result.returncode != 0, f"{workflow}: accepted is_error {flag}"
+    assert "::error::" in result.stderr
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_missing_error_flag_is_no_error(workflow: str, tmp_path) -> None:
+    """A result that carries no flag is judged by its subtype alone."""
+    path = tmp_path / "claude-execution-output.json"
+    path.write_text('[{"type": "result", "subtype": "success"}]', encoding="utf-8")
+
+    result = _run(workflow, str(path))
+
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("last", "accepted"),
+    [("success", True), ("error_during_execution", False)],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_the_last_result_entry_decides(
+    workflow: str, last: str, accepted: bool, tmp_path
+) -> None:
+    """A record with two result entries stands for its last one."""
+    first = "error_during_execution" if accepted else "success"
+    path = tmp_path / "claude-execution-output.json"
+    path.write_text(
+        f'[{{"type": "result", "subtype": "{first}"}},'
+        f' {{"type": "result", "subtype": "{last}"}}]',
+        encoding="utf-8",
+    )
+
+    assert (_run(workflow, str(path)).returncode == 0) is accepted
+
+
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_absent_record_fails(workflow: str, tmp_path) -> None:
     """A record the agent never wrote fails the job with an actionable message."""
