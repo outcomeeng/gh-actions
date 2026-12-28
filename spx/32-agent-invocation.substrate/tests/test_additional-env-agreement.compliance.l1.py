@@ -77,6 +77,14 @@ def test_accepts_empty_or_empty_object_without_writing_github_env(
         "true",
         "false",
         "null",
+        " ",
+        "{} {}",
+        '{"A": "1"} {"B": "2"}',
+        '{"A": "1"}\n{"B": "2"}\n',
+        '{"A": "1"} []',
+        '[] {"A": "1"}',
+        '{"A": "1"} trailing',
+        '{"A": "1"',
     ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -92,7 +100,22 @@ def test_rejects_malformed_or_non_object_json_without_writing_github_env(
 
 @pytest.mark.parametrize(
     "bad_key",
-    ["1ABC", "", "FOO-BAR", "FOO BAR", "FOO=BAR", "FOO$BAR", "FOO\nBAR"],
+    [
+        "1ABC",
+        "",
+        "FOO-BAR",
+        "FOO BAR",
+        "FOO=BAR",
+        "FOO$BAR",
+        "FOO\nBAR",
+        "FOO\n",
+        "FOO\n\n",
+        "\nFOO",
+        "FOO\r",
+        "FOO ",
+        "FOO\u0000",
+        "F\u00d6O",
+    ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_rejects_invalid_posix_env_var_keys_with_error_and_exit_one(
@@ -104,8 +127,51 @@ def test_rejects_invalid_posix_env_var_keys_with_error_and_exit_one(
     result, env_text = _run_apply_env(workflow, payload, tmp_path)
 
     assert result.returncode == 1, f"{workflow}: accepted invalid key {bad_key!r}"
+    [error] = [line for line in result.stdout.splitlines() if line.strip()]
+    assert error.startswith("::error::")
+    assert env_text == ""
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_invalid_key_beside_valid_ones_writes_nothing(workflow: str, tmp_path) -> None:
+    """The valid keys before and after an invalid one are not exported either."""
+    payload = json.dumps({"FIRST": "1", "SECOND\n": "2", "THIRD": "3"})
+
+    result, env_text = _run_apply_env(workflow, payload, tmp_path)
+
+    assert result.returncode == 1
     assert "::error::" in result.stdout
     assert env_text == ""
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "one\n",
+        "one\n\n\n",
+        "\n",
+        "\n\none",
+        "one\r\ntwo\r\n",
+        "one\u2028two\n",
+        "  one  ",
+        "one\\ntwo",
+    ],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_value_is_exported_with_all_its_line_feeds(
+    workflow: str, value: str, tmp_path
+) -> None:
+    """A value arrives as it was passed, line feeds and blanks at its ends included."""
+    payload = json.dumps({"BEFORE": "x", "VALUE": value, "AFTER": "y"})
+
+    result, env_text = _run_apply_env(workflow, payload, tmp_path)
+
+    assert result.returncode == 0, f"{workflow}: failed\n{result.stderr}"
+    assert parse_heredoc_records(env_text) == {
+        "BEFORE": "x",
+        "VALUE": value,
+        "AFTER": "y",
+    }
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)

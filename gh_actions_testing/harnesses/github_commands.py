@@ -1,4 +1,8 @@
-"""Parse GitHub Actions file-command records emitted to GITHUB_OUTPUT and GITHUB_ENV."""
+"""Parse GitHub Actions file-command records emitted to GITHUB_OUTPUT and GITHUB_ENV.
+
+Only a line feed ends a line, so a carriage return or a Unicode line separator
+inside a value stays part of it.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +10,7 @@ from __future__ import annotations
 def parse_github_file_commands(text: str) -> dict[str, str]:
     """Read both `name=value` lines and `name<<delimiter` heredoc blocks."""
     values: dict[str, str] = {}
-    lines = text.splitlines()
+    lines = text.split("\n")
     index = 0
     while index < len(lines):
         line = lines[index]
@@ -37,7 +41,7 @@ def parse_github_file_commands(text: str) -> dict[str, str]:
 def parse_heredoc_records(text: str) -> dict[str, str]:
     """Read strictly `name<<delimiter` heredoc blocks, rejecting single-line `name=value`."""
     values: dict[str, str] = {}
-    lines = text.splitlines()
+    lines = text.split("\n")
     index = 0
     while index < len(lines):
         line = lines[index]
