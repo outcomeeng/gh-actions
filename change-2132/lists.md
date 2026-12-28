@@ -1,8 +1,10 @@
 # Lists for the second Round of the evidence Audits of #2132
 
 Both lists cover the old tests and steps of `spx/32-security.substrate` and
-`spx/32-agent-invocation.substrate`, on `work/change-2132-old-faults` at
-`303e1dcf261abe5217d9f3a5cac379dfc6832962`. This branch holds the lists and the
+`spx/32-agent-invocation.substrate`, on `work/change-2132-old-faults-2` at
+`c953190b7fd3b7df5f6733c6c30d2a97ad841eaa`. That branch holds the commits of
+`work/change-2132-old-faults` unchanged on main `b873544`; the commits named below
+are those of `work/change-2132-old-faults`. This branch holds the lists and the
 script behind the second one. It is no part of the product and is not merged.
 
 ## 1. Stand-ins
@@ -35,11 +37,15 @@ run on bash 5 here; CI does that.
 
 `breaks.py <tree> <empty folder> <python>` breaks one part of a rule at a time in
 a copy of the tree, in every workflow that carries the text, and runs the test of
-that rule. 274 runs: 10 controls, 264 breaks. All 10 controls passed. 262 breaks
+that rule. The whole run was made at `303e1dc`. 274 runs: 10 controls, 264 breaks. All 10 controls passed. 262 breaks
 were caught, 2 were not, none was left unapplied. "NOT CAUGHT" beside `control` is
 the wanted result. The shell of every break was checked with `bash -n`, so none is
 caught for a syntax error of the shell. A test that cannot be set up no longer
 counts as a catch.
+
+After the last repair the breaks of `outcome` ran again at `af5fd48`, with 14 new
+ones: 45 breaks, all caught. The three workflows and the test they use are the same
+at `c953190`. `breaks.py` holds 278 breaks now.
 
 ### Not caught
 
@@ -88,6 +94,18 @@ the record, the status, the seal and the verdict.
 | `Gate check on sealed review verdict` | a status `approved` with a line feed behind it approved; the head named in the verdict lost its line feed | `ccf41e2` |
 | `Resolve sealed review run` | the head lost a line feed behind it before it was compared | `ccf41e2` |
 
+### The last repair
+
+`Verify the agent run completed` compared `num_turns` with `-le`, and bash runs a
+command written into the operand of such a comparison. In `e83f083` jq judges the
+turns and the cost, and no value of the record reaches an arithmetic comparison of
+the shell. The hint that a run was rejected before it began appears for a number of
+at most 1 beside the number 0; a missing field counts as 0.
+
+The first case for it could not fail. It named an unset variable, and `set -u` ends
+the shell before it reads the index of one. The break "shell compares the turns"
+showed that. `af5fd48` names a variable that is set.
+
 ### Settled before
 
 | Rule | Break | Caught now by |
@@ -108,14 +126,14 @@ asks for `::error::` now, and no longer by a failing case.
 
 ## 3. State of the tests
 
-All 1156 tests of both Nodes pass, and all 1478 of the repository with
-`just check-verify`. `spx validation all` passes; it has only the Markdown check to
-run here. Every test that reads `GITHUB_OUTPUT` or `GITHUB_ENV` takes the bytes,
+All 1538 tests of the repository pass with `just check-verify` at `c953190`, 1216 of
+them of both Nodes. `spx validation all` passed at `303e1dc`; it has only the
+Markdown check to run here, and no Markdown changed since. Every test that reads `GITHUB_OUTPUT` or `GITHUB_ENV` takes the bytes,
 through `read_file_commands`.
 
 ## 4. New cases against the old steps
 
-Measured at `7b6409e`, before the last nine commits. With
+Measured at `7b6409e`, before the last eleven commits. With
 the workflows of main at `527d549`, 101 of the 586 tests of then fail, among them
 every group of cases written for a repair of a step. Cases that pass on the old
 steps too are those that only close a gap in the evidence.
@@ -127,10 +145,9 @@ steps too are those that only close a gap in the evidence.
 - `Resolve skill plugin path` of the verification host writes the caller's
   `skill_path` on one line, so a line break in it can write another output of that
   step. No linked test of the two Nodes runs that step.
-- `Verify the agent run completed` compares `num_turns` with `-le` when it names the
-  reason of a failed run. Bash evaluates such an operand, so a text like
-  `a[$(command)]` in that field would run the command. The agent action writes the
-  field as a number, and the job has failed by then. No rule names the field.
+- `Verify the agent run completed` prints the subtype, the turns and the cost of a
+  failed run as they stand in the record. A line break in one could start a line
+  that GitHub reads as a workflow command. The agent action writes these fields.
 - The marketplaces that `Derive Claude plugins and marketplaces` writes have no Test
   rule, so no case covers how it picks them.
 - The delimiters of the changed files in the host and of the prompt in
