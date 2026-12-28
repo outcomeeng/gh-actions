@@ -1,8 +1,9 @@
 # Lists for the evidence Audits of #2132
 
-> **State on 28 December, after the whole run at `995ea05`.** The gate is green there
-> with 2229 tests, and of 391 breaks 381 are caught. The ten others stand below with
-> their reasons; none shows a gap.
+> **State on 28 December at `df769d0`.** The gate is green there with 2427 tests, on
+> this Mac and on a GitHub-hosted Linux runner:
+> https://github.com/outcomeeng/gh-actions/actions/runs/52252968735 . Of 397 breaks 387
+> are caught. The ten others stand below with their reasons; none shows a gap.
 >
 > `applies.py <breaks.py> <tree> <empty folder>` shows in a few seconds whether each
 > break applies and leaves valid shell; it needs PyYAML.
@@ -13,7 +14,7 @@
 
 Both lists cover the old tests and steps of `spx/32-security.substrate` and
 `spx/32-agent-invocation.substrate`, on `work/change-2132-old-faults-2` at
-`995ea05`. The commits of `work/change-2132-old-faults` stand there on main `b873544`;
+`df769d0`. The commits of `work/change-2132-old-faults` stand there on main `b873544`;
 the commits named below up to `af5fd48` are those of `work/change-2132-old-faults`.
 This branch holds the lists and the script behind the second one. It is no part of
 the product and is not merged.
@@ -41,15 +42,17 @@ means taken from documentation or code without a run.
 | `GITHUB_OUTPUT`, `GITHUB_ENV` (`github_commands.py`) | strict: a missing delimiter and a line of another form are refused; only a line feed ends a line | GitHub's own reader was not run against odd cases. The tests read the bytes, so a carriage return stays visible | known |
 | job event values, such as `HEAD_REPO` and `PR_AUTHOR_TYPE` | set by the test | pull request 148 of this repository has the author `renovate[bot]` of type `Bot` and the head repository `outcomeeng/gh-actions`; 144 has an author of type `User`. Read from the REST API, not from a stored event | seen for these values |
 
-Real in the tests: `jq`, `bash` 3.2, `awk`, `sed`, `base64`. The steps were not
-run on bash 5 here; CI does that.
+Real in the tests: `jq`, `bash` 3.2, `awk`, `sed`, `base64`. The same tests pass on
+the Linux runner named above, with its versions of these programs.
 
 ## 2. Breaks
 
 `breaks.py <tree> <empty folder> <python>` breaks one part of a rule at a time in
 a copy of the tree, in every workflow that carries the text, and runs the test of
-that rule. The whole run was made at `995ea05`: 402 runs, 11 controls and 391 breaks.
-All 11 controls passed. 381 breaks were caught, 10 were not, none was left
+that rule. The whole run was made at `995ea05` with 391 breaks. The files changed
+since then ran again: `deps` at `26b47fe`, `outcome` and `gate` at `df769d0`, with six
+new breaks. Together these are 397 breaks and 11 controls. All controls passed. 387
+breaks were caught, 10 were not, none was left
 unapplied. "NOT CAUGHT" beside `control` is the wanted result. The shell of every
 break was checked with `bash -n`, so none is caught for a syntax error of the shell.
 A test that cannot be set up does not count as a catch.
@@ -138,7 +141,7 @@ asks for `::error::` now, and no longer by a failing case.
 
 ## 3. State of the tests
 
-All 2229 tests of the repository pass with `just check-verify` at `995ea05`, 1907 of
+All 2427 tests of the repository pass with `just check-verify` at `df769d0`, 2105 of
 them of both Nodes, and `spx validation all` passes there. Every test that reads
 `GITHUB_OUTPUT` or `GITHUB_ENV` takes the bytes, through `read_file_commands`.
 

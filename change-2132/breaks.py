@@ -434,6 +434,13 @@ B = [
     ("gate", "size of the one-line form", "verdict_size=$(jq . <<<", "verdict_size=$(jq -c . <<<"),
     ("gate", "pull-request head printed as it is", 'safe_head_ref=$(sanitize_cmd "$HEAD_REF")', 'safe_head_ref="$HEAD_REF"'),
     ("deps", "names in one line alone", "printf 'Missing required command(s): %s\\n' \"${missing[*]}\" >&2", "printf 'Missing: %s\\n' \"${missing[0]}\" >&2"),
+    # The second outside reading.
+    ("gate", "size with the event log", "verdict_size=$(jq . <<< \"$verdict\" | wc -c)", "verdict_size=$(jq . \"$journal\" | wc -c)"),
+    ("gate", "run token left out with the findings", "'del(.findings) + {", "'del(.findings, .runToken) + {"),
+    ("outcome", "reason named for the flag alone", "            if printf '%s' \"$result\" | jq -e '(.num_turns", "            if [[ \"$is_error\" == \"true\" ]] && printf '%s' \"$result\" | jq -e '(.num_turns"),
+    ("outcome", "reason named for the subtype alone", "            if printf '%s' \"$result\" | jq -e '(.num_turns", "            if [[ \"$subtype\" != \"success\" ]] && printf '%s' \"$result\" | jq -e '(.num_turns"),
+    ("outcome", "wrong subtype told as a missing result", '            echo "::error::The agent run reported an error, so', '            if [[ "$is_error" != "true" ]]; then echo "::error::The record carries no result entry" >&2; exit 1; fi\n            echo "::error::The agent run reported an error, so', {"step": OUTCOME_STEP}),
+    ("outcome", "cut-off record told as a missing result", "execution record is not a JSON array of messages, so", "execution record carries no result entry, so"),
 ]
 
 
