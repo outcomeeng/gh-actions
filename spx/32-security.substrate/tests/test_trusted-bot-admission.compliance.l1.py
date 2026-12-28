@@ -122,6 +122,24 @@ def test_missing_author_is_refused(tmp_path: Path) -> None:
     _assert_decision(admit(tmp_path, nobody, trusted_bots="renovate[bot] ,"), REFUSED)
 
 
+@pytest.mark.parametrize("permission_authorized", ["false", "", "TRUE", "true "])
+def test_only_the_word_true_carries_the_permission_over(
+    permission_authorized: str, tmp_path: Path
+) -> None:
+    """A missing or odd answer of the permission check admits nobody."""
+    person = PullRequest(author="alice", author_type="User")
+
+    _assert_decision(
+        admit(
+            tmp_path,
+            person,
+            trusted_bots="",
+            permission_authorized=permission_authorized,
+        ),
+        REFUSED,
+    )
+
+
 @pytest.mark.parametrize("trusted_bots", ["", "renovate[bot]"])
 @pytest.mark.parametrize("head_repo", ["acme/widget", "alice/widget"])
 def test_collaborator_stays_admitted(

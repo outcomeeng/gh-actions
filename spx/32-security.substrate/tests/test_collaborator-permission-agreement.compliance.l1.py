@@ -18,6 +18,7 @@ import pytest
 
 from gh_actions_testing.harnesses.gh_stub import (
     GhRoute,
+    http_error,
     read_gh_calls,
     stage_gh_api_stub,
 )
@@ -196,9 +197,8 @@ def test_not_found_404_emits_notice_and_false(
     """A 404 `Not Found` collaborator lookup fails closed as `authorized=false` with notice."""
     actor = "outsider"
     routes = {
-        (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): GhRoute(
-            returncode=1,
-            stderr="gh: Not Found (HTTP 404)\n",
+        (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): (
+            http_error("Not Found", 404)
         )
     }
 
@@ -212,11 +212,22 @@ def test_not_found_404_emits_notice_and_false(
 
 
 @pytest.mark.parametrize(
-    ("api_status", "api_stderr"),
+    "error",
     [
-        (1, "gh: Internal Server Error (HTTP 500)\n"),
-        (1, "gh: Resource not accessible by integration (HTTP 403)\n"),
-        (4, "error connecting to api.github.com\n"),
+        http_error("Internal Server Error", 500),
+        http_error("Resource not accessible by integration", 403),
+        http_error("API rate limit exceeded", 403),
+        http_error("Bad credentials", 401),
+        GhRoute(returncode=1, stderr="error connecting to api.github.com\n"),
+        GhRoute(returncode=4, stderr="To get started with GitHub CLI, please run:\n"),
+    ],
+    ids=[
+        "server-error",
+        "forbidden",
+        "rate-limit",
+        "bad-token",
+        "no-connection",
+        "no-sign-in",
     ],
 )
 @pytest.mark.parametrize(("workflow", "step_name", "identity_var"), ALL_CASES)
@@ -224,24 +235,38 @@ def test_non_404_api_errors_exit_nonzero_without_authorizing(
     workflow: str,
     step_name: str,
     identity_var: str,
-    api_status: int,
-    api_stderr: str,
+    error: GhRoute,
     tmp_path,
 ) -> None:
     """Any non-404 `gh api` error fails the step without emitting `authorized=true`."""
     actor = "someone"
     routes = {
-        (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): GhRoute(
-            returncode=api_status,
-            stderr=api_stderr,
-        )
+        (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): error
     }
 
     result, outputs, _ = _run_permission_check(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
-    assert result.returncode == api_status
-    assert outputs.get("authorized") != "true"
+    assert result.returncode == error.returncode
     assert outputs == {}
-    assert api_stderr.strip() in result.stderr
+    assert error.stderr.strip() in result.stderr
+
+
+@pytest.mark.parametrize(("workflow", "step_name", "identity_var"), ALL_CASES)
+def test_unknown_login_is_never_authorized(
+    workflow: str, step_name: str, identity_var: str, tmp_path
+) -> None:
+    """GitHub answers a login it does not know with a 404 of another wording."""
+    actor = "nobody"
+    routes = {
+        (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): (
+            http_error(f"{actor} is not a user", 404)
+        )
+    }
+
+    _, outputs, _ = _run_permission_check(
+        workflow, step_name, identity_var, actor, tmp_path, routes
+    )
+
+    assert outputs.get("authorized") != "true"
