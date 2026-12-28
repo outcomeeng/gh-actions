@@ -29,7 +29,10 @@ T = {
 }
 REVIEW, HOST, CLAUDE = "claude-code-review.yml", "outcomeeng-verification.yml", "claude.yml"
 ALLOWED = "admin|maintain|write)"
-# (rule, break, old, new[, one file])
+OUTCOME_STEP, ENV_STEP = "Verify the agent run completed", "Apply additional env"
+# (rule, break, old, new[, one file or {"step": name} or {"place": n}])
+# With a step the text is sought in that step alone; with a place the n-th
+# occurrence in the file is broken.
 B = [
     ("deps", "gh not checked", "for cmd in gh jq; do", "for cmd in jq; do"),
     ("deps", "jq not checked", "for cmd in gh jq; do", "for cmd in gh; do"),
@@ -82,7 +85,8 @@ B = [
     ("caller", "404 is an error", "if grep -q 'Not Found' \"$err\"; then\n              rm", "if false; then\n              rm"),
     ("caller", "every error is a 404", "if grep -q 'Not Found' \"$err\"; then\n              rm", "if true; then\n              rm"),
     ("caller", "error text lost", 'cat "$err" >&2\n            rm -f "$err"\n            return "$status"', 'rm -f "$err"\n            return "$status"'),
-    ("caller", "preview not told", 'echo "preview=true"', 'echo "preview=false"'),
+    ("caller", "preview of a new file not told", 'echo "preview=true"', 'echo "preview=false"', {"place": 0}),
+    ("caller", "preview of a change not told", 'echo "preview=true"', 'echo "preview=false"', {"place": 1}),
     ("caller", "step renamed in one", "name: Compare caller workflow file to default branch", "name: Compare caller file", REVIEW),
     ("bot", "globbing on", "          set -f\n", ""),
     ("bot", "entry is a glob", '[[ "$entry" == "$PR_AUTHOR" ]]', '[[ "$PR_AUTHOR" == $entry ]]'),
@@ -101,8 +105,8 @@ B = [
     ("outcome", "unset path passes on", '-z "${EXECUTION_FILE:-}" || ', ""),
     ("outcome", "shape unchecked", "if ! jq -es 'length == 1 and", "if false && jq -es 'length == 1 and"),
     ("outcome", "any top level", 'type == "array" and all(.[]; type == "object")', 'all(.[]; type == "object")'),
-    ("outcome", "more documents pass", "jq -es 'length == 1 and (.[0] |", "jq -es '(.[0] |"),
-    ("outcome", "last document counts", "jq -es 'length == 1 and (.[0] | type", "jq -e '(. | type"),
+    ("outcome", "more documents pass", "jq -es 'length == 1 and (.[0] |", "jq -es '(.[0] |", {"step": OUTCOME_STEP}),
+    ("outcome", "last document counts", "jq -es 'length == 1 and (.[0] | type", "jq -e '(. | type", {"step": OUTCOME_STEP}),
     ("outcome", "only true is an error", 'has("is_error") and .is_error != false', ".is_error == true"),
     ("outcome", "null is no error", 'has("is_error") and .is_error != false', ".is_error // false | . != false"),
     ("outcome", "missing flag is an error", 'has("is_error") and .is_error != false', ".is_error != false"),
@@ -175,6 +179,8 @@ B = [
     ("gate", "status unread", 'if [[ "$status" != "approved" ]]; then', "if false; then"),
     ("gate", "stale head passes", 'if [[ "$reviewed_head" != "$HEAD_REF" ]]; then', "if false; then"),
     ("gate", "missing head passes on", 'if [[ -z "$HEAD_REF" || -z "$reviewed_head" ]]; then', "if false; then"),
+    ("gate", "empty pull-request head goes on", '-z "$HEAD_REF" || ', ""),
+    ("gate", "empty reviewed head goes on", ' || -z "$reviewed_head" ]]', " ]]"),
     ("gate", "head taken from the scope", '          reviewed_head="$REVIEWED_HEAD"\n', '          reviewed_head="${REVIEWED_HEAD:-${SCOPE##*..}}"\n'),
     ("gate", "line breaks in the error", "s=\"${s//$'\\n'/%0A}\"", ":"),
     ("gate", "returns in the error", "s=\"${s//$'\\r'/%0D}\"", ":"),
@@ -195,15 +201,32 @@ B = [
 
 
 def replace(root, old, new, one):
-    names = [one] if one else sorted(p.name for p in (root / ".github/workflows").glob("*.yml"))
+    where = one if isinstance(one, dict) else {}
+    names = [one] if isinstance(one, str) else sorted(p.name for p in (root / ".github/workflows").glob("*.yml"))
     hit = 0
     for name in names:
         path = root / ".github/workflows" / name
         text = path.read_text(encoding="utf-8")
-        if old in text:
-            if text.count(old) != 1:
-                return f"NOT APPLIED: {text.count(old)} places in {name}"
-            path.write_text(text.replace(old, new), encoding="utf-8")
+        start, end = 0, len(text)
+        if "step" in where:
+            start = text.find(f"- name: {where['step']}\n")
+            if start < 0:
+                continue
+            end = text.find("\n      - name: ", start)
+            end = len(text) if end < 0 else end
+        part = text[start:end]
+        if old in part:
+            if "place" in where:
+                pieces = part.split(old)
+                at = where["place"] + 1
+                if at >= len(pieces):
+                    return f"NOT APPLIED: {len(pieces) - 1} places in {name}"
+                part = old.join(pieces[:at]) + new + old.join(pieces[at:])
+            elif part.count(old) != 1:
+                return f"NOT APPLIED: {part.count(old)} places in {name}"
+            else:
+                part = part.replace(old, new)
+            path.write_text(text[:start] + part + text[end:], encoding="utf-8")
             hit += 1
     return None if hit else "NOT APPLIED: text not found"
 
