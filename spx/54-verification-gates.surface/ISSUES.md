@@ -171,3 +171,24 @@ caller template use `review run` unless a repository variable overrides it.
 **Settlement condition:** For every `skill_command` the host accepts, the job
 fails unless the agent run's record shows a completed run. For a command that
 seals a verification run, the job also fails unless that run is sealed.
+
+## 7. No rule says how the verification host installs `spx`
+
+**Evidence:** On `main` at `eb095da`, no spec, Decision Record or Test says from
+which versions step `Install spx` of
+`.github/workflows/outcomeeng-verification.yml` builds and runs `spx`.
+`README.md` says of the input `spx_commit` only that it names the commit to build
+and install. The step there installs the packed `spx` through `npm install`,
+which looks up every dependency again within its version range. On 2026-12-28,
+npm announced a release it could not deliver yet, and a review in a consumer
+repository failed in this step.
+
+**Impact:** No check of this repository notices when an edit of the step lets the
+versions of the dependencies float. A review then runs code that nobody chose, or
+fails when some package publishes a broken release.
+
+**Settlement condition:** A rule of
+[`spx/54-verification-gates.surface/verification-gates.spec.md`](spx/54-verification-gates.surface/verification-gates.spec.md)
+says that the host runs `spx` with every dependency at the version the lock file
+of `spx_commit` names, and from a folder outside the runner's temporary folder,
+and a Verifier has audited that rule.
