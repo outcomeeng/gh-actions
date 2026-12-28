@@ -29,6 +29,7 @@ from gh_actions_testing.generators.caller_files import (
 from gh_actions_testing.generators.near_values import near_values
 from gh_actions_testing.harnesses.caller_comparison import (
     HOST,
+    REVIEW,
     WORKFLOWS,
     compare_caller,
 )
@@ -190,6 +191,30 @@ def test_unknown_head_commit_is_no_match(workflow: str, tmp_path) -> None:
     )
 
     assert outputs.get("matches") != "true"
+
+
+@pytest.mark.parametrize("status", [403, 500, 502])
+@pytest.mark.parametrize(
+    "failing",
+    [
+        ("head_sha_route",),
+        ("default_sha_route",),
+        ("head_sha_route", "default_sha_route"),
+    ],
+    ids=["head", "default", "both"],
+)
+def test_review_takes_a_failed_lookup_for_a_missing_file(
+    failing: tuple[str, ...], status: int, tmp_path
+) -> None:
+    """The review is skipped with a notice, and the job does not fail."""
+    error = http_error("Server Error", status)
+    result, outputs, _ = compare_caller(
+        REVIEW, tmp_path, caller_routes(**dict.fromkeys(failing, error))
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert outputs == {"matches": "false"}
+    assert "::notice::" in result.stdout
 
 
 @pytest.mark.parametrize("status", [403, 500, 502])

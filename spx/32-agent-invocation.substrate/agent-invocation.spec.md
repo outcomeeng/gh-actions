@@ -24,7 +24,7 @@ CAN invoke an AI coding agent through one configurable shape regardless of agent
 
 ### Audit: copied steps
 
-- copied-steps-agree: ALWAYS: the copies of `Verify the agent run completed`, of `Derive Claude plugins and marketplaces` and of `Apply additional env` in `.github/workflows/{claude,outcomeeng,claude-code-review}.yml` hold the same shell, and so do the copies of `Compose claude_args` in `.github/workflows/{claude,outcomeeng}.yml`.
+- copied-steps-agree: ALWAYS: the copies of `Verify the agent run completed`, of `Derive Claude plugins and marketplaces` and of `Apply additional env` in `.github/workflows/{claude,outcomeeng,claude-code-review}.yml` hold the same shell, and so do the copies of `Compose claude_args` in `.github/workflows/{claude,outcomeeng}.yml`. The one of `claude-code-review.yml` is no such copy: it differs as `claude-args-composition-agreement` says.
 
 ### Audit: execution outcome boundary
 
