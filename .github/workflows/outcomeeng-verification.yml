@@ -461,8 +461,8 @@ jobs:
           node-version: "24"
 
       # The repository commits no build output, so the host builds the pinned
-      # commit. It installs a packed tarball because npm links a directory
-      # install to its source, and the agent can write under RUNNER_TEMP.
+      # commit. The finished package leaves RUNNER_TEMP, because the agent can
+      # write there and a later step runs spx again.
       - name: Install spx
         env:
           SPX_COMMIT: ${{ inputs.spx_commit }}
@@ -470,9 +470,8 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf "$SPX_BUILD_ROOT"
-          mkdir -p "$SPX_BUILD_ROOT/package"
-          git init "$SPX_BUILD_ROOT/source"
-          cd "$SPX_BUILD_ROOT/source"
+          git init "$SPX_BUILD_ROOT"
+          cd "$SPX_BUILD_ROOT"
           git remote add origin "https://github.com/outcomeeng/spx.git"
           git fetch --depth=1 origin "$SPX_COMMIT"
           git checkout --detach FETCH_HEAD
@@ -480,10 +479,24 @@ jobs:
           # skipped `prepare` script only installs Git hooks.
           corepack pnpm install --frozen-lockfile --ignore-scripts
           corepack pnpm run build
-          npm pack --ignore-scripts --pack-destination "$SPX_BUILD_ROOT/package"
-          npm install --global "$SPX_BUILD_ROOT/package/"*.tgz
+          # Only the lock file names versions. `npm install` would take the
+          # newest release each version range allows. A fresh folder keeps out
+          # what only the build needed; pnpm would leave it below .pnpm.
+          rm -rf node_modules
+          corepack pnpm install --prod --frozen-lockfile --ignore-scripts
+          # The scripts below .bin and the state file of pnpm name the build
+          # folder, and spx uses neither.
+          find node_modules -type d -name .bin -prune -exec rm -rf {} +
+          rm -rf .git node_modules/.pnpm-workspace-state*
           cd "$GITHUB_WORKSPACE"
-          rm -rf "$SPX_BUILD_ROOT"
+          # The package and its link stand where `npm install --global` puts
+          # them, so npm can still replace them on a runner that is used again.
+          prefix=$(npm prefix --global)
+          package="$prefix/lib/node_modules/@outcomeeng/spx"
+          mkdir -p "$prefix/bin" "${package%/*}"
+          rm -rf "$package"
+          mv "$SPX_BUILD_ROOT" "$package"
+          ln -sf "../lib/node_modules/@outcomeeng/spx/bin/spx.js" "$prefix/bin/spx"
           spx --version
 
       - name: Install coding agent CLI
