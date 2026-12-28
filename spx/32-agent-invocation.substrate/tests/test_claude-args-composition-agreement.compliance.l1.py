@@ -11,7 +11,10 @@ from __future__ import annotations
 
 import pytest
 
-from gh_actions_testing.harnesses.github_commands import parse_heredoc_records
+from gh_actions_testing.harnesses.github_commands import (
+    parse_heredoc_records,
+    read_file_commands,
+)
 from gh_actions_testing.harnesses.workflow_steps import (
     drifted_copies,
     read_step_shell,
@@ -53,7 +56,7 @@ def _run_compose(
         )
 
     result = run_step_shell(step, env, working_directory=tmp_path)
-    outputs = parse_heredoc_records(output_file.read_text(encoding="utf-8"))
+    outputs = parse_heredoc_records(read_file_commands(output_file))
     return result, outputs, step
 
 

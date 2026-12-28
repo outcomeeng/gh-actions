@@ -14,7 +14,10 @@ import json
 
 import pytest
 
-from gh_actions_testing.harnesses.github_commands import parse_heredoc_records
+from gh_actions_testing.harnesses.github_commands import (
+    parse_heredoc_records,
+    read_file_commands,
+)
 from gh_actions_testing.harnesses.workflow_steps import (
     drifted_copies,
     read_step_shell,
@@ -38,7 +41,7 @@ def _run_apply_env(workflow: str, additional_env: str, tmp_path):
         },
         working_directory=tmp_path,
     )
-    return result, env_file.read_text(encoding="utf-8")
+    return result, read_file_commands(env_file)
 
 
 def test_step_is_carried_by_expected_workflows() -> None:

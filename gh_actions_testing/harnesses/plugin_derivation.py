@@ -13,7 +13,10 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from gh_actions_testing.harnesses.github_commands import parse_heredoc_records
+from gh_actions_testing.harnesses.github_commands import (
+    parse_heredoc_records,
+    read_file_commands,
+)
 from gh_actions_testing.harnesses.workflow_steps import read_step_shell, run_step_shell
 
 PLUGIN_DERIVATION_STEP = "Derive Claude plugins and marketplaces"
@@ -64,9 +67,9 @@ def derive_plugins(
         working_directory=work_directory,
     )
 
-    derived = parse_heredoc_records(output_file.read_text(encoding="utf-8"))
+    derived = parse_heredoc_records(read_file_commands(output_file))
     plugins = tuple(
-        line for line in derived.get(PLUGINS_OUTPUT, "").splitlines() if line
+        line for line in derived.get(PLUGINS_OUTPUT, "").split("\n") if line
     )
     return DerivedPlugins(
         workflow=workflow,

@@ -6,6 +6,13 @@ inside a value stays part of it.
 
 from __future__ import annotations
 
+from pathlib import Path
+
+
+def read_file_commands(path: Path) -> str:
+    """Read what a step wrote, without turning a carriage return into a line feed."""
+    return path.read_bytes().decode("utf-8")
+
 
 def parse_github_file_commands(text: str) -> dict[str, str]:
     """Read both `name=value` lines and `name<<delimiter` heredoc blocks."""

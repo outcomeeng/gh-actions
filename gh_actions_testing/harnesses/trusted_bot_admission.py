@@ -7,6 +7,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from gh_actions_testing.harnesses.github_commands import read_file_commands
 from gh_actions_testing.harnesses.workflow_steps import read_step_shell, run_step_shell
 
 WORKFLOW = "outcomeeng-verification.yml"
@@ -57,5 +58,5 @@ def admit(
     )
     return Admission(
         process=process,
-        output_lines=github_output.read_text(encoding="utf-8").splitlines(),
+        output_lines=read_file_commands(github_output).splitlines(),
     )

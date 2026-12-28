@@ -2,7 +2,7 @@
 
 `spx` is replaced by a stand-in that answers `spx verification run render` as
 the real CLI does: it prints the journal of the run it is asked for and exits 0,
-and for a run it does not know it prints nothing to standard output, says so on
+whether that run is sealed or not, and for a run it does not know it prints nothing to standard output, says so on
 standard error and exits 1.
 """
 
@@ -16,7 +16,10 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from gh_actions_testing.harnesses.github_commands import parse_github_file_commands
+from gh_actions_testing.harnesses.github_commands import (
+    parse_github_file_commands,
+    read_file_commands,
+)
 from gh_actions_testing.harnesses.workflow_steps import read_step_shell, run_step_shell
 
 WORKFLOW = "outcomeeng-verification.yml"
@@ -93,7 +96,7 @@ def resolve_sealed_run(
     )
     return ResolvedRun(
         process=process,
-        outputs=parse_github_file_commands(github_output.read_text(encoding="utf-8")),
+        outputs=parse_github_file_commands(read_file_commands(github_output)),
     )
 
 
