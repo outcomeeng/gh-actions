@@ -87,12 +87,15 @@ def test_fails_naming_missing_dependency_when_one_is_absent(
         )
 
 
+@pytest.mark.parametrize(
+    "present", [(), ("gh-old", "xgh", "g", "jq2", "gojq", "j")], ids=["none", "similar"]
+)
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_fails_naming_both_dependencies_when_both_are_absent(
-    workflow: str, tmp_path
+    workflow: str, present: tuple[str, ...], tmp_path
 ) -> None:
-    """When neither `gh` nor `jq` is on PATH, exit non-zero naming both on stderr."""
-    bin_dir = stage_command_stubs(tmp_path / "bin", ())
+    """Without `gh` and `jq` the step names both; a similar name stands for neither."""
+    bin_dir = stage_command_stubs(tmp_path / "bin", present)
     step = read_step_shell(workflow, STEP_NAME)
 
     result = run_step_shell(step, {"PATH": str(bin_dir)})
