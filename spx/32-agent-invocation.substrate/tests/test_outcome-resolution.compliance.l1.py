@@ -130,6 +130,7 @@ def test_file_that_is_not_one_record_fails(
 
     assert result.returncode != 0, f"{workflow}: accepted {record!r}"
     assert "::error::" in result.stderr
+    assert "is not a JSON array of messages" in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -214,6 +215,12 @@ def test_element_that_is_no_message_fails(
         ({"num_turns": 1}, True),
         ({"total_cost_usd": 0}, True),
         ({}, True),
+        ({"num_turns": None, "total_cost_usd": 0}, True),
+        ({"num_turns": False, "total_cost_usd": 0}, True),
+        ({"num_turns": 1, "total_cost_usd": None}, True),
+        ({"num_turns": 1, "total_cost_usd": False}, True),
+        ({"num_turns": None, "total_cost_usd": 0.01}, False),
+        ({"num_turns": 2, "total_cost_usd": False}, False),
         ({"num_turns": 2, "total_cost_usd": 0}, False),
         ({"num_turns": 1.5, "total_cost_usd": 0}, False),
         ({"num_turns": 1, "total_cost_usd": 0.01}, False),
@@ -231,7 +238,10 @@ def test_element_that_is_no_message_fails(
 def test_failed_run_without_work_is_named_as_rejected_before_it_began(
     workflow: str, fields: dict[str, object], hinted: bool, tmp_path
 ) -> None:
-    """One turn at most and no cost, both as numbers, point to the credential."""
+    """One turn at most and no cost point to the credential.
+
+    A field that is missing, null or false counts as zero.
+    """
     path = tmp_path / "claude-execution-output.json"
     entry = {"type": "result", "subtype": "success", "is_error": True, **fields}
     path.write_text(json.dumps([entry]), encoding="utf-8")
@@ -271,7 +281,7 @@ def test_no_other_message_says_that_the_run_was_rejected_before_it_began(
 
 
 @pytest.mark.parametrize(
-    "field", ["num_turns", "total_cost_usd", "is_error", "subtype"]
+    "field", ["num_turns", "total_cost_usd", "duration_ms", "is_error", "subtype"]
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_command_in_a_field_of_the_record_does_not_run(
@@ -292,6 +302,24 @@ def test_command_in_a_field_of_the_record_does_not_run(
     assert not trace.exists(), f"{workflow}: ran the command in {field}"
     assert result.returncode != 0
     assert "::error::" in result.stderr
+
+
+@pytest.mark.parametrize("field", ["num_turns", "total_cost_usd", "duration_ms"])
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_command_in_a_field_of_a_completed_run_does_not_run(
+    workflow: str, field: str, tmp_path
+) -> None:
+    """The step prints numbers of a completed run too, and runs none of them."""
+    trace = tmp_path / "trace"
+    entry = {"type": "result", "subtype": "success", "is_error": False}
+    entry |= {"num_turns": 1, field: f"PATH[$(touch {trace})0]"}
+    path = tmp_path / "claude-execution-output.json"
+    path.write_text(json.dumps([entry]), encoding="utf-8")
+
+    result = verify_agent_run(workflow, str(path))
+
+    assert not trace.exists(), f"{workflow}: ran the command in {field}"
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)

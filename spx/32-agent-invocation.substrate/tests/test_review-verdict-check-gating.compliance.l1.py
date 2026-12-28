@@ -16,6 +16,7 @@ from gh_actions_testing.generators.review_journals import (
     RUN_TOKEN,
     STALE_SHA,
     UNSEALED,
+    journal_of_size,
 )
 from gh_actions_testing.harnesses.review_run import (
     gate_on_verdict,
@@ -240,6 +241,26 @@ def test_head_of_the_run_context_goes_before_that_of_the_journal(
     assert resolved.outputs["reviewed_head"] == STALE_SHA
 
 
+@pytest.mark.parametrize(
+    "contexts",
+    [
+        [{"headCommit": STALE_SHA}, {"headCommit": HEAD_SHA}],
+        [{"scope": "base..head"}, {"headCommit": STALE_SHA}],
+        [{"headCommit": None}, {"headCommit": STALE_SHA}, {"headCommit": HEAD_SHA}],
+    ],
+    ids=["two-heads", "first-names-none", "first-is-null"],
+)
+def test_first_run_context_that_names_a_head_counts(
+    contexts: list[dict[str, object]], tmp_path: Path
+) -> None:
+    """Neither a later context nor the journal takes the place of that head."""
+    events = [{"type": "sh.spx.verify.run-context", "data": data} for data in contexts]
+    journal = APPROVED | {"headCommit": HEAD_SHA, "events": events}
+    resolved = resolve_run(tmp_path, journal)
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    assert resolved.outputs["reviewed_head"] == STALE_SHA
+
+
 def test_head_of_the_journal_writes_no_other_output(tmp_path: Path) -> None:
     """The head is data of the run and cannot replace the verdict."""
     forged = f'{HEAD_SHA}\nverdict={{"terminalStatus":"approved"}}'
@@ -368,18 +389,20 @@ def test_token_is_found_wherever_the_agent_prints_it(
     assert json.loads(resolved.outputs["verdict"])["runToken"] == RUN_TOKEN
 
 
-@pytest.mark.parametrize("field", ["runToken", "terminalStatus", "scope", "head"])
+@pytest.mark.parametrize(
+    "field", ["runToken", "terminalStatus", "headCommit", "scope", "head"]
+)
 def test_no_field_of_the_verdict_starts_a_line_of_the_error(field: str) -> None:
-    """Every line break and percent sign of each printed value is escaped."""
+    """Line breaks, carriage returns and percent signs of each value are escaped."""
     forged = "x\n::warning::a\r::notice::b\n::debug::c%0A%0D"
     escaped = "x%0A::warning::a%0D::notice::b%0A::debug::c%250A%250D"
     verdict = {"runToken": RUN_TOKEN, "terminalStatus": "rejected"}
-    if field in verdict:
+    if field in ("runToken", "terminalStatus", "headCommit"):
         verdict[field] = forged
     result = gate_on_verdict(
         verdict=json.dumps(verdict),
         scope=forged if field == "scope" else "base..head",
-        reviewed_head=forged if field == "head" else HEAD_SHA,
+        reviewed_head={"head": forged, "headCommit": ""}.get(field, HEAD_SHA),
     )
     assert result.returncode != 0
     [error] = result.stderr.splitlines()
@@ -387,12 +410,27 @@ def test_no_field_of_the_verdict_starts_a_line_of_the_error(field: str) -> None:
     assert escaped in error
 
 
-@pytest.mark.parametrize(("size", "kept"), [(59_000, True), (61_000, False)])
+@pytest.mark.parametrize("reviewed_head", ["", HEAD_SHA], ids=["missing", "other"])
+def test_pull_request_head_starts_no_line_of_the_error(reviewed_head: str) -> None:
+    """Both errors that show this head escape it."""
+    result = gate_on_verdict(
+        verdict=json.dumps(APPROVED),
+        head_ref="x\n::warning::a\r::notice::b%0A",
+        reviewed_head=reviewed_head,
+    )
+    assert result.returncode != 0
+    [error] = result.stderr.splitlines()
+    assert error.startswith("::error::")
+    assert "x%0A::warning::a%0D::notice::b%250A" in error
+
+
+@pytest.mark.parametrize("sign", ["x", "\u00e9"], ids=["one-byte", "two-bytes"])
+@pytest.mark.parametrize(("size", "kept"), [(60_000, True), (60_001, False)])
 def test_verdict_is_emitted_also_when_its_findings_are_too_long(
-    size: int, kept: bool, tmp_path: Path
+    size: int, kept: bool, sign: str, tmp_path: Path
 ) -> None:
     """The comment can post in both cases, and says so when findings are left out."""
-    journal = {"runToken": RUN_TOKEN, "findings": ["x" * size]} | APPROVED
+    journal = journal_of_size(size, sign)
     resolved = resolve_run(tmp_path, journal)
     assert resolved.process.returncode == 0, resolved.process.stderr
     verdict = json.loads(resolved.outputs["verdict"])

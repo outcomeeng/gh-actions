@@ -270,6 +270,8 @@ def test_exports_valid_keys_with_stringified_and_multiline_heredoc_records(
             "EMPTY_OBJECT": {},
             "ARRAY": ["x", 1, True],
             "EMPTY_ARRAY": [],
+            "NUL_IN_AN_OBJECT": {"k": "one\u0000two"},
+            "NUL_IN_AN_ARRAY": ["\u0000"],
             "ZERO": 0,
             "NEGATIVE": -5,
             "lower_case": "ok",
@@ -298,6 +300,9 @@ def test_exports_valid_keys_with_stringified_and_multiline_heredoc_records(
         "EMPTY_OBJECT": "{}",
         "ARRAY": '["x",1,true]',
         "EMPTY_ARRAY": "[]",
+        # The JSON text holds the escape, so the variable holds no NUL.
+        "NUL_IN_AN_OBJECT": r'{"k":"one\u0000two"}',
+        "NUL_IN_AN_ARRAY": r'["\u0000"]',
         "ZERO": "0",
         "NEGATIVE": "-5",
         "lower_case": "ok",

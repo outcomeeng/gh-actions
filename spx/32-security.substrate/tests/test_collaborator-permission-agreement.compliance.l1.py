@@ -159,8 +159,14 @@ def test_empty_identity_emits_notice_and_false(
     workflow: str, step_name: str, identity_var: str, tmp_path
 ) -> None:
     """An empty `ACTOR` or `PR_AUTHOR` skips with a notice and `authorized=false`."""
+    routes = {
+        ("repos/acme/widget/collaborators//permission", ".permission"): http_error(
+            "Not Found", 404
+        )
+    }
+
     result, outputs, _ = check_permission(
-        workflow, step_name, identity_var, "", tmp_path, routes={}
+        workflow, step_name, identity_var, "", tmp_path, routes
     )
 
     assert result.returncode == 0, (

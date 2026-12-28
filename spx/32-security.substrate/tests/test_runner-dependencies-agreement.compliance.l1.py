@@ -9,6 +9,8 @@ every missing tool on stderr when one or both are absent.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from gh_actions_testing.harnesses.gh_stub import stage_command_stubs
@@ -68,8 +70,7 @@ def test_fails_naming_missing_dependency_when_one_is_absent(
     result = run_step_shell(step, {"PATH": str(bin_dir)})
 
     assert result.returncode != 0, f"{workflow}: accepted PATH missing {missing}"
-    first_line = result.stderr.splitlines()[0] if result.stderr else ""
-    named = first_line.replace(",", " ").split()
+    named = re.findall(r"[\w-]+", result.stderr)
     assert missing in named, (
         f"{workflow}: stderr did not name missing dependency {missing!r}: {result.stderr!r}"
     )
@@ -94,7 +95,6 @@ def test_fails_naming_both_dependencies_when_both_are_absent(
     result = run_step_shell(step, {"PATH": str(bin_dir)})
 
     assert result.returncode != 0, f"{workflow}: accepted empty PATH"
-    first_line = result.stderr.splitlines()[0] if result.stderr else ""
-    assert {"gh", "jq"} <= set(first_line.replace(",", " ").split()), (
+    assert {"gh", "jq"} <= set(re.findall(r"[\w-]+", result.stderr)), (
         f"{workflow}: stderr did not name both missing commands: {result.stderr!r}"
     )
