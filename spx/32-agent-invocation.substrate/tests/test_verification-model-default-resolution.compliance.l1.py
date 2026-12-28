@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from gh_actions_testing.harnesses.github_commands import parse_github_file_commands
 from gh_actions_testing.harnesses.workflow_steps import (
     read_step_shell,
     run_step_shell,
@@ -27,7 +28,7 @@ def _run(tmp_path: Path, *, agent: str, model: str):
             "GITHUB_OUTPUT": str(github_output),
         },
     )
-    return result, github_output.read_text(encoding="utf-8")
+    return result, parse_github_file_commands(github_output.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize(
@@ -39,6 +40,10 @@ def _run(tmp_path: Path, *, agent: str, model: str):
         ("codex", "  \t ", "gpt-6.2-sol"),
         ("claude-code", "  claude-sonnet-5-5  ", "claude-sonnet-5-5"),
         ("codex", "\tgpt-6.3-astra  ", "gpt-6.3-astra"),
+        ("claude-code", "opus\n", "opus"),
+        ("claude-code", "a\nother=1", "a\nother=1"),
+        ("claude-code", "a  b", "a  b"),
+        ("unknown-agent", "some-model", "some-model"),
     ],
 )
 def test_verification_model_resolution(
@@ -46,10 +51,11 @@ def test_verification_model_resolution(
 ) -> None:
     result, output = _run(tmp_path, agent=agent, model=model)
     assert result.returncode == 0, result.stderr
-    assert output.strip() == f"model={expected}"
+    assert output == {"model": expected}
 
 
 def test_unsupported_agent_with_empty_model_fails_closed(tmp_path: Path) -> None:
-    result, _output = _run(tmp_path, agent="unknown-agent", model="")
+    result, output = _run(tmp_path, agent="unknown-agent", model="")
     assert result.returncode != 0
+    assert output == {}
     assert "::error::" in result.stderr
