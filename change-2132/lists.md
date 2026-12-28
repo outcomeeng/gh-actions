@@ -2,7 +2,7 @@
 
 Both lists cover the old tests and steps of `spx/32-security.substrate` and
 `spx/32-agent-invocation.substrate`, on `work/change-2132-old-faults` at
-`d185197f1c7f9928295abe1c4c5907bbd6ade13f`. This branch holds the lists and the
+`303e1dcf261abe5217d9f3a5cac379dfc6832962`. This branch holds the lists and the
 script behind the second one. It is no part of the product and is not merged.
 
 ## 1. Stand-ins
@@ -35,17 +35,60 @@ run on bash 5 here; CI does that.
 
 `breaks.py <tree> <empty folder> <python>` breaks one part of a rule at a time in
 a copy of the tree, in every workflow that carries the text, and runs the test of
-that rule. 173 runs: 10 controls, 163 breaks. All 10 controls passed. 162 breaks
-were caught, 1 was not caught, none was left unapplied. "NOT CAUGHT" beside
-`control` is the wanted result.
+that rule. 274 runs: 10 controls, 264 breaks. All 10 controls passed. 262 breaks
+were caught, 2 were not, none was left unapplied. "NOT CAUGHT" beside `control` is
+the wanted result. The shell of every break was checked with `bash -n`, so none is
+caught for a syntax error of the shell. A test that cannot be set up no longer
+counts as a catch.
 
 ### Not caught
 
-| Rule | Break | Why no case can tell the two apart |
+| Rule | Break | Why |
 | --- | --- | --- |
-| `trusted-bot-admission` | the login may be empty | The condition `-n "$PR_AUTHOR"` is a second guard. The loop goes over the unquoted list, and word splitting never yields an empty entry, so no entry equals an empty login. With and without the condition an empty login gives `authorized=false`, exit 0 and the same output. `test_missing_author_is_refused` shows that result. |
+| `trusted-bot-admission` | the login may be empty | No case can tell the two apart. The condition `-n "$PR_AUTHOR"` is a second guard. The loop goes over the unquoted list, and word splitting never yields an empty entry, so no entry equals an empty login. With and without the condition an empty login gives `authorized=false`, exit 0 and the same output. `test_missing_author_is_refused` shows that result. |
+| `collaborator-permission-agreement` | any 404 counts as no permission | It does not break the rule. The rule gives `Not Found` (404) an `authorized=false` with exit 0, and a failure that is no 404 a non-zero exit. For a 404 of another wording, such as "... is not a user", it names no exit code. The step exits 1, the break exits 0 with `authorized=false`, and `test_unknown_login_is_never_authorized` holds for both. |
 
-### Settled since the first run
+### The Maintainer's eight
+
+| Break | Caught now by |
+| --- | --- |
+| an object or an array in `additional_env` is dropped | `test_exports_valid_keys_with_stringified_and_multiline_heredoc_records` |
+| fixed delimiter in `Apply additional env`, `Compose claude_args`, `Resolve verification model` | a test in each file that runs the step twice; the plugin list, the marketplaces and the reviewed head have one too |
+| any true-like value enables a plugin | `test_entry_is_enabled_by_true_alone` |
+| a longer head repository gets the preview | `test_condition_that_only_resembles_a_preview_admits_none` |
+| a skill SHA in capitals is refused | `test_verification_host_admits_every_full_commit_sha` |
+| only seven characters of the heads are compared | `test_head_that_only_resembles_the_other_fails` |
+
+### Both Nodes gone through again
+
+First kind, a value that nearly equals the right one. `near_values.py` makes the
+variants: the first half, the end or the beginning missing, longer or changed at
+either end, capitals, small letters, a blank before or behind, a line feed behind.
+Tried for: the command names, the permission, the head repository, the preview flag
+and marker, both blobs, the skill SHA, the bot's login, entry, account type and head
+repository, the permission carried over, the type and the subtype of a result, the
+plugin switch, the retired ids, the tool flags, the agent names, the status, both
+heads, and the type of the run context event. Left out are variants the input cannot
+carry: a line feed behind an answer of `gh`, and blanks inside a list they separate.
+
+Second kind, every type a JSON value can have. Tried for: the values and the top
+level of `additional_env`, the values of `enabledPlugins` and that field itself, the
+type, the subtype and the error flag of a result, the elements and the top level of
+the record, the status, the seal and the verdict.
+
+### Faults in the steps found on the way, repaired
+
+17 of the new cases fail on the steps of `d185197`, for these five faults.
+
+| Step | Fault | Commit |
+| --- | --- | --- |
+| both permission checks, caller comparison of the host | "Not Found" in any error counted as a 404, so a 502 that holds the words did not fail the job | `286915b` |
+| caller comparison of the host | the status 2 stood for a missing file, and `gh` ends with 2 when a call is canceled | `286915b` |
+| `Verify the agent run completed` | a subtype `success` with a line feed behind it passed | `d95d0ed` |
+| `Gate check on sealed review verdict` | a status `approved` with a line feed behind it approved; the head named in the verdict lost its line feed | `ccf41e2` |
+| `Resolve sealed review run` | the head lost a line feed behind it before it was compared | `ccf41e2` |
+
+### Settled before
 
 | Rule | Break | Caught now by |
 | --- | --- | --- |
@@ -65,15 +108,14 @@ asks for `::error::` now, and no longer by a failing case.
 
 ## 3. State of the tests
 
-All 602 tests of both Nodes pass, and all 924 of the repository with
+All 1156 tests of both Nodes pass, and all 1478 of the repository with
 `just check-verify`. `spx validation all` passes; it has only the Markdown check to
-run here. The case with the value `one\r\ntwo\r\n` failed because the test read the
-file as text. Every test that reads `GITHUB_OUTPUT` or `GITHUB_ENV` takes the bytes
-now, through `read_file_commands`.
+run here. Every test that reads `GITHUB_OUTPUT` or `GITHUB_ENV` takes the bytes,
+through `read_file_commands`.
 
 ## 4. New cases against the old steps
 
-Measured at `7b6409e`, before the last two commits, which change tests alone. With
+Measured at `7b6409e`, before the last nine commits. With
 the workflows of main at `527d549`, 101 of the 586 tests of then fail, among them
 every group of cases written for a repair of a step. Cases that pass on the old
 steps too are those that only close a gap in the evidence.
@@ -85,6 +127,13 @@ steps too are those that only close a gap in the evidence.
 - `Resolve skill plugin path` of the verification host writes the caller's
   `skill_path` on one line, so a line break in it can write another output of that
   step. No linked test of the two Nodes runs that step.
-- The head of a review journal loses line feeds at its end before it is compared.
+- `Verify the agent run completed` compares `num_turns` with `-le` when it names the
+  reason of a failed run. Bash evaluates such an operand, so a text like
+  `a[$(command)]` in that field would run the command. The agent action writes the
+  field as a number, and the job has failed by then. No rule names the field.
+- The marketplaces that `Derive Claude plugins and marketplaces` writes have no Test
+  rule, so no case covers how it picks them.
+- The delimiters of the changed files in the host and of the prompt in
+  `claude-code-review.yml` stand in steps no linked test of the two Nodes runs.
 - The permission steps exit 1 for an unknown login, and the host's caller
   comparison exits 1 for an unknown head commit. Both fail closed and stay.
