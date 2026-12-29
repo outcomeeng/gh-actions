@@ -15,53 +15,28 @@ Resolve when the `spx` CLI gains that hosted-PR verdict-delivery command: declar
 then cite that path from [`spx/54-verification-gates.surface/18-verification-host.adr.md`](spx/54-verification-gates.surface/18-verification-host.adr.md) so the host and the CLI
 cannot drift on the names. This entry tracks that gap; it is not itself the contract.
 
-## 2. The invoking action reports success for an agent run that errored
+## 2. The outcome check guards against a defect the pinned action no longer has
 
-`anthropics/claude-code-action` derives a run's outcome from the result
-record's `subtype` alone and does not consult `is_error`
-(`base-action/src/run-claude-sdk.ts`, pinned at
-`558b1d6cab4085c7753fe402c10bef0fbb92ac7a`):
-
-```ts
-const isSuccess = resultMessage.subtype === "success";
-result.conclusion = isSuccess ? "success" : "failure";
-```
-
-A run rejected before it does any work still emits
+**Evidence:** Step `Verify the agent run completed` of `claude.yml`,
+`outcomeeng.yml` and `claude-code-review.yml` exists because
+`anthropics/claude-code-action` once took a run for successful from the
+`subtype` of its result alone. A run rejected before it did any work still gave
 `{"subtype": "success", "is_error": true, "num_turns": 1, "total_cost_usd": 0}`,
-so the action concludes success, the step stays green, and the gate's check
-reports a review that never ran. An expired agent credential reproduces it in
-under two seconds. Observed on a consumer repository, where three consecutive
-runs reported a passing review check while posting no review.
+so the check of a review that never ran was green. At the commit the workflows
+pin, `bbf0250c9672175517039bce8e01e0ec1dfc7b23` (v1.0.298),
+`base-action/src/run-claude-sdk.ts` takes a run for successful only when
+`is_error` is not set either, and throws otherwise. This was read in the source
+and has not been run. The action still declares the output `execution_file`,
+which the step reads.
 
-The action is an upstream dependency this product consumes and does not build
-(`spx/gh-actions.spec.md`, excluded scope), so the root cause is not fixable
-here. Each agent-invoking workflow instead resolves its own outcome from the
-run's execution record, per [`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md)
-(`execution-record-outcome-resolution` and `outcome-completion-only`).
+**Impact:** Three workflows carry a step, its rule
+`execution-record-outcome-resolution` in
+[`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md)
+and its tests, for a case the action now reports by itself. The step still
+catches a missing or a truncated record.
 
-**The output the check reads.** `execution_file` is a declared output of the
-pinned action, not an internal detail: `action.yml` at
-`558b1d6cab4085c7753fe402c10bef0fbb92ac7a` declares it as "Path to the Claude
-Code execution output file". `base-action/src/run-claude-sdk.ts` writes the
-record unconditionally on every run and `base-action/src/execution-file.ts`
-sets the output whenever that file exists; neither path is gated by
-`show_full_output`, which controls only whether per-turn output is streamed to
-the job log. The self-test harness confirms this on every pull request — the
-check runs against a real invocation with `show_full_output` at its default and
-reads real turn and cost values, so an output that vanished or fell empty would
-fail this repository's own pull requests before reaching a consumer. Because
-the output is a pinned dependency's surface rather than a documented
-compatibility contract, an action-version bump is the point at which it is
-re-confirmed.
-
-**Resolution path.** The local check is a defence against a specific upstream
-defect, not product truth of its own. Retire it if the action gains an outcome
-that reflects `is_error`, or if the verification host of
-[`spx/54-verification-gates.surface/18-verification-host.adr.md`](spx/54-verification-gates.surface/18-verification-host.adr.md) supersedes these action-based surfaces —
-that host invokes the agent CLI directly and resolves the outcome of
-`review run` from the sealed run, so that command never inherits this defect.
-Entry 6 covers the host's other commands.
+**Settlement condition:** It is decided whether the step stays as a second
+guard. If it goes, its rule and its tests go with it.
 
 ## 3. The posted verdict drops its findings when the verdict exceeds 60000 bytes
 
@@ -156,10 +131,10 @@ runner provides, a verification run completes on Node 26, and the hold in
 or when the run is not sealed. It runs only under
 `if: inputs.skill_command == 'review run'`. For every other command, no step
 after `Run verification skill` checks a result. A failing exit code of the agent
-CLI still fails that step. That departs from
+CLI still fails that step. No rule asks the host for more:
 `execution-record-outcome-resolution` in
-[`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md),
-which fails an agent-invoking job unless the run's record shows a completed run.
+[`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md)
+covers the jobs that invoke the agent through `anthropics/claude-code-action`.
 This was read in the workflow and has not been run.
 
 **Impact:** A caller that sets another command, such as an audit, can get a
