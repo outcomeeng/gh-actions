@@ -16,7 +16,11 @@ from gh_actions_testing.harnesses import additional_env, claude_args, plugin_der
 from gh_actions_testing.harnesses.github_commands import (
     delimiters_of_two_runs,
 )
-from gh_actions_testing.harnesses.review_run import resolve_run
+from gh_actions_testing.harnesses.review_run import (
+    resolve_changed_files,
+    resolve_run,
+    set_review_prompt,
+)
 from gh_actions_testing.harnesses.verification_model import resolve_model
 
 
@@ -82,3 +86,25 @@ def test_reviewed_head(tmp_path: Path) -> None:
 
     assert first.keys() == second.keys() == {"reviewed_head"}
     assert first["reviewed_head"] != second["reviewed_head"]
+
+
+def test_changed_files_list(tmp_path: Path) -> None:
+    first, second = delimiters_of_two_runs(
+        tmp_path,
+        "github_output",
+        lambda run_dir: resolve_changed_files(run_dir, ["a.py", "b.py"]),
+    )
+
+    assert first.keys() == second.keys() == {"changed_files"}
+    assert first["changed_files"] != second["changed_files"]
+
+
+def test_review_prompt(tmp_path: Path) -> None:
+    first, second = delimiters_of_two_runs(
+        tmp_path,
+        "github_output",
+        lambda run_dir: set_review_prompt(run_dir, custom_prompt="Review this PR."),
+    )
+
+    assert first.keys() == second.keys() == {"prompt"}
+    assert first["prompt"] != second["prompt"]

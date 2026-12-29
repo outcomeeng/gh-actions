@@ -24,12 +24,14 @@ from gh_actions_testing.harnesses.github_commands import (
 )
 
 
-@pytest.mark.parametrize("payload", ["", "{}", "{ }", "\n{\n}\n"])
+@pytest.mark.parametrize(
+    "payload", ["", " ", "   ", "\t", "\n\r\t ", "{}", "{ }", "\n{\n}\n"]
+)
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_accepts_empty_or_empty_object_without_writing_github_env(
     workflow: str, payload: str, tmp_path
 ) -> None:
-    """Empty `ADDITIONAL_ENV` and valid empty JSON objects exit `0` with no `GITHUB_ENV` writes."""
+    """Empty, whitespace-only, or empty-object `ADDITIONAL_ENV` exits `0` with no `GITHUB_ENV` writes."""
     result, env_text = apply_additional_env(workflow, payload, tmp_path)
 
     assert result.returncode == 0, f"{workflow}: rejected {payload!r}\n{result.stderr}"
@@ -48,7 +50,6 @@ def test_accepts_empty_or_empty_object_without_writing_github_env(
         "true",
         "false",
         "null",
-        " ",
         "{} {}",
         '{"A": "1"} {"B": "2"}',
         '{"A": "1"}\n{"B": "2"}\n',

@@ -363,25 +363,50 @@ def test_head_of_the_run_context_goes_before_that_of_the_journal(
             STALE_SHA,
         ),
         ([{"headCommit": ""}, {"headCommit": STALE_SHA}], STALE_SHA),
+        ([{"headCommit": False}, {"headCommit": STALE_SHA}], STALE_SHA),
+        ([{"headCommit": True}, {"headCommit": STALE_SHA}], STALE_SHA),
+        ([{"headCommit": 123}, {"headCommit": STALE_SHA}], STALE_SHA),
+        ([{"headCommit": []}, {"headCommit": STALE_SHA}], STALE_SHA),
+        ([{"headCommit": {}}, {"headCommit": STALE_SHA}], STALE_SHA),
         ([{"headCommit": ""}], HEAD_SHA),
+        ([{"headCommit": False}], HEAD_SHA),
+        ([{"headCommit": 0}], HEAD_SHA),
     ],
     ids=[
         "two-heads",
         "first-names-none",
         "first-is-null",
         "first-is-empty",
+        "first-is-false",
+        "first-is-true",
+        "first-is-number",
+        "first-is-array",
+        "first-is-object",
         "only-empty-falls-back-to-journal",
+        "only-false-falls-back-to-journal",
+        "only-zero-falls-back-to-journal",
     ],
 )
 def test_first_run_context_that_names_a_head_counts(
     contexts: list[dict[str, object]], expected: str, tmp_path: Path
 ) -> None:
-    """An empty head names none; the first non-empty context head counts, else the journal."""
+    """An empty or non-string head names none; the first string context head counts, else the journal."""
     events = [{"type": "sh.spx.verify.run-context", "data": data} for data in contexts]
     journal = APPROVED | {"headCommit": HEAD_SHA, "events": events}
     resolved = resolve_run(tmp_path, journal)
     assert resolved.process.returncode == 0, resolved.process.stderr
     assert resolved.outputs["reviewed_head"] == expected
+
+
+@pytest.mark.parametrize("bad_head", ["", None, False, True, 0, 123, [], {}], ids=repr)
+def test_non_string_or_empty_journal_head_names_none(
+    bad_head: object, tmp_path: Path
+) -> None:
+    """A top-level `headCommit` that is empty or not a string emits an empty reviewed head."""
+    journal = APPROVED | {"headCommit": bad_head, "events": []}
+    resolved = resolve_run(tmp_path, journal)
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    assert resolved.outputs["reviewed_head"] == ""
 
 
 def test_head_of_the_journal_writes_no_other_output(tmp_path: Path) -> None:

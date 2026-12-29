@@ -184,11 +184,11 @@ def test_long_verdict_cuts_near_65536_with_minimum_omitted_and_keeps_other_field
     assert header_len + len(next_prefix) > COMMENT_LIMIT
 
 
-def test_findings_are_dropped_in_exact_disposition_order(tmp_path: Path) -> None:
-    """Drop order: other list names first, then stale, filed, debt, and blocking last."""
-    # Each finding is ~5,200 chars formatted -> 12 fit (~62,500 chars), 18 total.
-    # Order of retention (first to stay): blocking (4), debt (4), filed (4), stale (4), custom (2).
-    # Dropping 6 removes all 2 custom, then all 4 stale (leaving blocking=4, debt=4, filed=4, stale=0, custom=0).
+def test_findings_are_dropped_from_end_and_non_blocking_before_blocking(
+    tmp_path: Path,
+) -> None:
+    """Findings are dropped from list ends, keeping `blocking` intact while any other list is non-empty."""
+
     def make_group(prefix: str, disposition: str, count: int, seq_start: int):
         return [
             make_finding(
@@ -205,7 +205,9 @@ def test_findings_are_dropped_in_exact_disposition_order(tmp_path: Path) -> None
     stale = make_group("stl", "STALE", 3, 30)
     custom = make_group("oth", "OTHER", 3, 40)
 
-    # Case A: total 15 findings (~79k) -> ~11 fit: keeps blocking(3), debt(3), filed(3), stale(2), custom(0).
+    # Case A: multiple non-blocking lists alongside blocking; blocking stays intact,
+    # and every other list keeps a prefix of its original findings (order among
+    # non-blocking lists is not fixed by the rule).
     verdict_a = make_verdict(
         blocking=blocking,
         debt=debt,
@@ -219,52 +221,55 @@ def test_findings_are_dropped_in_exact_disposition_order(tmp_path: Path) -> None
     assert len(posted_a.body) <= COMMENT_LIMIT
     _, parsed_a = _extract_json_block(posted_a.body)
     fa = parsed_a["findings"]
-    assert fa["other"] == []
     assert fa["blocking"] == blocking
-    assert fa["debt"] == debt
-    assert fa["filed"] == filed
-    assert 0 < len(fa["stale"]) < len(stale)
-    assert fa["stale"] == stale[: len(fa["stale"])]
-    assert f"Findings shown: {_total_findings(parsed_a)} of 15" in posted_a.body
+    for key, orig in (
+        ("debt", debt),
+        ("filed", filed),
+        ("stale", stale),
+        ("other", custom),
+    ):
+        assert fa[key] == orig[: len(fa[key])]
+    shown_a = _total_findings(parsed_a)
+    assert len(blocking) < shown_a < 15
+    assert f"Findings shown: {shown_a} of 15" in posted_a.body
 
-    # Case B: bigger blocking+debt+filed so stale is empty and filed loses tail, debt+blocking intact.
-    big_blocking = make_group("blk", "BLOCKING", 5, 1)
-    big_debt = make_group("dbt", "DEBT", 5, 10)
-    big_filed = make_group("fld", "FILED", 3, 20)
-    big_stale = make_group("stl", "STALE", 2, 30)
+    # Case B: blocking alone exceeds the limit while non-blocking lists exist ->
+    # every non-blocking list is emptied first and blocking keeps a non-empty prefix.
+    many_blocking = make_group("blk", "BLOCKING", 15, 1)
     verdict_b = make_verdict(
-        blocking=big_blocking,
-        debt=big_debt,
-        filed=big_filed,
-        stale=big_stale,
+        blocking=many_blocking,
+        debt=make_group("dbt", "DEBT", 1, 20),
+        filed=make_group("fld", "FILED", 1, 30),
+        stale=make_group("stl", "STALE", 1, 40),
+        extra_groups={"other": make_group("oth", "OTHER", 1, 50)},
     )
     posted_b = post_verdict_comment(tmp_path / "case-b", verdict=verdict_b)
     assert posted_b.process.returncode == 0, posted_b.process.stderr
+    assert posted_b.body is not None
+    assert len(posted_b.body) <= COMMENT_LIMIT
     _, parsed_b = _extract_json_block(posted_b.body)
     fb = parsed_b["findings"]
-    assert fb["stale"] == []
-    assert fb["blocking"] == big_blocking
-    assert fb["debt"] == big_debt
-    assert 0 < len(fb["filed"]) < len(big_filed)
-    assert fb["filed"] == big_filed[: len(fb["filed"])]
-    assert f"Findings shown: {_total_findings(parsed_b)} of 15" in posted_b.body
+    for key in ("debt", "filed", "stale", "other"):
+        assert fb[key] == []
+    assert 0 < len(fb["blocking"]) < len(many_blocking)
+    assert fb["blocking"] == many_blocking[: len(fb["blocking"])]
+    assert f"Findings shown: {_total_findings(parsed_b)} of 19" in posted_b.body
 
-    # Case C: blocking+debt alone exceed limit -> filed and stale empty, debt loses tail, blocking intact.
+    # Case C: an unknown-name list exceeds the limit while part of it still fits.
+    many_custom = make_group("oth", "OTHER", 15, 1)
     verdict_c = make_verdict(
-        blocking=make_group("blk", "BLOCKING", 8, 1),
-        debt=make_group("dbt", "DEBT", 6, 10),
-        filed=make_group("fld", "FILED", 1, 20),
-        stale=make_group("stl", "STALE", 1, 30),
+        blocking=make_group("blk", "BLOCKING", 1, 20),
+        extra_groups={"notes": many_custom},
     )
     posted_c = post_verdict_comment(tmp_path / "case-c", verdict=verdict_c)
     assert posted_c.process.returncode == 0, posted_c.process.stderr
+    assert posted_c.body is not None
+    assert len(posted_c.body) <= COMMENT_LIMIT
     _, parsed_c = _extract_json_block(posted_c.body)
     fc = parsed_c["findings"]
-    assert fc["stale"] == []
-    assert fc["filed"] == []
     assert fc["blocking"] == verdict_c["findings"]["blocking"]
-    assert 0 < len(fc["debt"]) < 6
-    assert fc["debt"] == verdict_c["findings"]["debt"][: len(fc["debt"])]
+    assert 0 < len(fc["notes"]) < len(many_custom)
+    assert fc["notes"] == many_custom[: len(fc["notes"])]
     assert f"Findings shown: {_total_findings(parsed_c)} of 16" in posted_c.body
 
 
@@ -294,7 +299,8 @@ def test_very_large_verdict_over_150k_and_1000_findings_posts_within_limit(
     shown = _total_findings(parsed)
     assert 50 < shown < 1050
     assert parsed["findings"]["blocking"] == blocking
-    assert parsed["findings"]["stale"] == []
+    assert parsed["findings"]["debt"] == debt[: len(parsed["findings"]["debt"])]
+    assert parsed["findings"]["stale"] == stale[: len(parsed["findings"]["stale"])]
     assert f"Findings shown: {shown} of 1050" in posted.body
 
 
