@@ -32,8 +32,10 @@ which the step reads.
 **Impact:** Three workflows carry a step, its rule
 `execution-record-outcome-resolution` in
 [`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md)
-and its tests, for a case the action now reports by itself. The step still
-catches a missing or a truncated record.
+and its tests, for a case the action now reports by itself, and the
+comment above the step still says that the action does not look at `is_error`.
+The step still fails a run in which the action succeeds and leaves no record:
+when it could not write one, or when it ended without starting an agent.
 
 **Settlement condition:** It is decided whether the step stays as a second
 guard. If it goes, its rule and its tests go with it.
