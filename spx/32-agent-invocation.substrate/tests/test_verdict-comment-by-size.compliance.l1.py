@@ -20,6 +20,7 @@ from gh_actions_testing.generators.review_journals import (
 from gh_actions_testing.harnesses.github_commands import has_workflow_command
 from gh_actions_testing.harnesses.review_run import (
     comment_header,
+    comment_text_outside_json_block,
     extract_json_block,
     post_verdict_comment,
     total_findings,
@@ -67,6 +68,9 @@ def test_real_pr_152_verdict_posts_once_with_exact_gh_args_and_token(
     assert call.body is not None
     assert len(call.body) <= COMMENT_LIMIT
     assert comment_header(call.body) == comment_header(empty_baseline.body)
+    outside = comment_text_outside_json_block(call.body).lower()
+    for word in ("omit", "missing", "left out", "finding", "truncat"):
+        assert word not in outside
     assert (
         "https://github.com/outcomeeng/gh-actions/actions/runs/987654321/attempts/2"
         in call.body
@@ -95,6 +99,9 @@ def test_verdict_without_findings_field_posts_whole(tmp_path: Path) -> None:
     assert len(posted.calls) == 1
     assert posted.body is not None
     assert comment_header(posted.body) == comment_header(baseline.body)
+    outside = comment_text_outside_json_block(posted.body).lower()
+    for word in ("omit", "missing", "left out", "finding", "truncat"):
+        assert word not in outside
     block = extract_json_block(posted.body)
     assert block is not None
     assert block[1] == verdict
@@ -128,6 +135,9 @@ def test_exact_65536_char_comment_posts_whole_and_65537_cuts_openly(
     assert at_limit.body is not None
     assert len(at_limit.body) == COMMENT_LIMIT
     assert comment_header(at_limit.body) == baseline_header
+    outside = comment_text_outside_json_block(at_limit.body).lower()
+    for word in ("omit", "missing", "left out", "finding", "truncat"):
+        assert word not in outside
     exact_block = extract_json_block(at_limit.body)
     assert exact_block is not None
     assert exact_block[1] == exact
@@ -556,6 +566,22 @@ def test_counts_come_from_findings_lists_not_finding_count_field(tmp_path: Path)
     [
         None,
         "not-json",
+        "[]",
+        "null",
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "approved"}}\n{{"runToken": "{RUN_TOKEN}", "terminalStatus": "approved"}}',
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "approved"}}{{',
+        f'{{"runToken": "{RUN_TOKEN}"}}',
+        '{"terminalStatus": "approved"}',
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": null}}',
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": 123}}',
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": true}}',
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": ["approved"]}}',
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": {{"v": "approved"}}}}',
+        '{"runToken": null, "terminalStatus": "approved"}',
+        '{"runToken": 123, "terminalStatus": "approved"}',
+        '{"runToken": true, "terminalStatus": "approved"}',
+        f'{{"runToken": ["{RUN_TOKEN}"], "terminalStatus": "approved"}}',
+        f'{{"runToken": {{"v": "{RUN_TOKEN}"}}, "terminalStatus": "approved"}}',
         f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "approved\\u0000"}}',
         f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "approved\\n"}}',
         f'{{"runToken": "{RUN_TOKEN}\\n", "terminalStatus": "approved"}}',
@@ -579,6 +605,22 @@ def test_counts_come_from_findings_lists_not_finding_count_field(tmp_path: Path)
     ids=[
         "missing",
         "not-json",
+        "top-level-array",
+        "top-level-null",
+        "two-json-docs",
+        "truncated-second-doc",
+        "missing-status",
+        "missing-token",
+        "null-status",
+        "int-status",
+        "bool-status",
+        "list-status",
+        "object-status",
+        "null-token",
+        "int-token",
+        "bool-token",
+        "list-token",
+        "object-token",
         "nul-status",
         "newline-status",
         "newline-token",

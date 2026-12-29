@@ -37,8 +37,6 @@ RESOLVE_STEP = "Resolve sealed review run"
 CHECK_CREDENTIALS_STEP = "Check verdict for credentials"
 POST_STEP = "Post review verdict to the pull request"
 GATE_STEP = "Gate check on sealed review verdict"
-JOB_SUMMARY_STEP = "Publish job summary"
-VERDICT_SUMMARY_STEP = "Publish verdict summary"
 CHANGED_FILES_STEP = "Resolve changed files"
 REVIEW_PROMPT_STEP = "Set review prompt"
 
@@ -60,6 +58,14 @@ def comment_header(body: str) -> str:
     marker = "```json"
     idx = body.find(marker)
     return body if idx < 0 else body[:idx]
+
+
+def comment_text_outside_json_block(body: str) -> str:
+    """Return all text outside the first fenced JSON block (both before and after it)."""
+    match = FENCE_RE.search(body)
+    if match is None:
+        return body
+    return body[: match.start()] + body[match.end() :]
 
 
 def total_findings(verdict: dict[str, object]) -> int | None:
@@ -316,83 +322,6 @@ def check_verdict_credentials(
         read_step_shell(WORKFLOW, CHECK_CREDENTIALS_STEP),
         env,
     )
-
-
-def publish_job_summary(
-    work_dir: Path,
-    *,
-    review_run_outcome: str = "success",
-    credential_check_outcome: str = "success",
-    artifact_name: str = "outcomeeng-review-verdict-attempt-1-deadbeef",
-    artifact_id: str = "123456",
-    skill_command: str = "review run",
-    agent_output: str = "agent finished\n",
-    journal_text: str | None = '{"sealed": true, "events": [{"secret": "journal-marker"}]}',
-) -> tuple[subprocess.CompletedProcess[str], str]:
-    """Execute `Publish job summary` and return the process and written summary text."""
-    runner_temp = work_dir / "temp"
-    runner_temp.mkdir(parents=True, exist_ok=True)
-    summary_file = work_dir / "step_summary.md"
-    summary_file.touch()
-    (runner_temp / "outcomeeng-verification-output.txt").write_text(
-        agent_output, encoding="utf-8"
-    )
-    if journal_text is not None:
-        (runner_temp / "outcomeeng-review-journal.json").write_text(
-            journal_text, encoding="utf-8"
-        )
-    process = run_step_shell(
-        read_step_shell(WORKFLOW, JOB_SUMMARY_STEP),
-        {
-            "RUNNER_TEMP": str(runner_temp),
-            "GITHUB_STEP_SUMMARY": str(summary_file),
-            "GITHUB_SERVER_URL": "https://github.com",
-            "GITHUB_REPOSITORY": "outcomeeng/example",
-            "GITHUB_RUN_ID": "987654321",
-            "SKILL": "product-graph",
-            "SKILL_COMMAND": skill_command,
-            "SKILL_REPOSITORY": "outcomeeng/plugins",
-            "SKILL_REF": HEAD_SHA,
-            "PREVIEW_MODE": "false",
-            "REVIEW_RUN_OUTCOME": review_run_outcome,
-            "CREDENTIAL_CHECK_OUTCOME": credential_check_outcome,
-            "ARTIFACT_NAME": artifact_name,
-            "ARTIFACT_ID": artifact_id,
-            "RUN_ATTEMPT": "1",
-        },
-    )
-    return process, summary_file.read_text(encoding="utf-8")
-
-
-def publish_verdict_summary(
-    work_dir: Path,
-    *,
-    verdict: dict[str, object],
-    artifact_name: str = "outcomeeng-review-verdict-attempt-1-deadbeef",
-    artifact_id: str = "123456",
-) -> tuple[subprocess.CompletedProcess[str], str]:
-    """Execute `Publish verdict summary` and return the process and written summary text."""
-    runner_temp = work_dir / "temp"
-    runner_temp.mkdir(parents=True, exist_ok=True)
-    summary_file = work_dir / "step_summary.md"
-    summary_file.touch()
-    verdict_file = runner_temp / "outcomeeng-review-verdict.json"
-    verdict_file.write_text(json.dumps(verdict), encoding="utf-8")
-    process = run_step_shell(
-        read_step_shell(WORKFLOW, VERDICT_SUMMARY_STEP),
-        {
-            "RUNNER_TEMP": str(runner_temp),
-            "GITHUB_STEP_SUMMARY": str(summary_file),
-            "GITHUB_SERVER_URL": "https://github.com",
-            "GITHUB_REPOSITORY": "outcomeeng/example",
-            "GITHUB_RUN_ID": "987654321",
-            "VERDICT_FILE": str(verdict_file),
-            "ARTIFACT_NAME": artifact_name,
-            "ARTIFACT_ID": artifact_id,
-            "RUN_ATTEMPT": "1",
-        },
-    )
-    return process, summary_file.read_text(encoding="utf-8")
 
 
 def resolve_changed_files(

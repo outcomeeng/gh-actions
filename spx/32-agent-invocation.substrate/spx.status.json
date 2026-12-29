@@ -71,7 +71,19 @@
       "record-delimiters-random": {
         "verdict": "not-run"
       },
+      "unfinished-run-fails-job": {
+        "verdict": "not-run"
+      },
+      "verdict-checked-before-upload": {
+        "verdict": "not-run"
+      },
       "verdict-handed-over-whole": {
+        "verdict": "not-run"
+      },
+      "verdict-kept-in-run": {
+        "verdict": "not-run"
+      },
+      "verdict-shown-after-check": {
         "verdict": "not-run"
       }
     },

@@ -415,12 +415,9 @@ jobs:
           show_full_output: ${{ inputs.show_full_output }}
 
       - name: Verify the agent run completed
-        # The invoking action derives its own outcome from the result record's
-        # `subtype` and does not consult `is_error`, so a run that aborted
-        # still leaves the step green — an expired credential produces
-        # `{"subtype": "success", "is_error": true, "num_turns": 1,
-        # "total_cost_usd": 0}` in under two seconds. Without this step the
-        # check reports a completed agent run that never happened.
+        # Independently verify the agent's execution record after the invoking
+        # action succeeds, so a run that leaves no record, a malformed record,
+        # no result entry, or a reported error still fails the job.
         #
         # This resolves completion only. It never reads the agent's findings:
         # a run that completes and reports nothing passes exactly like one

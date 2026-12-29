@@ -90,12 +90,19 @@ def test_four_rejection_cases_emit_four_distinct_error_messages(
     ]
     assert all(len(lines) == 1 for lines in primary)
     assert len({lines[0] for lines in primary}) == 4
+    assert "record" in canonical["no_record"][0].lower()
+    assert "array" in canonical["not_array"][0].lower()
+    assert "result" in canonical["no_result"][0].lower()
+    reported_body = canonical["reported_error"][0].partition("::error::")[2].lower()
+    assert "error" in reported_body
     early_extra = [
         line
         for line in canonical["early_rejection"]
         if line not in canonical["reported_error"]
     ]
     assert len(early_extra) >= 1
+    early_body = early_extra[0].partition("::error::")[2].lower()
+    assert "rejected" in early_body and "before" in early_body and "began" in early_body
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)

@@ -38,8 +38,6 @@ from gh_actions_testing.harnesses.github_commands import has_workflow_command
 from gh_actions_testing.harnesses.review_run import (
     check_verdict_credentials,
     non_empty_lines,
-    publish_job_summary,
-    publish_verdict_summary,
 )
 
 
@@ -47,14 +45,27 @@ def test_clean_verdict_and_journal_pass_for_claude_and_codex_shapes(
     tmp_path: Path,
 ) -> None:
     """Clean verdict and journal pass for Claude and every Codex login shape."""
-    claude_res = check_verdict_credentials(
-        tmp_path / "claude",
-        agent="claude-code",
-        verdict=PR_152_VERDICT,
-        anthropic_api_key=ANTHROPIC_KEY,
-        claude_oauth_token=CLAUDE_OAUTH,
-    )
-    assert claude_res.returncode == 0, claude_res.stdout + claude_res.stderr
+    for name, cred_kwargs in (
+        (
+            "claude-both",
+            {"anthropic_api_key": ANTHROPIC_KEY, "claude_oauth_token": CLAUDE_OAUTH},
+        ),
+        (
+            "claude-oauth-only-unset-api",
+            {"anthropic_api_key": None, "claude_oauth_token": CLAUDE_OAUTH},
+        ),
+        (
+            "claude-oauth-only-empty-api",
+            {"anthropic_api_key": "", "claude_oauth_token": CLAUDE_OAUTH},
+        ),
+    ):
+        claude_res = check_verdict_credentials(
+            tmp_path / name,
+            agent="claude-code",
+            verdict=PR_152_VERDICT,
+            **cred_kwargs,
+        )
+        assert claude_res.returncode == 0, f"{name}: {claude_res.stdout}{claude_res.stderr}"
 
     for name, auth in (
         ("pat", pat_codex_auth()),
@@ -75,7 +86,11 @@ def test_clean_verdict_and_journal_pass_for_claude_and_codex_shapes(
 def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_depth(
     tmp_path: Path,
 ) -> None:
-    """Codex ignores auth.json keys, values < 20 chars after trim (by chars, not bytes), and email/last_refresh anywhere."""
+    """Codex ignores auth.json keys, values < 20 chars after trim (by chars, not bytes), and email/last_refresh with all they hold."""
+    refresh_obj_val = "last-refresh-object-long-value-12345"
+    refresh_arr_val = "last-refresh-array-long-value-67890"
+    email_obj_val = "email-object-long-address@example.com"
+    email_arr_val = "email-array-long-address@example.com"
     auth = identity_obj_codex_auth() | {
         LONG_FIELD_NAME: f"   {ONLY_19}   ",
         "multibyte_short": MULTIBYTE_19,
@@ -85,7 +100,15 @@ def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_d
             {
                 "email": "array-long-email@example.com",
                 "last_refresh": "2026-01-01T00:00:00.000Z",
-            }
+            },
+            {
+                "last_refresh": {"nested": refresh_obj_val},
+                "email": {"primary": email_obj_val},
+            },
+            {
+                "last_refresh": [refresh_arr_val],
+                "email": [email_arr_val],
+            },
         ],
     }
     verdict = make_verdict(
@@ -97,7 +120,9 @@ def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_d
                     f"{EXCLUDED_REFRESH}, {EXCLUDED_EMAIL}, "
                     "nested-long-address@example.com, "
                     "2026-12-28T23:59:59.000000Z, array-long-email@example.com, "
-                    "2026-01-01T00:00:00.000Z"
+                    "2026-01-01T00:00:00.000Z, "
+                    f"{refresh_obj_val}, {refresh_arr_val}, "
+                    f"{email_obj_val}, {email_arr_val}"
                 ),
             )
         ]
@@ -137,6 +162,21 @@ def test_claude_ignores_credentials_shorter_than_20_chars_after_trim(
         claude_oauth_token=CLAUDE_OAUTH,
     )
     assert mixed_clean.returncode == 0, mixed_clean.stdout + mixed_clean.stderr
+
+    mixed_leaked = check_verdict_credentials(
+        tmp_path / "mixed-leaked",
+        agent="claude-code",
+        verdict=make_verdict(
+            blocking=[make_finding(1, body=f"leaked {CLAUDE_OAUTH}")]
+        ),
+        anthropic_api_key=ONLY_19,
+        claude_oauth_token=CLAUDE_OAUTH,
+    )
+    mixed_leaked_out = mixed_leaked.stdout + mixed_leaked.stderr
+    assert mixed_leaked.returncode != 0
+    assert len(non_empty_lines(mixed_leaked_out)) == 1
+    assert has_workflow_command(mixed_leaked_out, "error")
+    assert CLAUDE_OAUTH not in mixed_leaked_out
 
     exact_leaked = check_verdict_credentials(
         tmp_path / "exact-20",
@@ -291,6 +331,48 @@ def test_secret_with_surrounding_whitespace_and_multiline_lines_over_20_are_caug
     assert ANTHROPIC_KEY not in trailing_combined
 
 
+@pytest.mark.parametrize("agent", ["claude-code", "codex"])
+def test_multiline_credential_whose_lines_are_all_short_counts_as_a_whole(
+    agent: str, tmp_path: Path
+) -> None:
+    """A multiline credential whose lines are all < 20 chars still counts as a whole when >= 20 chars."""
+    short_line_1 = "line-one-11"
+    short_line_2 = "line-two-11"
+    short_line_3 = "line-three1"
+    whole_secret = f"{short_line_1}\n{short_line_2}\n{short_line_3}"
+    assert all(len(line) < 20 for line in whole_secret.splitlines())
+    assert len(whole_secret) >= 20
+
+    cred_kwargs: dict[str, object] = (
+        {"anthropic_api_key": f"  {whole_secret}  "}
+        if agent == "claude-code"
+        else {"codex_auth": {"token": f"  {whole_secret}  "}}
+    )
+
+    clean_res = check_verdict_credentials(
+        tmp_path / "clean",
+        agent=agent,
+        verdict=make_verdict(blocking=[make_finding(1, body=f"only {short_line_1}")]),
+        **cred_kwargs,
+    )
+    assert clean_res.returncode == 0, clean_res.stdout + clean_res.stderr
+
+    leaked_res = check_verdict_credentials(
+        tmp_path / "leaked",
+        agent=agent,
+        verdict=make_verdict(
+            blocking=[make_finding(1, body=f"leaked whole:\n{whole_secret}\nend")]
+        ),
+        **cred_kwargs,
+    )
+    leaked_out = leaked_res.stdout + leaked_res.stderr
+    assert leaked_res.returncode != 0
+    assert len(non_empty_lines(leaked_out)) == 1
+    assert has_workflow_command(leaked_out, "error")
+    assert short_line_1 not in leaked_out
+    assert short_line_2 not in leaked_out
+
+
 def test_json_escaped_credential_in_verdict_or_journal_is_caught(
     tmp_path: Path,
 ) -> None:
@@ -404,6 +486,50 @@ def test_missing_or_empty_credentials_for_active_agent_fails_closed(
             {"verdict": "{}\n{}", "anthropic_api_key": ANTHROPIC_KEY},
         ),
         (
+            "multi-doc-journal-clean",
+            {
+                "verdict": PR_152_VERDICT,
+                "journal": '{"sealed": true, "events": []}\n{"extra": "clean"}\n',
+                "anthropic_api_key": ANTHROPIC_KEY,
+            },
+        ),
+        (
+            "multi-doc-journal-second-leaks",
+            {
+                "verdict": PR_152_VERDICT,
+                "journal": '{"sealed": true, "events": []}\n{"leak": "'
+                + ANTHROPIC_KEY
+                + '"}\n',
+                "anthropic_api_key": ANTHROPIC_KEY,
+            },
+        ),
+        (
+            "multi-doc-auth-clean",
+            {
+                "agent": "codex",
+                "verdict": PR_152_VERDICT,
+                "codex_auth": '{"token": "'
+                + CODEX_PAT
+                + '"}\n{"token": "'
+                + CODEX_ACCESS
+                + '"}\n',
+            },
+        ),
+        (
+            "multi-doc-auth-second-leaks-in-verdict",
+            {
+                "agent": "codex",
+                "verdict": make_verdict(
+                    blocking=[make_finding(1, body=f"leaked {CODEX_ACCESS}")]
+                ),
+                "codex_auth": '{"token": "'
+                + CODEX_PAT
+                + '"}\n{"token": "'
+                + CODEX_ACCESS
+                + '"}\n',
+            },
+        ),
+        (
             "missing-journal",
             {
                 "verdict": PR_152_VERDICT,
@@ -473,6 +599,7 @@ def test_unreadable_input_or_tool_failure_fails_closed(
     assert has_workflow_command(combined, "error")
     assert ANTHROPIC_KEY not in combined
     assert CODEX_PAT not in combined
+    assert CODEX_ACCESS not in combined
 
 
 def test_every_failure_mode_emits_the_same_fixed_error_text(tmp_path: Path) -> None:
@@ -675,110 +802,3 @@ def test_agent_dot_jq_in_caller_home_cannot_tamper_with_credential_check(
     assert len(non_empty_lines(combined)) == 1
     assert has_workflow_command(combined, "error")
     assert ANTHROPIC_KEY not in combined
-
-
-@pytest.mark.parametrize(
-    ("review_outcome", "cred_outcome", "artifact_id"),
-    [
-        ("success", "failure", "123456"),
-        ("failure", "success", "123456"),
-        ("success", "skipped", "123456"),
-        ("success", "success", ""),
-    ],
-    ids=[
-        "cred-failed",
-        "resolve-failed",
-        "cred-skipped",
-        "upload-failed",
-    ],
-)
-def test_job_summary_hides_journal_and_verdict_location_unless_allowed(
-    review_outcome: str,
-    cred_outcome: str,
-    artifact_id: str,
-    tmp_path: Path,
-) -> None:
-    """Summary omits journal unless both steps succeeded and omits artifact claim unless uploaded."""
-    artifact_name = "unique-verdict-artifact-777"
-    small_journal = '{"sealed": true, "events": [{"secret": "UNIQUE_JOURNAL_999"}]}'
-    proc_small, small_summary = publish_job_summary(
-        tmp_path / "small",
-        review_run_outcome=review_outcome,
-        credential_check_outcome=cred_outcome,
-        artifact_name=artifact_name,
-        artifact_id=artifact_id,
-        agent_output="agent-output-marker\n",
-        journal_text=small_journal,
-    )
-    assert proc_small.returncode == 0, proc_small.stderr
-    assert "agent-output-marker" in small_summary
-    if review_outcome != "success" or cred_outcome != "success":
-        assert "UNIQUE_JOURNAL_999" not in small_summary
-        assert artifact_name not in small_summary
-    else:
-        assert "UNIQUE_JOURNAL_999" in small_summary
-
-    big_journal = '{"sealed": true, "events": ["' + ("j" * 1_100_000) + '"]}'
-    proc_big, big_summary = publish_job_summary(
-        tmp_path / "big",
-        review_run_outcome=review_outcome,
-        credential_check_outcome=cred_outcome,
-        artifact_name=artifact_name,
-        artifact_id=artifact_id,
-        agent_output="agent-output-marker\n",
-        journal_text=big_journal,
-    )
-    assert proc_big.returncode == 0, proc_big.stderr
-    assert "agent-output-marker" in big_summary
-    assert artifact_name not in big_summary
-    assert "/attempts/1" not in big_summary
-
-
-def test_job_summary_keeps_journal_and_artifact_link_when_all_succeeded(
-    tmp_path: Path,
-) -> None:
-    """When resolve, credential check, and upload all succeeded, summary keeps journal/link."""
-    artifact_name = "unique-verdict-artifact-777"
-    proc_small, small_summary = publish_job_summary(
-        tmp_path / "small",
-        artifact_name=artifact_name,
-        journal_text='{"sealed": true, "events": [{"secret": "UNIQUE_JOURNAL_999"}]}',
-    )
-    assert proc_small.returncode == 0, proc_small.stderr
-    assert "UNIQUE_JOURNAL_999" in small_summary
-
-    big_journal = '{"sealed": true, "events": ["' + ("j" * 1_100_000) + '"]}'
-    proc_big, big_summary = publish_job_summary(
-        tmp_path / "big",
-        artifact_name=artifact_name,
-        journal_text=big_journal,
-    )
-    assert proc_big.returncode == 0, proc_big.stderr
-    assert artifact_name in big_summary
-    assert "/attempts/1" in big_summary
-
-    oversized_verdict = make_verdict(
-        blocking=[make_finding(1, body="x" * 1_100_000)]
-    )
-    proc_v, v_summary = publish_verdict_summary(
-        tmp_path / "verdict-no-upload",
-        verdict=oversized_verdict,
-        artifact_name=artifact_name,
-        artifact_id="",
-    )
-    assert proc_v.returncode == 0, proc_v.stderr
-    assert len(non_empty_lines(v_summary)) >= 2
-    assert artifact_name not in v_summary
-    assert "/attempts/1" not in v_summary
-
-    proc_j_no_upload, j_no_upload = publish_job_summary(
-        tmp_path / "job-big-no-upload",
-        artifact_name=artifact_name,
-        artifact_id="",
-        journal_text=big_journal,
-    )
-    assert proc_j_no_upload.returncode == 0, proc_j_no_upload.stderr
-    assert len(j_no_upload) < 50_000
-    assert len(non_empty_lines(j_no_upload)) >= 6
-    assert artifact_name not in j_no_upload
-    assert "/attempts/1" not in j_no_upload

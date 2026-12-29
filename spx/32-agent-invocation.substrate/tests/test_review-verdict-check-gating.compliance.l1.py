@@ -28,6 +28,7 @@ from gh_actions_testing.harnesses.review_run import (
     gate_on_verdict,
     non_empty_lines,
     resolve_run,
+    resolve_sealed_run,
 )
 
 
@@ -44,22 +45,37 @@ def test_approved_matching_head_passes(tmp_path: Path) -> None:
 
 
 def test_gate_distinguishes_its_four_failure_conditions(tmp_path: Path) -> None:
-    """Not-JSON, missing head, mismatched head, and non-approved status emit four distinct errors."""
+    """Not-JSON, empty HEAD_REF, missing head, mismatched head, and non-approved status emit distinct errors naming each condition."""
     approved = json.dumps({"runToken": RUN_TOKEN, "terminalStatus": "approved", "sealed": True})
     rejected = json.dumps({"runToken": RUN_TOKEN, "terminalStatus": "rejected", "sealed": True})
     not_json = gate_on_verdict(tmp_path / "not-json", verdict="not-json")
+    empty_head_ref = gate_on_verdict(
+        tmp_path / "empty-head-ref", verdict=approved, head_ref="", reviewed_head=HEAD_SHA
+    )
     missing_head = gate_on_verdict(tmp_path / "missing-head", verdict=approved, reviewed_head="")
     stale_head = gate_on_verdict(tmp_path / "stale-head", verdict=approved, reviewed_head=STALE_SHA)
     non_approved = gate_on_verdict(tmp_path / "non-approved", verdict=rejected, reviewed_head=HEAD_SHA)
 
-    messages = []
-    for res in (not_json, missing_head, stale_head, non_approved):
+    messages: dict[str, str] = {}
+    for name, res in (
+        ("not_json", not_json),
+        ("empty_head_ref", empty_head_ref),
+        ("missing_head", missing_head),
+        ("stale_head", stale_head),
+        ("non_approved", non_approved),
+    ):
         assert res.returncode != 0
         lines = non_empty_lines(res.stderr)
         assert len(lines) == 1
         assert has_workflow_command(res.stderr, "error")
-        messages.append(lines[0])
-    assert len(set(messages)) == 4
+        messages[name] = lines[0]
+
+    assert len({messages[k] for k in ("not_json", "missing_head", "stale_head", "non_approved")}) == 4
+    assert "json" in messages["not_json"].lower() and "object" in messages["not_json"].lower()
+    assert "head_ref" in messages["empty_head_ref"].lower() and "head" in messages["empty_head_ref"].lower()
+    assert "head" in messages["missing_head"].lower()
+    assert "head" in messages["stale_head"].lower()
+    assert "terminalstatus" in messages["non_approved"].lower() and "approved" in messages["non_approved"].lower()
 
 
 @pytest.mark.parametrize(
@@ -121,18 +137,29 @@ def test_non_approved_verdict_fails_with_actionable_error(
         assert status in result.stderr
 
 
-def test_stale_reviewed_head_fails_with_actionable_error(tmp_path: Path) -> None:
-    verdict = json.dumps(
-        {
-            "runToken": RUN_TOKEN,
-            "terminalStatus": "approved",
-            "sealed": True,
-        }
+@pytest.mark.parametrize(
+    ("reviewed_head", "verdict_head"),
+    [(STALE_SHA, None), ("", STALE_SHA)],
+    ids=["run-output", "verdict-headCommit"],
+)
+def test_stale_reviewed_head_fails_with_actionable_error(
+    reviewed_head: str, verdict_head: str | None, tmp_path: Path
+) -> None:
+    payload: dict[str, object] = {
+        "runToken": RUN_TOKEN,
+        "terminalStatus": "approved",
+        "sealed": True,
+    }
+    if verdict_head is not None:
+        payload["headCommit"] = verdict_head
+    result = gate_on_verdict(
+        tmp_path, verdict=json.dumps(payload), reviewed_head=reviewed_head
     )
-    result = gate_on_verdict(tmp_path, verdict=verdict, reviewed_head=STALE_SHA)
     assert result.returncode != 0
-    assert len(non_empty_lines(result.stderr)) == 1
+    lines = non_empty_lines(result.stderr)
+    assert len(lines) == 1
     assert has_workflow_command(result.stderr, "error")
+    assert "head" in lines[0].lower()
     assert STALE_SHA in result.stderr
     assert HEAD_SHA in result.stderr
 
@@ -496,16 +523,52 @@ def test_head_of_the_journal_writes_no_other_output(tmp_path: Path) -> None:
 
 
 def test_resolve_takes_the_last_run_token_the_agent_printed(tmp_path: Path) -> None:
-    """The command reports its token at the end, after any token named before."""
-    journal = {"runToken": RUN_TOKEN, "sealed": True, "terminalStatus": "approved"}
-    resolved = resolve_run(
-        tmp_path, journal, f"Earlier run {OTHER_TOKEN}\nRun token: {RUN_TOKEN}\n"
+    """When two sealed runs appear in the output, the last one decides; a trailing unknown token fails."""
+    first_journal = make_verdict(
+        run_token=OTHER_TOKEN,
+        terminal_status="approved",
+        extra_fields={"headCommit": BASE_SHA},
+    ) | {
+        "events": [
+            {"type": "sh.spx.verify.run-context", "data": {"headCommit": BASE_SHA}}
+        ]
+    }
+    last_journal = make_verdict(
+        run_token=RUN_TOKEN,
+        terminal_status="rejected",
+        blocking=[make_finding(1, body="defect on last run")],
+        extra_fields={"headCommit": STALE_SHA},
+    ) | {
+        "events": [
+            {"type": "sh.spx.verify.run-context", "data": {"headCommit": STALE_SHA}}
+        ]
+    }
+    two_sealed = resolve_sealed_run(
+        tmp_path / "two-sealed",
+        base=BASE_SHA,
+        head=HEAD_SHA,
+        agent_output=f"Earlier run {OTHER_TOKEN}\nRun token: {RUN_TOKEN}\n",
+        journals={OTHER_TOKEN: first_journal, RUN_TOKEN: last_journal},
     )
-    assert resolved.process.returncode == 0, resolved.process.stderr
-    assert (
-        json.loads(resolved.verdict_file.read_text(encoding="utf-8"))["runToken"]
-        == RUN_TOKEN
+    assert two_sealed.process.returncode == 0, two_sealed.process.stderr
+    verdict = json.loads(two_sealed.verdict_file.read_text(encoding="utf-8"))
+    assert verdict["runToken"] == RUN_TOKEN
+    assert verdict["terminalStatus"] == "rejected"
+    assert two_sealed.outputs["reviewed_head"] == STALE_SHA
+
+    trailing_unknown = resolve_sealed_run(
+        tmp_path / "trailing-unknown",
+        base=BASE_SHA,
+        head=HEAD_SHA,
+        agent_output=f"First run {RUN_TOKEN}\nLast run {OTHER_TOKEN}\n",
+        journals={RUN_TOKEN: first_journal | {"runToken": RUN_TOKEN}},
     )
+    assert trailing_unknown.process.returncode != 0
+    errors = workflow_command_lines(trailing_unknown.process.stdout, "error")
+    assert len(errors) == 1
+    assert "render" in errors[0].lower()
+    assert trailing_unknown.outputs == {}
+    assert not trailing_unknown.verdict_file.exists()
 
 
 def test_resolve_rewrites_journal_through_jq_removing_duplicate_keys(
@@ -562,7 +625,7 @@ def test_resolve_falls_back_to_journal_head_when_events_is_not_an_array(
 
 
 def test_resolve_distinguishes_its_five_failure_conditions(tmp_path: Path) -> None:
-    """No token, unrenderable run, non-JSON-object render, unsealed run, and NUL head emit five distinct errors."""
+    """No token, unrenderable run, non-JSON-object render, unsealed run, and NUL head emit five distinct errors naming each condition."""
     no_token = resolve_run(tmp_path / "no-token", APPROVED, "The agent stopped.\n")
     unrenderable = resolve_run(tmp_path / "unrenderable", APPROVED, f"{OTHER_TOKEN}\n")
     not_json_obj = resolve_run(
@@ -575,15 +638,27 @@ def test_resolve_distinguishes_its_five_failure_conditions(tmp_path: Path) -> No
         f"{RUN_TOKEN}\n",
     )
 
-    messages = []
-    for resolved in (no_token, unrenderable, not_json_obj, unsealed, nul_head):
+    messages: dict[str, str] = {}
+    for name, resolved in (
+        ("no_token", no_token),
+        ("unrenderable", unrenderable),
+        ("not_json_obj", not_json_obj),
+        ("unsealed", unsealed),
+        ("nul_head", nul_head),
+    ):
         assert resolved.process.returncode != 0
         errors = workflow_command_lines(resolved.process.stdout, "error")
         assert len(errors) == 1
         assert resolved.outputs == {}
         assert not resolved.verdict_file.exists()
-        messages.append(errors[0])
-    assert len(set(messages)) == 5
+        messages[name] = errors[0]
+
+    assert len(set(messages.values())) == 5
+    assert "token" in messages["no_token"].lower()
+    assert "render" in messages["unrenderable"].lower()
+    assert "json" in messages["not_json_obj"].lower() and "object" in messages["not_json_obj"].lower()
+    assert "sealed" in messages["unsealed"].lower()
+    assert "nul" in messages["nul_head"].lower() and "head" in messages["nul_head"].lower()
 
 
 @pytest.mark.parametrize(
@@ -708,12 +783,14 @@ def test_gate_sanitizes_workflow_command_injection_in_error_output(
 
 
 @pytest.mark.parametrize("status", ["approved", "rejected"])
-@pytest.mark.parametrize("reviewed_head", [HEAD_SHA, STALE_SHA], ids=["head", "stale"])
+@pytest.mark.parametrize(
+    "reviewed_head", [HEAD_SHA, STALE_SHA, ""], ids=["head", "stale", "empty"]
+)
 @pytest.mark.parametrize("named", [HEAD_SHA, STALE_SHA, None], ids=["h", "s", "none"])
 def test_every_combination_of_status_and_heads(
     status: str, reviewed_head: str, named: str | None, tmp_path: Path
 ) -> None:
-    """The head of the run counts, whatever head the verdict itself names."""
+    """The run's head counts when given; otherwise the verdict's headCommit counts and a wrong one fails."""
     verdict: dict[str, object] = {"runToken": RUN_TOKEN, "terminalStatus": status}
     if named:
         verdict["headCommit"] = named
@@ -722,7 +799,8 @@ def test_every_combination_of_status_and_heads(
         tmp_path, verdict=json.dumps(verdict), reviewed_head=reviewed_head
     )
 
-    passes = status == "approved" and reviewed_head == HEAD_SHA
+    effective_head = reviewed_head if reviewed_head else (named or "")
+    passes = status == "approved" and effective_head == HEAD_SHA
     assert (result.returncode == 0) is passes, result.stderr
     assert has_workflow_command(result.stderr, "error") is not passes
 
