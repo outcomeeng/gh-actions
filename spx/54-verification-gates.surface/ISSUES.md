@@ -29,8 +29,8 @@ pin, `bbf0250c9672175517039bce8e01e0ec1dfc7b23` (v1.0.298),
 and has not been run. The action still declares the output `execution_file`,
 which the step reads.
 
-**Impact:** Three workflows carry a step, its rule
-`execution-record-outcome-resolution` in
+**Impact:** Three workflows carry a step, its rules
+`execution-record-outcome-resolution` and `unfinished-run-fails-job` in
 [`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md)
 and its tests, for a case the action now reports by itself, and the
 comment above the step still says that the action does not look at `is_error`.
@@ -38,7 +38,7 @@ The step still fails a run in which the action succeeds and leaves no record:
 when it could not write one, or when it ended without starting an agent.
 
 **Settlement condition:** It is decided whether the step stays as a second
-guard. If it goes, its rule and its tests go with it.
+guard. If it goes, its rules and its tests go with it.
 
 ## 3. The posted verdict drops its findings when the verdict exceeds 60000 bytes
 
@@ -134,7 +134,7 @@ or when the run is not sealed. It runs only under
 `if: inputs.skill_command == 'review run'`. For every other command, no step
 after `Run verification skill` checks a result. A failing exit code of the agent
 CLI still fails that step. No rule asks the host for more:
-`execution-record-outcome-resolution` in
+`unfinished-run-fails-job` in
 [`spx/32-agent-invocation.substrate/agent-invocation.spec.md`](spx/32-agent-invocation.substrate/agent-invocation.spec.md)
 covers the jobs that invoke the agent through `anthropics/claude-code-action`.
 This was read in the workflow and has not been run.
