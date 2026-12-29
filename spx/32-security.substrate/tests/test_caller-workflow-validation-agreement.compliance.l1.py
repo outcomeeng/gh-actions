@@ -199,7 +199,10 @@ def test_answer_without_blob_fails_closed_without_output(
         f"{workflow} ({scenario}): expected non-zero exit, got 0"
     )
     assert outputs == {}
-    assert "blob" in (result.stderr + result.stdout).lower()
+    msg = (result.stderr + result.stdout).lower()
+    assert "blob" in msg
+    for other in ("default branch", "head commit", "workflow commit"):
+        assert other not in msg
 
 
 @pytest.mark.parametrize(
@@ -228,7 +231,10 @@ def test_answer_without_blob_fails_closed_even_when_preview_enabled(
     assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
-    assert "blob" in (result.stderr + result.stdout).lower()
+    msg = (result.stderr + result.stdout).lower()
+    assert "blob" in msg
+    for other in ("default branch", "head commit", "workflow commit"):
+        assert other not in msg
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -244,7 +250,10 @@ def test_empty_head_sha_fails_closed_without_output(workflow: str, tmp_path) -> 
     assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
-    assert "head commit" in (result.stderr + result.stdout).lower()
+    msg = (result.stderr + result.stdout).lower()
+    assert "head commit" in msg
+    for other in ("blob", "default branch", "workflow commit"):
+        assert other not in msg
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -262,7 +271,10 @@ def test_empty_workflow_sha_fails_closed_without_output(
     assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
-    assert "workflow commit" in (result.stderr + result.stdout).lower()
+    msg = (result.stderr + result.stdout).lower()
+    assert "workflow commit" in msg
+    for other in ("blob", "default branch", "head commit"):
+        assert other not in msg
 
 
 @pytest.mark.parametrize(
@@ -284,7 +296,10 @@ def test_empty_or_null_default_branch_fails_closed_without_output(
     assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
-    assert "default branch" in (result.stderr + result.stdout).lower()
+    msg = (result.stderr + result.stdout).lower()
+    assert "default branch" in msg
+    for other in ("blob", "head commit", "workflow commit"):
+        assert other not in msg
 
 
 @pytest.mark.parametrize(
@@ -549,17 +564,24 @@ def test_same_error_on_both_sides_fails_without_output(
     assert error.stderr.strip() in (result.stdout + result.stderr)
 
 
+@pytest.mark.parametrize(
+    "repo_err",
+    [http_error("Server Error", 502), http_error("Not Found", 404)],
+    ids=["server-error-502", "not-found-404"],
+)
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_unknown_default_branch_fails_without_output(workflow: str, tmp_path) -> None:
-    """Without the default branch there is nothing to compare with."""
+def test_unknown_default_branch_fails_without_output(
+    workflow: str, repo_err: GhRoute, tmp_path
+) -> None:
+    """Without the default branch (including a 404 on the repository lookup) the step fails with no output."""
     result, outputs, _, unmatched = compare_caller(
-        workflow, tmp_path, caller_routes(repo_route=http_error("Server Error", 502))
+        workflow, tmp_path, caller_routes(repo_route=repo_err)
     )
 
     assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
-    assert "Server Error" in (result.stdout + result.stderr)
+    assert repo_err.stderr.strip() in (result.stdout + result.stderr)
 
 
 @pytest.mark.parametrize(
@@ -978,6 +1000,11 @@ STATES = {
         "workflow_sha_blob": BLOB_SHA,
         "default_sha_blob": BLOB_SHA,
     },
+    "default-differs": {
+        "head_sha_blob": HEAD_BLOB_SHA,
+        "workflow_sha_blob": HEAD_BLOB_SHA,
+        "default_sha_blob": DEFAULT_BLOB_SHA,
+    },
     "workflow-differs": {
         "head_sha_blob": BLOB_SHA,
         "workflow_sha_blob": WORKFLOW_BLOB_SHA,
@@ -1020,6 +1047,8 @@ STATES = {
         ("same", "main", MATCH, None),
         ("different", VALID_SKILL_SHA, PREVIEW, SKIPPED),
         ("different", "main", PREVIEW, None),
+        ("default-differs", VALID_SKILL_SHA, PREVIEW, SKIPPED),
+        ("default-differs", "main", PREVIEW, None),
         ("workflow-differs", VALID_SKILL_SHA, PREVIEW, SKIPPED),
         ("workflow-differs", "main", PREVIEW, None),
         ("not-on-default", VALID_SKILL_SHA, PREVIEW, SKIPPED),
