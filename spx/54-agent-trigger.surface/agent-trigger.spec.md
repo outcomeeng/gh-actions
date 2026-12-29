@@ -14,11 +14,12 @@ CAN ask an AI coding agent to act on a thread by mentioning the trigger phrase, 
 
 ### Test.Compliance: trigger phrase validation
 
-- [trigger-phrase-validation-agreement](tests/test_trigger-phrase-validation-agreement.compliance.l1.py): ALWAYS: extracted-shell execution of `Validate trigger phrase` across `.github/workflows/{claude,outcomeeng,claude-code-review}.yml` proves all three copies reject empty and whitespace-only `TRIGGER_PHRASE` values (spaces, tabs, newlines) with a `::error::` annotation and exit `1` while they accept any phrase containing at least one non-whitespace character with exit `0` and no `::error::` annotation.
+- [trigger-phrase-validation-agreement](tests/test_trigger-phrase-validation-agreement.compliance.l1.py): ALWAYS: extracted-shell execution of `Validate trigger phrase` across `.github/workflows/{claude,outcomeeng,claude-code-review}.yml` proves all three copies reject a `TRIGGER_PHRASE` that is empty or made only of spaces, tabs, line feeds, vertical tabs, form feeds and carriage returns with a `::error::` annotation and exit `1`, while they accept every phrase that holds a character which Unicode does not count as white space with exit `0` and no `::error::` annotation. For a phrase made only of white space that is not all among those six characters, either answer is right.
 
 ### Audit: copied steps
 
-- copied-steps-agree: ALWAYS: the copies of `Validate trigger phrase` in `.github/workflows/{claude,outcomeeng,claude-code-review}.yml` hold the same shell and differ in comments, in the variable they suggest and in the default they name alone.
+- copied-steps-agree: ALWAYS: the copies of `Validate trigger phrase` in `.github/workflows/{claude,outcomeeng,claude-code-review}.yml` hold the same shell but for their comments, the variable they suggest and the default they name.
+- trigger-phrase-check-in-force: ALWAYS: in each of these three workflows, `Validate trigger phrase` gets `TRIGGER_PHRASE` from the input `trigger_phrase` and runs whenever its job runs, and its failure fails that job, without which no agent starts.
 
 ### Audit: mention trigger surface
 
