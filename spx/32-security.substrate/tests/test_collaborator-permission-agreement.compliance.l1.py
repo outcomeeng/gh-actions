@@ -46,10 +46,11 @@ def test_authorized_permissions_emit_true(
         )
     }
 
-    result, outputs, records, _ = check_permission(
+    result, outputs, records, _, unmatched = check_permission(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, (
         f"{workflow}: failed for {permission}\n{result.stderr}"
     )
@@ -75,10 +76,11 @@ def test_insufficient_or_empty_permissions_emit_notice_and_false(
         )
     }
 
-    result, outputs, records, _ = check_permission(
+    result, outputs, records, _, unmatched = check_permission(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, (
         f"{workflow}: failed for {permission!r}\n{result.stderr}"
     )
@@ -117,10 +119,11 @@ def test_word_that_only_resembles_a_permission_is_refused(
         )
     }
 
-    result, outputs, records, _ = check_permission(
+    result, outputs, records, _, unmatched = check_permission(
         workflow, step_name, identity_var, "reader", tmp_path, routes
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs == {"authorized": "false"}
     assert records == [("authorized", "false")]
@@ -138,10 +141,11 @@ def test_empty_identity_emits_notice_and_false(
         )
     }
 
-    result, outputs, records, _ = check_permission(
+    result, outputs, records, _, unmatched = check_permission(
         workflow, step_name, identity_var, "", tmp_path, routes
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, (
         f"{workflow}: failed on empty {identity_var}\n{result.stderr}"
     )
@@ -184,10 +188,11 @@ def test_any_404_api_error_emits_notice_and_false(
         (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): error
     }
 
-    result, outputs, records, _ = check_permission(
+    result, outputs, records, _, unmatched = check_permission(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, f"{workflow}: failed on 404\n{result.stderr}"
     assert outputs.get("authorized") == "false"
     assert records == [("authorized", "false")]
@@ -250,10 +255,11 @@ def test_non_404_api_errors_exit_nonzero_without_authorizing(
         (f"repos/acme/widget/collaborators/{actor}/permission", ".permission"): error
     }
 
-    result, outputs, records, _ = check_permission(
+    result, outputs, records, _, unmatched = check_permission(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs.get("authorized") != "true"
     assert ("authorized", "true") not in records
@@ -271,10 +277,11 @@ def test_unknown_login_emits_notice_and_false(
         )
     }
 
-    result, outputs, records, _ = check_permission(
+    result, outputs, records, _, unmatched = check_permission(
         workflow, step_name, identity_var, actor, tmp_path, routes
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, f"{workflow}: failed for {actor}\n{result.stderr}"
     assert outputs == {"authorized": "false"}
     assert records == [("authorized", "false")]

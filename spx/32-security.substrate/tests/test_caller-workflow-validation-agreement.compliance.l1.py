@@ -48,8 +48,9 @@ def test_matching_caller_blobs_emit_matches_true_and_extract_path(
     workflow: str, tmp_path
 ) -> None:
     """Both workflows extract `path` from `WORKFLOW_REF` and authorize matching blobs."""
-    result, outputs, _ = compare_caller(workflow, tmp_path, caller_routes())
+    result, outputs, _, unmatched = compare_caller(workflow, tmp_path, caller_routes())
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, f"{workflow}: failed\n{result.stderr}"
     assert outputs["matches"] == "true"
     if workflow == HOST:
@@ -90,10 +91,11 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
     workflow: str, scenario: str, route_kwargs: dict[str, str | None], tmp_path
 ) -> None:
     """Missing or mismatched caller blobs outside preview skip with `matches=false` and notice."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow, tmp_path, caller_routes(**route_kwargs)
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, f"{workflow} ({scenario}): failed\n{result.stderr}"
     assert outputs["matches"] == "false"
     if workflow == HOST:
@@ -145,10 +147,11 @@ def test_answer_without_blob_fails_closed_without_output(
     workflow: str, scenario: str, route_kwargs: dict[str, object], tmp_path
 ) -> None:
     """An exit-0 lookup returning no blob fails closed on either side with a message and no output."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow, tmp_path, caller_routes(**route_kwargs)
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0, (
         f"{workflow} ({scenario}): expected non-zero exit, got 0"
     )
@@ -168,7 +171,7 @@ def test_answer_without_blob_fails_closed_even_when_preview_enabled(
     route_kwargs: dict[str, str], tmp_path
 ) -> None:
     """An answer naming no blob fails closed even when preview conditions are enabled."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         HOST,
         tmp_path,
         caller_routes(**route_kwargs, head_content_text=BETA_WORKFLOW_TEXT),
@@ -178,6 +181,7 @@ def test_answer_without_blob_fails_closed_even_when_preview_enabled(
         skill_ref="main",
     )
 
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
     assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
@@ -186,13 +190,14 @@ def test_answer_without_blob_fails_closed_even_when_preview_enabled(
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_empty_head_sha_fails_closed_without_output(workflow: str, tmp_path) -> None:
     """An empty `HEAD_SHA` never compares the default branch against itself."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
         caller_routes(head_sha_blob=HEAD_BLOB_SHA, default_sha_blob=BLOB_SHA),
         head_sha="",
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
     assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
@@ -208,12 +213,13 @@ def test_empty_or_null_default_branch_fails_closed_without_output(
     workflow: str, default_branch_stdout: str, tmp_path
 ) -> None:
     """An empty or `null` default branch fails closed with a message and no output."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
         caller_routes(repo_route=GhRoute(returncode=0, stdout=default_branch_stdout)),
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
     assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
@@ -259,13 +265,14 @@ def test_caller_lookup_reads_whole_file_name_not_another_file(
         ),
     }
 
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
         routes,
         workflow_ref=f"{REPO}/{caller_path}@refs/pull/42/merge",
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs["matches"] == "false"
     if workflow == HOST:
@@ -303,7 +310,7 @@ def test_matching_caller_with_special_characters_in_path_succeeds(
     workflow: str, caller_path: str, tmp_path
 ) -> None:
     """A caller file whose name holds special or non-ASCII characters matches itself across refs."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
         caller_routes(
@@ -314,6 +321,7 @@ def test_matching_caller_with_special_characters_in_path_succeeds(
         workflow_ref=f"{REPO}/{caller_path}@refs/pull/42/merge",
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs["matches"] == "true"
 
@@ -345,8 +353,9 @@ def test_default_branch_ref_is_encoded_whole(
         ),
     }
 
-    result, outputs, _ = compare_caller(workflow, tmp_path, routes)
+    result, outputs, _, unmatched = compare_caller(workflow, tmp_path, routes)
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs["matches"] == "false"
     assert has_workflow_command(result.stdout, "notice")
@@ -361,7 +370,7 @@ def test_file_is_compared_with_the_default_branch_github_names(
     workflow: str, default_blob: str, matches: str, default_branch: str, tmp_path
 ) -> None:
     """A repository may call its default branch anything."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
         caller_routes(
@@ -371,6 +380,7 @@ def test_file_is_compared_with_the_default_branch_github_names(
         ),
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs["matches"] == matches
 
@@ -391,13 +401,14 @@ def test_path_is_cut_where_the_ref_begins(
     workflow: str, caller_path: str, ref: str, tmp_path
 ) -> None:
     """An `@` in a branch name or in the file name does not move the cut."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
         caller_routes(caller_path=caller_path),
         workflow_ref=f"{REPO}/{caller_path}@{ref}",
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs["matches"] == "true"
 
@@ -414,12 +425,13 @@ def test_blobs_that_only_resemble_each_other_do_not_match(
 ) -> None:
     """The two blobs are compared whole, whichever side holds the longer one."""
     for name, head, default in (("a", near, BLOB_SHA), ("b", BLOB_SHA, near)):
-        result, outputs, _ = compare_caller(
+        result, outputs, _, unmatched = compare_caller(
             workflow,
             tmp_path / name,
             caller_routes(head_sha_blob=head, default_sha_blob=default),
         )
 
+        assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
         assert result.returncode == 0, result.stderr
         assert outputs["matches"] == "false", f"{head!r} matches {default!r}"
         assert has_workflow_command(result.stdout, "notice")
@@ -429,12 +441,13 @@ def test_blobs_that_only_resemble_each_other_do_not_match(
 def test_unknown_head_commit_fails_without_output(workflow: str, tmp_path) -> None:
     """A 404 with a message other than `Not Found` fails the step with no output."""
     error = http_error(f"No commit found for the ref {HEAD_SHA}", 404)
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
         caller_routes(head_content_route=error, head_sha_route=error),
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
     assert error.stderr.strip() in (result.stdout + result.stderr)
@@ -447,7 +460,7 @@ def test_same_error_on_both_sides_fails_without_output(
 ) -> None:
     """Two failed lookups return the same text and fail closed with no output."""
     error = http_error("Server Error", status)
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
         caller_routes(
@@ -455,6 +468,7 @@ def test_same_error_on_both_sides_fails_without_output(
         ),
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
     assert error.stderr.strip() in (result.stdout + result.stderr)
@@ -463,10 +477,11 @@ def test_same_error_on_both_sides_fails_without_output(
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_unknown_default_branch_fails_without_output(workflow: str, tmp_path) -> None:
     """Without the default branch there is nothing to compare with."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow, tmp_path, caller_routes(repo_route=http_error("Server Error", 502))
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
     assert "Server Error" in (result.stdout + result.stderr)
@@ -497,7 +512,7 @@ def test_verification_host_admits_beta_tester_same_repo_preview(
     route_kwargs: dict[str, str | None], tmp_path
 ) -> None:
     """Same-repo `# BETA TESTER:` preview allows non-SHA `SKILL_REF` and sets `preview=true`."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         HOST,
         tmp_path,
         caller_routes(**route_kwargs),
@@ -507,6 +522,7 @@ def test_verification_host_admits_beta_tester_same_repo_preview(
         skill_ref="main",
     )
 
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs["matches"] == "true"
     assert outputs["preview"] == "true"
@@ -548,7 +564,7 @@ def test_verification_host_rejects_incomplete_preview_conditions(
         head_content_text=head_content_text,
     )
 
-    non_sha_result, non_sha_outputs, _ = compare_caller(
+    non_sha_result, non_sha_outputs, _, non_sha_unmatched = compare_caller(
         HOST,
         tmp_path / "non-sha",
         routes,
@@ -557,11 +573,14 @@ def test_verification_host_rejects_incomplete_preview_conditions(
         base_repo=REPO,
         skill_ref="main",
     )
+    assert not non_sha_unmatched, (
+        f"{HOST}: unmatched gh api call(s): {non_sha_unmatched!r}"
+    )
     assert non_sha_result.returncode == 1
     assert has_workflow_command(non_sha_result.stdout, "error")
     assert non_sha_outputs == {}
 
-    sha_result, sha_outputs, _ = compare_caller(
+    sha_result, sha_outputs, _, sha_unmatched = compare_caller(
         HOST,
         tmp_path / "sha",
         routes,
@@ -570,6 +589,7 @@ def test_verification_host_rejects_incomplete_preview_conditions(
         base_repo=REPO,
         skill_ref=VALID_SKILL_SHA,
     )
+    assert not sha_unmatched, f"{HOST}: unmatched gh api call(s): {sha_unmatched!r}"
     assert sha_result.returncode == 0
     assert sha_outputs["matches"] == "false"
     assert sha_outputs["preview"] == "false"
@@ -591,7 +611,7 @@ def test_verification_host_rejects_empty_or_null_head_content_for_preview(
         head_content_route=GhRoute(returncode=0, stdout=content_stdout),
     )
 
-    non_sha_result, non_sha_outputs, _ = compare_caller(
+    non_sha_result, non_sha_outputs, _, non_sha_unmatched = compare_caller(
         HOST,
         tmp_path / "non-sha",
         routes,
@@ -600,11 +620,14 @@ def test_verification_host_rejects_empty_or_null_head_content_for_preview(
         base_repo=REPO,
         skill_ref="main",
     )
+    assert not non_sha_unmatched, (
+        f"{HOST}: unmatched gh api call(s): {non_sha_unmatched!r}"
+    )
     assert non_sha_result.returncode == 1
     assert has_workflow_command(non_sha_result.stdout, "error")
     assert non_sha_outputs == {}
 
-    sha_result, sha_outputs, _ = compare_caller(
+    sha_result, sha_outputs, _, sha_unmatched = compare_caller(
         HOST,
         tmp_path / "sha",
         routes,
@@ -613,6 +636,7 @@ def test_verification_host_rejects_empty_or_null_head_content_for_preview(
         base_repo=REPO,
         skill_ref=VALID_SKILL_SHA,
     )
+    assert not sha_unmatched, f"{HOST}: unmatched gh api call(s): {sha_unmatched!r}"
     assert sha_result.returncode == 0
     assert sha_outputs == SKIPPED
     assert has_workflow_command(sha_result.stdout, "notice")
@@ -642,7 +666,7 @@ def test_verification_host_rejects_undecodable_head_content_for_preview(
         head_content_route=GhRoute(returncode=0, stdout=corrupt_content),
     )
 
-    non_sha_result, non_sha_outputs, _ = compare_caller(
+    non_sha_result, non_sha_outputs, _, non_sha_unmatched = compare_caller(
         HOST,
         tmp_path / "non-sha",
         routes,
@@ -651,11 +675,14 @@ def test_verification_host_rejects_undecodable_head_content_for_preview(
         base_repo=REPO,
         skill_ref="main",
     )
+    assert not non_sha_unmatched, (
+        f"{HOST}: unmatched gh api call(s): {non_sha_unmatched!r}"
+    )
     assert non_sha_result.returncode == 1
     assert has_workflow_command(non_sha_result.stdout, "error")
     assert non_sha_outputs == {}
 
-    sha_result, sha_outputs, _ = compare_caller(
+    sha_result, sha_outputs, _, sha_unmatched = compare_caller(
         HOST,
         tmp_path / "sha",
         routes,
@@ -664,6 +691,7 @@ def test_verification_host_rejects_undecodable_head_content_for_preview(
         base_repo=REPO,
         skill_ref=VALID_SKILL_SHA,
     )
+    assert not sha_unmatched, f"{HOST}: unmatched gh api call(s): {sha_unmatched!r}"
     assert sha_result.returncode == 0
     assert sha_outputs == SKIPPED
     assert has_workflow_command(sha_result.stdout, "notice")
@@ -702,7 +730,7 @@ def test_condition_that_only_resembles_a_preview_admits_none(
 ) -> None:
     """The flag, the head repository and the marker count only as they stand."""
     marker = near if condition == "marker" else MARKER
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         HOST,
         tmp_path,
         caller_routes(
@@ -714,6 +742,7 @@ def test_condition_that_only_resembles_a_preview_admits_none(
         head_repo=near if condition == "head repository" else REPO,
     )
 
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs == {"matches": "false", "preview": "false"}
     assert has_workflow_command(result.stdout, "notice")
@@ -733,10 +762,11 @@ def test_verification_host_admits_every_full_commit_sha(
     skill_ref: str, tmp_path
 ) -> None:
     """A SHA counts with letters of either case and with digits alone."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         HOST, tmp_path, caller_routes(), skill_ref=skill_ref
     )
 
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stdout
     assert outputs == {"matches": "true", "preview": "false"}
 
@@ -762,7 +792,7 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
     bad_ref: str, tmp_path
 ) -> None:
     """Non-40-hex `SKILL_REF` values fail with exit `1` outside the preview exception."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         HOST,
         tmp_path,
         caller_routes(),
@@ -770,6 +800,7 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
         skill_ref=bad_ref,
     )
 
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 1
     assert has_workflow_command(result.stdout, "error")
     assert outputs == {}
@@ -840,13 +871,14 @@ def test_both_workflows_propagate_non_404_and_other_404_api_errors(
         route_kwargs["default_sha_blob"] = DEFAULT_BLOB_SHA
         compare_kwargs["allow_branch_preview"] = "true"
 
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
         caller_routes(**route_kwargs),
         **compare_kwargs,
     )
 
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
     assert api_err.stderr.strip() in (result.stdout + result.stderr)
@@ -909,7 +941,7 @@ def test_every_combination_of_preview_file_and_skill_ref(
         state_kwargs["head_content_text"] = (
             BETA_WORKFLOW_TEXT if marker else REGULAR_WORKFLOW_TEXT
         )
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         HOST,
         tmp_path,
         caller_routes(**state_kwargs),
@@ -918,6 +950,7 @@ def test_every_combination_of_preview_file_and_skill_ref(
         skill_ref=skill_ref,
     )
 
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     head_exists = state_kwargs.get("head_content_text") is not None
     preview = head_exists and marker and same_repo and flag == "true"
     expected = with_preview if preview else without_preview
@@ -944,7 +977,7 @@ def test_every_combination_of_preview_file_and_skill_ref(
 )
 def test_marker_counts_wherever_the_file_carries_it(text: str, tmp_path) -> None:
     """The rule asks that the file carries the marker, and names no place for it."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         HOST,
         tmp_path,
         caller_routes(
@@ -956,6 +989,7 @@ def test_marker_counts_wherever_the_file_carries_it(text: str, tmp_path) -> None
         skill_ref="main",
     )
 
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stdout
     assert outputs == PREVIEW
 
@@ -971,10 +1005,11 @@ def test_one_other_character_spoils_a_skill_sha(
 ) -> None:
     """Each of the 40 characters has to be a hexadecimal digit."""
     skill_ref = BLOB_SHA[:place] + stranger + BLOB_SHA[place + 1 :]
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         HOST, tmp_path, caller_routes(), skill_ref=skill_ref
     )
 
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 1
     assert has_workflow_command(result.stdout, "error")
     assert outputs == {}
@@ -999,7 +1034,7 @@ def test_head_repository_is_compared_with_the_base_repository(
     head_repo: str, base_repo: str, expected: dict[str, str], tmp_path
 ) -> None:
     """The repository the workflow runs in decides nothing here; two empty names are not equal."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         HOST,
         tmp_path,
         caller_routes(
@@ -1012,6 +1047,7 @@ def test_head_repository_is_compared_with_the_base_repository(
         base_repo=base_repo,
     )
 
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs == expected
     if expected == SKIPPED:
@@ -1020,7 +1056,7 @@ def test_head_repository_is_compared_with_the_base_repository(
 
 def test_two_empty_repositories_reject_floating_skill_ref(tmp_path) -> None:
     """Two empty repository names do not admit a preview or a floating `SKILL_REF`."""
-    result, outputs, _ = compare_caller(
+    result, outputs, _, unmatched = compare_caller(
         HOST,
         tmp_path,
         caller_routes(
@@ -1034,6 +1070,7 @@ def test_two_empty_repositories_reject_floating_skill_ref(tmp_path) -> None:
         skill_ref="main",
     )
 
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 1
     assert has_workflow_command(result.stdout, "error")
     assert outputs == {}

@@ -60,8 +60,7 @@ def check_permission(
     }
     result = run_step_shell(step, env, working_directory=tmp_path)
     unmatched = read_unmatched_gh_calls(tmp_path)
-    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     raw = read_file_commands(output_file)
     outputs = parse_github_file_commands(raw)
     records = parse_github_file_command_records(raw)
-    return result, outputs, records, read_gh_calls(call_log)
+    return result, outputs, records, read_gh_calls(call_log), unmatched

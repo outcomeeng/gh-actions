@@ -74,6 +74,5 @@ def compare_caller(
 
     result = run_step_shell(step, env, working_directory=tmp_path)
     unmatched = read_unmatched_gh_calls(tmp_path)
-    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     outputs = parse_github_file_commands(read_file_commands(output_file))
-    return result, outputs, read_gh_calls(call_log)
+    return result, outputs, read_gh_calls(call_log), unmatched
