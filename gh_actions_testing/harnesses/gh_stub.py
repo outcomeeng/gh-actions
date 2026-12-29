@@ -8,16 +8,22 @@ import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, unquote
 
 
 @dataclass(frozen=True)
 class GhRoute:
-    """Canned response for one `gh api` endpoint and optional `--jq` expression."""
+    """Canned response for one `gh api` endpoint, as a JSON body or raw streams."""
 
     returncode: int = 0
     stdout: str = ""
     stderr: str = ""
+    json_body: str | None = None
+
+
+def json_route(payload: object) -> GhRoute:
+    """Return an HTTP 200 route carrying a JSON document filtered by real `jq` when requested."""
+    return GhRoute(returncode=0, json_body=json.dumps(payload))
 
 
 @dataclass(frozen=True)
@@ -109,6 +115,7 @@ def stage_gh_api_stub(
                 "returncode": route.returncode,
                 "stdout": route.stdout,
                 "stderr": route.stderr,
+                "json_body": route.json_body,
             }
         )
     config_path.write_text(json.dumps(serialized), encoding="utf-8")
@@ -116,6 +123,7 @@ def stage_gh_api_stub(
     stub_script = f"""#!{sys.executable}
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, unquote
@@ -149,8 +157,17 @@ for entry in routes:
     segs = entry["segments"]
     if len(segs) == 3 and segs[0] == "repos":
         placeholder_owner, placeholder_repo = segs[1], segs[2]
-        if entry["jq"] == ".default_branch" and entry["returncode"] == 0:
-            candidate = entry["stdout"].strip()
+        if entry["returncode"] == 0:
+            candidate = ""
+            if entry.get("json_body") is not None:
+                try:
+                    data = json.loads(entry["json_body"])
+                    if isinstance(data, dict) and isinstance(data.get("default_branch"), str):
+                        candidate = data["default_branch"].strip()
+                except Exception:
+                    candidate = ""
+            elif entry["jq"] == ".default_branch":
+                candidate = entry["stdout"].strip()
             if candidate and candidate != "null":
                 placeholder_branch = candidate
         break
@@ -188,17 +205,8 @@ is_contents = (
     len(segments) >= 5 and segments[0] == "repos" and segments[3] == "contents"
 )
 if is_contents and not query.get("ref"):
-    repo_segments = segments[:3]
-    for entry in routes:
-        if (
-            entry["segments"] == repo_segments
-            and entry["jq"] == ".default_branch"
-            and entry["returncode"] == 0
-        ):
-            default_branch = entry["stdout"].strip()
-            if default_branch and default_branch != "null":
-                query["ref"] = default_branch
-            break
+    if placeholder_branch:
+        query["ref"] = placeholder_branch
 
 
 def matches_resource(entry):
@@ -238,6 +246,22 @@ if match is None:
     )
     sys.exit(99)
 
+if match["returncode"] == 0 and match.get("json_body") is not None:
+    if jq_expr is not None:
+        proc = subprocess.run(
+            ["jq", "-r", jq_expr],
+            input=match["json_body"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        sys.stdout.write(proc.stdout)
+        sys.stderr.write(proc.stderr)
+        sys.exit(proc.returncode)
+    sys.stdout.write(match["json_body"] + "\\n")
+    sys.stderr.write(match["stderr"])
+    sys.exit(0)
+
 sys.stdout.write(match["stdout"])
 sys.stderr.write(match["stderr"])
 sys.exit(match["returncode"])
@@ -269,3 +293,20 @@ def read_unmatched_gh_calls(work_dir: Path) -> list[dict[str, object]]:
         for line in unmatched_log.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+def contents_lookups(calls: Iterable[list[str]]) -> list[tuple[str, str]]:
+    """Extract decoded `(path, ref)` pairs from recorded Contents API `gh api` calls."""
+    pairs: list[tuple[str, str]] = []
+    for argv in calls:
+        if len(argv) < 2 or argv[0] != "api":
+            continue
+        endpoint = argv[1].split("#", 1)[0]
+        raw_path, _, raw_query = endpoint.partition("?")
+        segments = [unquote(seg) for seg in raw_path.split("/")]
+        if len(segments) >= 5 and segments[0] == "repos" and segments[3] == "contents":
+            path = "/".join(segments[4:])
+            parsed = parse_qs(raw_query, keep_blank_values=True)
+            ref = parsed.get("ref", [""])[0]
+            pairs.append((path, ref))
+    return pairs

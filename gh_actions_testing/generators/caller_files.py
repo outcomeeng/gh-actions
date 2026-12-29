@@ -9,6 +9,7 @@ from gh_actions_testing.harnesses.gh_stub import (
     GhRoute,
     contents_endpoint,
     http_error,
+    json_route,
 )
 
 REPO = "acme/widget"
@@ -33,6 +34,10 @@ def encoded_content(text: str) -> str:
     return "\n".join(lines) + "\n\n"
 
 
+def _sha_json_value(blob: str) -> str | None:
+    return None if blob == "null" else blob
+
+
 def caller_routes(
     *,
     head_sha_blob: str | None = BLOB_SHA,
@@ -54,31 +59,52 @@ def caller_routes(
     not_found = http_error("Not Found", 404)
 
     routes: dict[tuple[str | GhEndpoint, str | None], GhRoute] = {
-        (f"repos/{REPO}", ".default_branch"): repo_route
-        or GhRoute(returncode=0, stdout=f"{default_branch}\n"),
-        (head_endpoint, ".content"): head_content_route
+        (f"repos/{REPO}", None): repo_route
+        or json_route({"default_branch": default_branch}),
+        (workflow_endpoint, None): workflow_sha_route
         or (
-            GhRoute(returncode=0, stdout=encoded_content(head_content_text))
-            if head_content_text is not None
-            else not_found
-        ),
-        (head_endpoint, ".sha"): head_sha_route
-        or (
-            GhRoute(returncode=0, stdout=f"{head_sha_blob}\n")
-            if head_sha_blob is not None
-            else not_found
-        ),
-        (workflow_endpoint, ".sha"): workflow_sha_route
-        or (
-            GhRoute(returncode=0, stdout=f"{workflow_sha_blob}\n")
+            json_route({"sha": _sha_json_value(workflow_sha_blob)})
             if workflow_sha_blob is not None
             else not_found
         ),
-        (default_endpoint, ".sha"): default_sha_route
+        (default_endpoint, None): default_sha_route
         or (
-            GhRoute(returncode=0, stdout=f"{default_sha_blob}\n")
+            json_route({"sha": _sha_json_value(default_sha_blob)})
             if default_sha_blob is not None
             else not_found
         ),
     }
+
+    if head_sha_route is None and head_content_route is None:
+        if head_sha_blob is None and head_content_text is None:
+            routes[(head_endpoint, None)] = not_found
+        elif head_sha_blob is not None and head_content_text is not None:
+            routes[(head_endpoint, None)] = json_route(
+                {
+                    "sha": _sha_json_value(head_sha_blob),
+                    "content": encoded_content(head_content_text),
+                }
+            )
+        else:
+            routes[(head_endpoint, ".sha")] = (
+                json_route({"sha": _sha_json_value(head_sha_blob)})
+                if head_sha_blob is not None
+                else not_found
+            )
+            routes[(head_endpoint, ".content")] = (
+                json_route({"content": encoded_content(head_content_text)})
+                if head_content_text is not None
+                else not_found
+            )
+    else:
+        routes[(head_endpoint, ".sha")] = head_sha_route or (
+            json_route({"sha": _sha_json_value(head_sha_blob)})
+            if head_sha_blob is not None
+            else not_found
+        )
+        routes[(head_endpoint, ".content")] = head_content_route or (
+            json_route({"content": encoded_content(head_content_text)})
+            if head_content_text is not None
+            else not_found
+        )
     return routes

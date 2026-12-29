@@ -237,7 +237,13 @@ jobs:
             exit 0
           fi
 
-          if [[ -z "$default_sha_blob" || -z "$workflow_sha_blob" || "$head_sha_blob" != "$default_sha_blob" || "$head_sha_blob" != "$workflow_sha_blob" ]]; then
+          if [[ -z "$default_sha_blob" ]]; then
+            echo "::notice::Workflow file '$path' is not on $default_branch yet. Merge this PR (or a workflow-only PR that lands the file first) into $default_branch, then subsequent PRs will be reviewed automatically."
+            echo "matches=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -z "$workflow_sha_blob" || "$head_sha_blob" != "$default_sha_blob" || "$head_sha_blob" != "$workflow_sha_blob" ]]; then
             echo "::notice::Workflow file '$path' does not match across the PR head, workflow commit, and $default_branch. Land the workflow change on $default_branch first, then this PR will be reviewed automatically."
             echo "matches=false" >> "$GITHUB_OUTPUT"
             exit 0

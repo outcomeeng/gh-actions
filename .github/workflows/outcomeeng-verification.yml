@@ -209,7 +209,20 @@ jobs:
             exit 0
           fi
 
-          if [[ -z "$default_sha_blob" || -z "$workflow_sha_blob" || "$head_sha_blob" != "$default_sha_blob" || "$head_sha_blob" != "$workflow_sha_blob" ]]; then
+          if [[ -z "$default_sha_blob" ]]; then
+            if [[ "$preview_allowed" == "true" ]]; then
+              echo "::notice::Workflow file '$path' is not on $default_branch yet; allowing same-repo beta preview."
+              echo "matches=true" >> "$GITHUB_OUTPUT"
+              echo "preview=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::notice::Workflow file '$path' is not on $default_branch yet. Merge the workflow into $default_branch first, then subsequent PRs can run verification."
+            echo "matches=false" >> "$GITHUB_OUTPUT"
+            echo "preview=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -z "$workflow_sha_blob" || "$head_sha_blob" != "$default_sha_blob" || "$head_sha_blob" != "$workflow_sha_blob" ]]; then
             if [[ "$preview_allowed" == "true" ]]; then
               echo "::notice::Workflow file '$path' does not match across the PR head, workflow commit, and $default_branch; allowing same-repo beta preview."
               echo "matches=true" >> "$GITHUB_OUTPUT"

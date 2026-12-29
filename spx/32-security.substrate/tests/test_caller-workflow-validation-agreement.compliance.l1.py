@@ -40,7 +40,9 @@ from gh_actions_testing.harnesses.gh_stub import (
     GhEndpoint,
     GhRoute,
     contents_endpoint,
+    contents_lookups,
     http_error,
+    json_route,
 )
 from gh_actions_testing.harnesses.github_commands import has_workflow_command
 
@@ -50,13 +52,18 @@ def test_matching_caller_blobs_emit_matches_true_and_extract_path(
     workflow: str, tmp_path
 ) -> None:
     """Both workflows extract `path` from `WORKFLOW_REF` and authorize matching blobs."""
-    result, outputs, _, unmatched = compare_caller(workflow, tmp_path, caller_routes())
+    result, outputs, calls, unmatched = compare_caller(workflow, tmp_path, caller_routes())
 
     assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, f"{workflow}: failed\n{result.stderr}"
     assert outputs["matches"] == "true"
     if workflow == HOST:
         assert outputs["preview"] == "false"
+    assert set(contents_lookups(calls)) == {
+        (CALLER_PATH, HEAD_SHA),
+        (CALLER_PATH, WORKFLOW_SHA),
+        (CALLER_PATH, DEFAULT_BRANCH),
+    }
 
 
 @pytest.mark.parametrize(
@@ -118,7 +125,7 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
     workflow: str, scenario: str, route_kwargs: dict[str, str | None], tmp_path
 ) -> None:
     """Missing or mismatched caller blobs outside preview skip with `matches=false` and notice."""
-    result, outputs, _, unmatched = compare_caller(
+    result, outputs, calls, unmatched = compare_caller(
         workflow, tmp_path, caller_routes(**route_kwargs)
     )
 
@@ -128,6 +135,38 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
     if workflow == HOST:
         assert outputs["preview"] == "false"
     assert has_workflow_command(result.stdout, "notice")
+    assert {
+        (CALLER_PATH, HEAD_SHA),
+        (CALLER_PATH, WORKFLOW_SHA),
+        (CALLER_PATH, DEFAULT_BRANCH),
+    } <= set(contents_lookups(calls))
+
+
+@pytest.mark.parametrize("failing_route_key", ["workflow_sha_route", "default_sha_route"])
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_missing_head_file_still_fails_on_error_at_workflow_or_default_lookup(
+    workflow: str, failing_route_key: str, tmp_path
+) -> None:
+    """A missing PR-head file still checks workflow and default refs and propagates API errors."""
+    error = http_error("Internal Server Error", 500)
+    result, outputs, calls, unmatched = compare_caller(
+        workflow,
+        tmp_path,
+        caller_routes(
+            head_sha_blob=None,
+            head_content_text=None,
+            **{failing_route_key: error},
+        ),
+    )
+
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
+    assert result.returncode != 0
+    assert outputs == {}
+    assert error.stderr.strip() in (result.stdout + result.stderr)
+    expected_ref = WORKFLOW_SHA if failing_route_key == "workflow_sha_route" else DEFAULT_BRANCH
+    lookups = set(contents_lookups(calls))
+    assert (CALLER_PATH, HEAD_SHA) in lookups
+    assert (CALLER_PATH, expected_ref) in lookups
 
 
 @pytest.mark.parametrize(
@@ -329,14 +368,14 @@ def test_caller_lookup_reads_whole_file_name_not_another_file(
 ) -> None:
     """Special characters and `gh` placeholders in the caller path stay part of the looked-up file name."""
     routes: dict[tuple[str | GhEndpoint, str | None], GhRoute] = {
-        (contents_endpoint(REPO, other_path, HEAD_SHA), ".sha"): GhRoute(
-            returncode=0, stdout=f"{BLOB_SHA}\n"
+        (contents_endpoint(REPO, other_path, HEAD_SHA), None): json_route(
+            {"sha": BLOB_SHA}
         ),
-        (contents_endpoint(REPO, other_path, WORKFLOW_SHA), ".sha"): GhRoute(
-            returncode=0, stdout=f"{BLOB_SHA}\n"
+        (contents_endpoint(REPO, other_path, WORKFLOW_SHA), None): json_route(
+            {"sha": BLOB_SHA}
         ),
-        (contents_endpoint(REPO, other_path, DEFAULT_BRANCH), ".sha"): GhRoute(
-            returncode=0, stdout=f"{BLOB_SHA}\n"
+        (contents_endpoint(REPO, other_path, DEFAULT_BRANCH), None): json_route(
+            {"sha": BLOB_SHA}
         ),
         **caller_routes(
             caller_path=caller_path,
@@ -368,6 +407,13 @@ def test_caller_lookup_reads_whole_file_name_not_another_file(
         ".github/workflows/ci%2eyml",
         ".github/workflows/100%x.yml",
         ".github/workflows/my review.yml",
+        ".github/workflows/my  review.yml",
+        '.github/workflows/a"b.yml',
+        ".github/workflows/a\\b.yml",
+        ".github/workflows/a*b.yml",
+        ".github/workflows/Review.yml",
+        ".github/workflows/Verify.yaml",
+        ".github/workflows/$(echo pwn).yml",
         ".github/workflows/a+b&c=d.yml",
         ".github/workflows/{branch}.yml",
         ".github/workflows/:repo.yml",
@@ -379,6 +425,13 @@ def test_caller_lookup_reads_whole_file_name_not_another_file(
         "percent-hex",
         "percent-raw",
         "space",
+        "two-spaces",
+        "double-quote",
+        "backslash",
+        "glob-star",
+        "uppercase-path",
+        "yaml-extension",
+        "command-sub",
         "plus-amp-eq",
         "branch-placeholder",
         "repo-placeholder",
@@ -390,7 +443,7 @@ def test_matching_caller_with_special_characters_in_path_succeeds(
     workflow: str, caller_path: str, tmp_path
 ) -> None:
     """A caller file whose name holds special or non-ASCII characters matches itself across refs."""
-    result, outputs, _, unmatched = compare_caller(
+    result, outputs, calls, unmatched = compare_caller(
         workflow,
         tmp_path,
         caller_routes(
@@ -404,6 +457,11 @@ def test_matching_caller_with_special_characters_in_path_succeeds(
     assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs["matches"] == "true"
+    assert set(contents_lookups(calls)) == {
+        (caller_path, HEAD_SHA),
+        (caller_path, WORKFLOW_SHA),
+        (caller_path, DEFAULT_BRANCH),
+    }
 
 
 @pytest.mark.parametrize(
@@ -423,8 +481,8 @@ def test_default_branch_ref_is_encoded_whole(
 ) -> None:
     """Special characters in the default branch name stay part of the queried ref."""
     routes: dict[tuple[str | GhEndpoint, str | None], GhRoute] = {
-        (contents_endpoint(REPO, CALLER_PATH, other_branch), ".sha"): GhRoute(
-            returncode=0, stdout=f"{BLOB_SHA}\n"
+        (contents_endpoint(REPO, CALLER_PATH, other_branch), None): json_route(
+            {"sha": BLOB_SHA}
         ),
         **caller_routes(
             default_branch=default_branch,
@@ -441,7 +499,9 @@ def test_default_branch_ref_is_encoded_whole(
     assert has_workflow_command(result.stdout, "notice")
 
 
-@pytest.mark.parametrize("default_branch", ["develop", "release/2.x", "mains"])
+@pytest.mark.parametrize(
+    "default_branch", ["develop", "release/2.x", "mains", "Main", "Release/2.X"]
+)
 @pytest.mark.parametrize(
     ("default_blob", "matches"), [(BLOB_SHA, "true"), (DEFAULT_BLOB_SHA, "false")]
 )
@@ -449,8 +509,8 @@ def test_default_branch_ref_is_encoded_whole(
 def test_file_is_compared_with_the_default_branch_github_names(
     workflow: str, default_blob: str, matches: str, default_branch: str, tmp_path
 ) -> None:
-    """A repository may call its default branch anything."""
-    result, outputs, _, unmatched = compare_caller(
+    """A repository may call its default branch anything, preserving letter case."""
+    result, outputs, calls, unmatched = compare_caller(
         workflow,
         tmp_path,
         caller_routes(
@@ -463,6 +523,7 @@ def test_file_is_compared_with_the_default_branch_github_names(
     assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode == 0, result.stderr
     assert outputs["matches"] == matches
+    assert (CALLER_PATH, default_branch) in contents_lookups(calls)
 
 
 @pytest.mark.parametrize(
@@ -503,7 +564,7 @@ def test_path_is_cut_where_the_ref_begins(
 def test_blobs_that_only_resemble_each_other_do_not_match(
     workflow: str, near: str, tmp_path
 ) -> None:
-    """The two blobs are compared whole, whichever side holds the longer one."""
+    """The three blobs are compared whole, whichever side holds the longer one."""
     for name, head, workflow_blob, default in (
         ("a", near, BLOB_SHA, BLOB_SHA),
         ("b", BLOB_SHA, BLOB_SHA, near),
@@ -913,8 +974,13 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
         http_error("Not Found", 410),
         http_error("", 404),
         http_error("Something Not Found", 404),
+        http_error("not found", 404),
         http_error("Branch not found", 404),
         http_error(f"No commit found for the ref {HEAD_SHA}", 404),
+        GhRoute(
+            returncode=1,
+            stderr="gh: Internal Server Error (HTTP 500)\nsecond line of error\n",
+        ),
         GhRoute(returncode=1, stderr="prefix gh: Not Found (HTTP 404)\n"),
         GhRoute(returncode=1, stderr="gh: Not Found (HTTP 404) suffix\n"),
         GhRoute(
@@ -934,8 +1000,10 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
         "not-found-410",
         "bare-404",
         "something-not-found-404",
+        "lowercase-not-found-404",
         "branch-not-found-404",
         "unknown-commit-404",
+        "two-line-error",
         "not-found-with-prefix",
         "not-found-with-suffix",
         "not-found-inside-502",
@@ -983,7 +1051,44 @@ def test_both_workflows_propagate_non_404_and_other_404_api_errors(
     assert api_err.stderr.strip() in (result.stdout + result.stderr)
 
 
-# What the rule gives for the state of the caller's file on the two commits, when
+@pytest.mark.parametrize(
+    "api_err",
+    [
+        http_error("Internal Server Error", 500),
+        http_error("Resource not accessible by integration", 403),
+        http_error("Branch not found", 404),
+    ],
+    ids=["server-error", "forbidden", "branch-not-found-404"],
+)
+@pytest.mark.parametrize("skill_ref", ["main", VALID_SKILL_SHA], ids=["floating", "sha"])
+@pytest.mark.parametrize(
+    "failing_route_key",
+    ["repo_route", "head_sha_route", "workflow_sha_route", "default_sha_route"],
+)
+def test_verification_host_propagates_api_errors_even_with_full_preview_conditions(
+    failing_route_key: str, skill_ref: str, api_err: GhRoute, tmp_path
+) -> None:
+    """API errors at any lookup fail closed on the host even when preview conditions all hold."""
+    result, outputs, _, unmatched = compare_caller(
+        HOST,
+        tmp_path,
+        caller_routes(
+            head_content_text=BETA_WORKFLOW_TEXT,
+            **{failing_route_key: api_err},
+        ),
+        allow_branch_preview="true",
+        head_repo=REPO,
+        base_repo=REPO,
+        skill_ref=skill_ref,
+    )
+
+    assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
+    assert result.returncode != 0
+    assert outputs == {}
+    assert api_err.stderr.strip() in (result.stdout + result.stderr)
+
+
+# What the rule gives for the state of the caller's file across the three commits, when
 # the three conditions of a preview hold and when one of them does not. The skill
 # ref is a full SHA or a branch. None stands for a run that fails.
 MATCH = {"matches": "true", "preview": "false"}

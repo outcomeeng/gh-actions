@@ -1,4 +1,4 @@
-"""Run the step that compares the caller's workflow file on two commits."""
+"""Run the step that compares the caller's workflow file across three commits."""
 
 from __future__ import annotations
 
