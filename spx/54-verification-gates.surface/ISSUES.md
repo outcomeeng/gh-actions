@@ -189,6 +189,6 @@ fails when some package publishes a broken release.
 
 **Settlement condition:** A rule of
 [`spx/54-verification-gates.surface/verification-gates.spec.md`](spx/54-verification-gates.surface/verification-gates.spec.md)
-says that the host runs `spx` with every dependency at the version the lock file
-of `spx_commit` names, and from a folder outside the runner's temporary folder,
-and a Verifier has audited that rule.
+says that the host runs `spx` with every dependency at the version named by the
+lock file of the `spx` commit it builds, and from a folder outside the runner's
+temporary folder, and a Verifier has audited that rule.
