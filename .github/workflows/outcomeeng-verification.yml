@@ -124,10 +124,16 @@ jobs:
           SKILL_REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
+          # github.workflow_ref is "<owner>/<repo>/<path>@<ref>".
           prefix="$REPO/"
           path="${WORKFLOW_REF#"$prefix"}"
           path="${path%%@refs/*}"
           echo "Caller workflow file: $path"
+
+          if [[ -z "$HEAD_SHA" ]]; then
+            echo "HEAD_SHA is empty" >&2
+            exit 1
+          fi
 
           encoded_path=$(jq -rn --arg p "$path" '$p | split("/") | map(@uri) | join("/")')
           default_branch=$(gh api "repos/$REPO" --jq '.default_branch')
@@ -177,7 +183,7 @@ jobs:
           if [[ "$ALLOW_BRANCH_PREVIEW" == "true" && -n "$BASE_REPO" && "$HEAD_REPO" == "$BASE_REPO" && -n "$head_sha_blob" ]]; then
             read_content_field "$HEAD_SHA" content
             head_content="$lookup_value"
-            if [[ -n "$head_content" ]] && printf '%s' "$head_content" | jq -eRrs 'gsub("\n"; "") | select(test("\\A(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?\\z")) | @base64d | contains("# BETA TESTER:")' >/dev/null 2>&1; then
+            if [[ -n "$head_content" ]] && printf '%s' "$head_content" | jq -eRrs 'split("\n") | join("") | select(length % 4 == 0 and test("\\A[A-Za-z0-9+/]*={0,2}\\z")) | @base64d | contains("# BETA TESTER:")' >/dev/null 2>&1; then
               preview_allowed=true
             fi
           fi
@@ -250,7 +256,7 @@ jobs:
           perm_status=0
           perm=$(gh api "repos/$REPO/collaborators/$PR_AUTHOR/permission" --jq '.permission' 2>"$err") || perm_status=$?
           if [[ "$perm_status" != "0" ]]; then
-            if grep -Eq '^gh: .+ \(HTTP 404\)$' "$err"; then
+            if grep -Eq '^gh: (.+ \(HTTP 404\)|HTTP 404)$' "$err"; then
               perm="none"
             else
               cat "$err" >&2

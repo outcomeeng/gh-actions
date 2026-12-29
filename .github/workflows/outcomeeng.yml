@@ -180,7 +180,7 @@ jobs:
           perm_status=0
           perm=$(gh api "repos/$REPO/collaborators/$ACTOR/permission" --jq '.permission' 2>"$err") || perm_status=$?
           if [[ "$perm_status" != "0" ]]; then
-            if grep -Eq '^gh: .+ \(HTTP 404\)$' "$err"; then
+            if grep -Eq '^gh: (.+ \(HTTP 404\)|HTTP 404)$' "$err"; then
               perm="none"
             else
               cat "$err" >&2

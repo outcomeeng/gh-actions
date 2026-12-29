@@ -178,6 +178,11 @@ jobs:
           path="${path%%@refs/*}"
           echo "Caller workflow file: $path"
 
+          if [[ -z "$HEAD_SHA" ]]; then
+            echo "HEAD_SHA is empty" >&2
+            exit 1
+          fi
+
           encoded_path=$(jq -rn --arg p "$path" '$p | split("/") | map(@uri) | join("/")')
           default_branch=$(gh api "repos/$REPO" --jq '.default_branch')
           if [[ -z "$default_branch" || "$default_branch" == "null" ]]; then
@@ -282,7 +287,7 @@ jobs:
           perm_status=0
           perm=$(gh api "repos/$REPO/collaborators/$PR_AUTHOR/permission" --jq '.permission' 2>"$err") || perm_status=$?
           if [[ "$perm_status" != "0" ]]; then
-            if grep -Eq '^gh: .+ \(HTTP 404\)$' "$err"; then
+            if grep -Eq '^gh: (.+ \(HTTP 404\)|HTTP 404)$' "$err"; then
               perm="none"
             else
               cat "$err" >&2
