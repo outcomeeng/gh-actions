@@ -45,6 +45,7 @@ WORKFLOWS = step_carriers(
         "\t  \t",
         "\n  \t\n",
         " \r\n\t\v\f ",
+        " \t" * 20,
     ],
     ids=[
         "empty",
@@ -58,6 +59,7 @@ WORKFLOWS = step_carriers(
         "tabs-and-spaces",
         "lf-and-tabs",
         "all-six-whitespace",
+        "forty-spaces-and-tabs",
     ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
