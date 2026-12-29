@@ -157,6 +157,7 @@ def test_answer_without_blob_fails_closed_without_output(
         f"{workflow} ({scenario}): expected non-zero exit, got 0"
     )
     assert outputs == {}
+    assert "blob" in (result.stdout + result.stderr).lower()
 
 
 @pytest.mark.parametrize(
@@ -183,6 +184,7 @@ def test_answer_without_blob_fails_closed_even_when_preview_enabled(
 
     assert result.returncode != 0
     assert outputs == {}
+    assert "blob" in (result.stdout + result.stderr).lower()
 
 
 @pytest.mark.parametrize(
@@ -379,6 +381,7 @@ def test_unknown_head_commit_fails_without_output(workflow: str, tmp_path) -> No
 
     assert result.returncode != 0
     assert outputs == {}
+    assert error.stderr.strip() in (result.stdout + result.stderr)
 
 
 @pytest.mark.parametrize("status", [403, 500, 502])
@@ -398,6 +401,7 @@ def test_same_error_on_both_sides_fails_without_output(
 
     assert result.returncode != 0
     assert outputs == {}
+    assert error.stderr.strip() in (result.stdout + result.stderr)
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
@@ -409,6 +413,7 @@ def test_unknown_default_branch_fails_without_output(workflow: str, tmp_path) ->
 
     assert result.returncode != 0
     assert outputs == {}
+    assert "Server Error" in (result.stdout + result.stderr)
 
 
 @pytest.mark.parametrize(
@@ -744,6 +749,7 @@ def test_both_workflows_propagate_non_404_and_other_404_api_errors(
 
     assert result.returncode != 0
     assert outputs == {}
+    assert api_err.stderr.strip() in (result.stdout + result.stderr)
 
 
 # What the rule gives for the state of the caller's file on the two commits, when
