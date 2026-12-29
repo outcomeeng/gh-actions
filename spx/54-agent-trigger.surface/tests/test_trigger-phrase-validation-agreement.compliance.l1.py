@@ -1,9 +1,12 @@
 """Compliance evidence: `Validate trigger phrase` agrees across all workflows.
 
 Three reusable workflows validate `TRIGGER_PHRASE` before evaluating trigger
-events. Extracted-shell execution proves all three copies reject empty and
-whitespace-only values with a `::error::` annotation and exit `1`, while
-accepting any phrase containing non-whitespace with exit `0` and no `::error::`.
+events. Extracted-shell execution proves all three copies reject an empty
+phrase or one made only of the six ASCII whitespace characters (space, tab,
+line feed, vertical tab, form feed, and carriage return) with a `::error::`
+annotation and exit `1`, while accepting every phrase holding a character
+that Unicode does not count as white space with exit `0` and no `::error::`
+annotation.
 """
 
 from __future__ import annotations
@@ -79,6 +82,7 @@ def test_rejects_empty_and_whitespace_only_trigger_phrases(
         "@outcomeeng",
         "  @claude  ",
         "\t/review\n",
+        "\n@claude",
         "x",
         "@",
         "/",
@@ -87,6 +91,7 @@ def test_rejects_empty_and_whitespace_only_trigger_phrases(
         "\\",
         "\U0001f680",
         "\u65e5\u672c\u8a9e",
+        "\u200b",
         "multi\nline",
         "mention $USER `cmd`",
     ],
