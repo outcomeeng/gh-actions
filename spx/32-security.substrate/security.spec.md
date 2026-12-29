@@ -23,7 +23,7 @@ CAN run only for authorized actors, against dependencies that cannot be redirect
 
 ### Audit: copied steps
 
-- copied-steps-agree: ALWAYS: the copies of `Validate runner dependencies` in `.github/workflows/{claude,outcomeeng,claude-code-review,outcomeeng-verification}.yml` hold the same shell, comments included, and so do the copies of `Check actor permission` in `.github/workflows/{claude,outcomeeng}.yml`. The copies of `Check PR author permission` in `.github/workflows/{claude-code-review,outcomeeng-verification}.yml` hold the same shell and differ in the wording of their messages alone. `Compare caller workflow file to default branch` is no such copy.
+- copied-steps-agree: ALWAYS: the copies of `Validate runner dependencies` in `.github/workflows/{claude,outcomeeng,claude-code-review,outcomeeng-verification}.yml` hold the same shell, comments included, and so do the copies of `Check actor permission` in `.github/workflows/{claude,outcomeeng}.yml`. The copies of `Check PR author permission` in `.github/workflows/{claude-code-review,outcomeeng-verification}.yml` hold the same shell and differ in the wording of their messages alone. `Compare caller workflow file to default branch` is no such copy, and `caller-workflow-validation-agreement` alone says how its two shells differ.
 
 ### Test.Compliance: tool commits
 
@@ -44,7 +44,7 @@ CAN run only for authorized actors, against dependencies that cannot be redirect
 
 ### Audit: supply-chain pinning and evidence
 
-- full-sha-uses-pinning: ALWAYS: every `uses:` reference of a caller template, and every one of a workflow that names another repository, is pinned by full-length commit SHA with a trailing `# tag` or `# branch` comment that Renovate advances.
+- full-sha-uses-pinning: ALWAYS: every `uses:` reference in a caller template, and every `uses:` reference in a workflow of this repository that points to another repository, is pinned by full-length commit SHA with a trailing `# tag` or `# branch` comment that Renovate advances.
 - claude-action-renovate-cadence: ALWAYS: `anthropics/claude-code-action` is tracked by a dedicated Renovate rule with a weekday update cadence while remaining full-SHA pinned to concrete release tags, so trusted beta consumers on `outcomeeng/gh-actions@main` receive reviewed upstream fixes from this repository and production consumers receive them through pinned reusable-workflow update pull requests.
 - skill-ref-sha-pinning: ALWAYS: a caller-supplied `skill` source `ref` input that selects judgment code running with agent credentials follows the same full-SHA pinning discipline, except in a run for which `tool-commits-by-call` takes the skill from `main`: a caller pins a full-length commit SHA, and a floating ref is admitted only for a trusted-boundary same-repo preview caller carrying the documented `# BETA TESTER:` exception marker.
 - security-evidence-model: ALWAYS: security verification follows [`spx/21-self-test-harness.substrate/15-evidence-model.adr.md`](spx/21-self-test-harness.substrate/15-evidence-model.adr.md), proving the compliance of security workflow steps through extracted-shell pytest tests while combining `actionlint` and `shellcheck` workflow validation, the in-repo self-test harness, and audit assertions, the agreement of copied steps among them, without YAML-string tests.
