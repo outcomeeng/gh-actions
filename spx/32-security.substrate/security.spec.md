@@ -23,7 +23,7 @@ CAN run only for authorized actors, against dependencies that cannot be redirect
 
 ### Audit: copied steps
 
-- copied-steps-agree: ALWAYS: the copies of `Validate runner dependencies` in `.github/workflows/{claude,outcomeeng,claude-code-review,outcomeeng-verification}.yml` hold the same shell, comments included, and so do the copies of `Check actor permission` in `.github/workflows/{claude,outcomeeng}.yml`. The copies of `Check PR author permission` in `.github/workflows/{claude-code-review,outcomeeng-verification}.yml` hold the same shell but for the wording of their messages. `Compare caller workflow file to default branch` is no such copy, and `caller-workflow-validation-agreement` alone says how its two shells differ.
+- copied-steps-agree: ALWAYS: the copies of `Validate runner dependencies` in `.github/workflows/{claude,outcomeeng,claude-code-review,outcomeeng-verification}.yml` hold the same shell, comments included, and so do the copies of `Check actor permission` in `.github/workflows/{claude,outcomeeng}.yml`. The copies of `Check PR author permission` in `.github/workflows/{claude-code-review,outcomeeng-verification}.yml` hold the same shell but for the wording of their messages. The copies of `Compare caller workflow file to default branch` in those two workflows hold the same shell but for their comments, the wording of their messages, and what the differences that `caller-workflow-validation-agreement` states need.
 
 ### Audit: authorization, permissions, and containment
 
