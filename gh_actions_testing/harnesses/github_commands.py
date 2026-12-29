@@ -61,3 +61,9 @@ def parse_heredoc_records(text: str) -> dict[str, str]:
         index += 1
         values[name] = "\n".join(block)
     return values
+
+
+def has_workflow_command(text: str, command: str) -> bool:
+    """Return True when `text` emits `::<command>::` at the start of a line (after optional whitespace)."""
+    prefix = f"::{command}::"
+    return any(line.lstrip().startswith(prefix) for line in text.split("\n"))

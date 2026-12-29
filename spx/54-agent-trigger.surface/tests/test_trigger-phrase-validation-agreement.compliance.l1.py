@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from gh_actions_testing.harnesses.github_commands import has_workflow_command
 from gh_actions_testing.harnesses.workflow_steps import (
     read_step_shell,
     run_step_shell,
@@ -23,10 +24,6 @@ WORKFLOWS = step_carriers(
     "claude.yml",
     "outcomeeng.yml",
 )
-
-
-def _has_error_annotation(text: str) -> bool:
-    return any(line.lstrip().startswith("::error::") for line in text.split("\n"))
 
 
 @pytest.mark.parametrize(
@@ -45,7 +42,7 @@ def test_rejects_empty_and_whitespace_only_trigger_phrases(
     assert result.returncode == 1, (
         f"{workflow}: accepted blank trigger_phrase {trigger_phrase!r}"
     )
-    assert _has_error_annotation(result.stdout)
+    assert has_workflow_command(result.stdout, "error")
 
 
 @pytest.mark.parametrize(
