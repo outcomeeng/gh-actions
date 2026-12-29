@@ -25,6 +25,8 @@ from gh_actions_testing.generators.caller_files import (
     REGULAR_WORKFLOW_TEXT,
     REPO,
     VALID_SKILL_SHA,
+    WORKFLOW_BLOB_SHA,
+    WORKFLOW_SHA,
     caller_routes,
     encoded_content,
 )
@@ -65,6 +67,22 @@ def test_matching_caller_blobs_emit_matches_true_and_extract_path(
             {"head_sha_blob": HEAD_BLOB_SHA, "default_sha_blob": None},
         ),
         (
+            "missing at workflow commit",
+            {
+                "head_sha_blob": BLOB_SHA,
+                "default_sha_blob": BLOB_SHA,
+                "workflow_sha_blob": None,
+            },
+        ),
+        (
+            "missing on default branch and at workflow commit",
+            {
+                "head_sha_blob": HEAD_BLOB_SHA,
+                "default_sha_blob": None,
+                "workflow_sha_blob": None,
+            },
+        ),
+        (
             "missing at PR head",
             {
                 "head_sha_blob": None,
@@ -77,11 +95,20 @@ def test_matching_caller_blobs_emit_matches_true_and_extract_path(
             {"head_sha_blob": HEAD_BLOB_SHA, "default_sha_blob": DEFAULT_BLOB_SHA},
         ),
         (
+            "head and default equal, workflow commit differs",
+            {
+                "head_sha_blob": BLOB_SHA,
+                "default_sha_blob": BLOB_SHA,
+                "workflow_sha_blob": WORKFLOW_BLOB_SHA,
+            },
+        ),
+        (
             "missing on both sides",
             {
                 "head_sha_blob": None,
                 "head_content_text": None,
                 "default_sha_blob": None,
+                "workflow_sha_blob": None,
             },
         ),
     ],
@@ -111,6 +138,10 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
             {"head_sha_blob": "", "default_sha_blob": BLOB_SHA},
         ),
         (
+            "empty workflow blob",
+            {"head_sha_blob": BLOB_SHA, "workflow_sha_blob": "", "default_sha_blob": BLOB_SHA},
+        ),
+        (
             "empty default blob",
             {"head_sha_blob": BLOB_SHA, "default_sha_blob": ""},
         ),
@@ -123,6 +154,10 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
             {"head_sha_blob": "null", "default_sha_blob": BLOB_SHA},
         ),
         (
+            "null workflow blob",
+            {"head_sha_blob": BLOB_SHA, "workflow_sha_blob": "null", "default_sha_blob": BLOB_SHA},
+        ),
+        (
             "null default blob",
             {"head_sha_blob": BLOB_SHA, "default_sha_blob": "null"},
         ),
@@ -130,6 +165,14 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
             "empty stdout on head",
             {
                 "head_sha_route": GhRoute(returncode=0, stdout=""),
+                "default_sha_blob": BLOB_SHA,
+            },
+        ),
+        (
+            "empty stdout on workflow",
+            {
+                "head_sha_blob": BLOB_SHA,
+                "workflow_sha_route": GhRoute(returncode=0, stdout=""),
                 "default_sha_blob": BLOB_SHA,
             },
         ),
@@ -146,7 +189,7 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
 def test_answer_without_blob_fails_closed_without_output(
     workflow: str, scenario: str, route_kwargs: dict[str, object], tmp_path
 ) -> None:
-    """An exit-0 lookup returning no blob fails closed on either side with a message and no output."""
+    """An exit-0 lookup returning no blob fails closed naming the missing blob with no output."""
     result, outputs, _, unmatched = compare_caller(
         workflow, tmp_path, caller_routes(**route_kwargs)
     )
@@ -156,16 +199,17 @@ def test_answer_without_blob_fails_closed_without_output(
         f"{workflow} ({scenario}): expected non-zero exit, got 0"
     )
     assert outputs == {}
-    assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
+    assert "blob" in (result.stderr + result.stdout).lower()
 
 
 @pytest.mark.parametrize(
     "route_kwargs",
     [
         {"head_sha_blob": "", "default_sha_blob": BLOB_SHA},
+        {"workflow_sha_blob": "", "default_sha_blob": BLOB_SHA},
         {"head_sha_blob": BLOB_SHA, "default_sha_blob": ""},
     ],
-    ids=["empty-head-blob", "empty-default-blob"],
+    ids=["empty-head-blob", "empty-workflow-blob", "empty-default-blob"],
 )
 def test_answer_without_blob_fails_closed_even_when_preview_enabled(
     route_kwargs: dict[str, str], tmp_path
@@ -184,12 +228,12 @@ def test_answer_without_blob_fails_closed_even_when_preview_enabled(
     assert not unmatched, f"{HOST}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
-    assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
+    assert "blob" in (result.stderr + result.stdout).lower()
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_empty_head_sha_fails_closed_without_output(workflow: str, tmp_path) -> None:
-    """An empty `HEAD_SHA` never compares the default branch against itself."""
+    """An empty `HEAD_SHA` fails closed naming the missing head commit and writes no output."""
     result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
@@ -200,7 +244,25 @@ def test_empty_head_sha_fails_closed_without_output(workflow: str, tmp_path) -> 
     assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
-    assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
+    assert "head commit" in (result.stderr + result.stdout).lower()
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_empty_workflow_sha_fails_closed_without_output(
+    workflow: str, tmp_path
+) -> None:
+    """An empty `WORKFLOW_SHA` fails closed naming the missing workflow commit and writes no output."""
+    result, outputs, _, unmatched = compare_caller(
+        workflow,
+        tmp_path,
+        caller_routes(),
+        workflow_sha="",
+    )
+
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
+    assert result.returncode != 0
+    assert outputs == {}
+    assert "workflow commit" in (result.stderr + result.stdout).lower()
 
 
 @pytest.mark.parametrize(
@@ -212,7 +274,7 @@ def test_empty_head_sha_fails_closed_without_output(workflow: str, tmp_path) -> 
 def test_empty_or_null_default_branch_fails_closed_without_output(
     workflow: str, default_branch_stdout: str, tmp_path
 ) -> None:
-    """An empty or `null` default branch fails closed with a message and no output."""
+    """An empty or `null` default branch fails closed naming the default branch and writes no output."""
     result, outputs, _, unmatched = compare_caller(
         workflow,
         tmp_path,
@@ -222,7 +284,7 @@ def test_empty_or_null_default_branch_fails_closed_without_output(
     assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     assert result.returncode != 0
     assert outputs == {}
-    assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
+    assert "default branch" in (result.stderr + result.stdout).lower()
 
 
 @pytest.mark.parametrize(
@@ -253,6 +315,9 @@ def test_caller_lookup_reads_whole_file_name_not_another_file(
     """Special characters and `gh` placeholders in the caller path stay part of the looked-up file name."""
     routes: dict[tuple[str | GhEndpoint, str | None], GhRoute] = {
         (contents_endpoint(REPO, other_path, HEAD_SHA), ".sha"): GhRoute(
+            returncode=0, stdout=f"{BLOB_SHA}\n"
+        ),
+        (contents_endpoint(REPO, other_path, WORKFLOW_SHA), ".sha"): GhRoute(
             returncode=0, stdout=f"{BLOB_SHA}\n"
         ),
         (contents_endpoint(REPO, other_path, DEFAULT_BRANCH), ".sha"): GhRoute(
@@ -424,16 +489,26 @@ def test_blobs_that_only_resemble_each_other_do_not_match(
     workflow: str, near: str, tmp_path
 ) -> None:
     """The two blobs are compared whole, whichever side holds the longer one."""
-    for name, head, default in (("a", near, BLOB_SHA), ("b", BLOB_SHA, near)):
+    for name, head, workflow_blob, default in (
+        ("a", near, BLOB_SHA, BLOB_SHA),
+        ("b", BLOB_SHA, BLOB_SHA, near),
+        ("c", BLOB_SHA, near, BLOB_SHA),
+    ):
         result, outputs, _, unmatched = compare_caller(
             workflow,
             tmp_path / name,
-            caller_routes(head_sha_blob=head, default_sha_blob=default),
+            caller_routes(
+                head_sha_blob=head,
+                workflow_sha_blob=workflow_blob,
+                default_sha_blob=default,
+            ),
         )
 
         assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
         assert result.returncode == 0, result.stderr
-        assert outputs["matches"] == "false", f"{head!r} matches {default!r}"
+        assert outputs["matches"] == "false", (
+            f"{head!r} / {workflow_blob!r} / {default!r} matched"
+        )
         assert has_workflow_command(result.stdout, "notice")
 
 
@@ -854,9 +929,11 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
         (HOST, "repo_route"),
         (HOST, "head_content_route"),
         (HOST, "head_sha_route"),
+        (HOST, "workflow_sha_route"),
         (HOST, "default_sha_route"),
         ("claude-code-review.yml", "repo_route"),
         ("claude-code-review.yml", "head_sha_route"),
+        ("claude-code-review.yml", "workflow_sha_route"),
         ("claude-code-review.yml", "default_sha_route"),
     ],
 )
@@ -891,17 +968,46 @@ MATCH = {"matches": "true", "preview": "false"}
 PREVIEW = {"matches": "true", "preview": "true"}
 SKIPPED = {"matches": "false", "preview": "false"}
 STATES = {
-    "same": {"head_sha_blob": BLOB_SHA, "default_sha_blob": BLOB_SHA},
-    "different": {"head_sha_blob": HEAD_BLOB_SHA, "default_sha_blob": BLOB_SHA},
-    "not-on-default": {"head_sha_blob": BLOB_SHA, "default_sha_blob": None},
+    "same": {
+        "head_sha_blob": BLOB_SHA,
+        "workflow_sha_blob": BLOB_SHA,
+        "default_sha_blob": BLOB_SHA,
+    },
+    "different": {
+        "head_sha_blob": HEAD_BLOB_SHA,
+        "workflow_sha_blob": BLOB_SHA,
+        "default_sha_blob": BLOB_SHA,
+    },
+    "workflow-differs": {
+        "head_sha_blob": BLOB_SHA,
+        "workflow_sha_blob": WORKFLOW_BLOB_SHA,
+        "default_sha_blob": BLOB_SHA,
+    },
+    "not-on-default": {
+        "head_sha_blob": BLOB_SHA,
+        "workflow_sha_blob": BLOB_SHA,
+        "default_sha_blob": None,
+    },
+    "not-at-workflow": {
+        "head_sha_blob": BLOB_SHA,
+        "workflow_sha_blob": None,
+        "default_sha_blob": BLOB_SHA,
+    },
+    "not-on-default-or-workflow": {
+        "head_sha_blob": BLOB_SHA,
+        "workflow_sha_blob": None,
+        "default_sha_blob": None,
+    },
     "not-on-head": {
         "head_sha_blob": None,
         "head_content_text": None,
+        "workflow_sha_blob": BLOB_SHA,
         "default_sha_blob": BLOB_SHA,
     },
     "not-on-either": {
         "head_sha_blob": None,
         "head_content_text": None,
+        "workflow_sha_blob": None,
         "default_sha_blob": None,
     },
 }
@@ -914,8 +1020,14 @@ STATES = {
         ("same", "main", MATCH, None),
         ("different", VALID_SKILL_SHA, PREVIEW, SKIPPED),
         ("different", "main", PREVIEW, None),
+        ("workflow-differs", VALID_SKILL_SHA, PREVIEW, SKIPPED),
+        ("workflow-differs", "main", PREVIEW, None),
         ("not-on-default", VALID_SKILL_SHA, PREVIEW, SKIPPED),
         ("not-on-default", "main", PREVIEW, None),
+        ("not-at-workflow", VALID_SKILL_SHA, PREVIEW, SKIPPED),
+        ("not-at-workflow", "main", PREVIEW, None),
+        ("not-on-default-or-workflow", VALID_SKILL_SHA, PREVIEW, SKIPPED),
+        ("not-on-default-or-workflow", "main", PREVIEW, None),
         ("not-on-head", VALID_SKILL_SHA, SKIPPED, SKIPPED),
         ("not-on-head", "main", None, None),
         ("not-on-either", VALID_SKILL_SHA, SKIPPED, SKIPPED),

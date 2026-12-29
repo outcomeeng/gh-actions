@@ -10,6 +10,7 @@ from gh_actions_testing.generators.caller_files import (
     HEAD_SHA,
     REPO,
     VALID_SKILL_SHA,
+    WORKFLOW_SHA,
 )
 from gh_actions_testing.harnesses.gh_stub import (
     GhEndpoint,
@@ -45,6 +46,7 @@ def compare_caller(
     base_repo: str = REPO,
     skill_ref: str = VALID_SKILL_SHA,
     head_sha: str = HEAD_SHA,
+    workflow_sha: str = WORKFLOW_SHA,
     workflow_ref: str = f"{REPO}/{CALLER_PATH}@refs/pull/42/merge",
 ):
     if workflow not in KNOWN:
@@ -60,6 +62,7 @@ def compare_caller(
         "REPO": REPO,
         "WORKFLOW_REF": workflow_ref,
         "HEAD_SHA": head_sha,
+        "WORKFLOW_SHA": workflow_sha,
         "GITHUB_OUTPUT": str(output_file),
     }
     if workflow == HOST:

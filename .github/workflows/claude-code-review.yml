@@ -170,6 +170,7 @@ jobs:
           REPO: ${{ github.repository }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
           # github.workflow_ref is "<owner>/<repo>/<path>@<ref>".
@@ -179,7 +180,12 @@ jobs:
           echo "Caller workflow file: $path"
 
           if [[ -z "$HEAD_SHA" ]]; then
-            echo "HEAD_SHA is empty" >&2
+            echo "No head commit (HEAD_SHA) provided" >&2
+            exit 1
+          fi
+
+          if [[ -z "$WORKFLOW_SHA" ]]; then
+            echo "No workflow commit (WORKFLOW_SHA) provided" >&2
             exit 1
           fi
 
@@ -219,14 +225,11 @@ jobs:
           read_content_sha "$HEAD_SHA"
           head_sha_blob="$lookup_value"
 
+          read_content_sha "$WORKFLOW_SHA"
+          workflow_sha_blob="$lookup_value"
+
           read_content_sha "$default_branch"
           default_sha_blob="$lookup_value"
-
-          if [[ -z "$default_sha_blob" ]]; then
-            echo "::notice::Workflow file '$path' is not on $default_branch yet. The Anthropic action requires the caller workflow file to exist on the default branch with identical content. Merge this PR (or a workflow-only PR that lands the file first) into $default_branch, then subsequent PRs will be reviewed automatically."
-            echo "matches=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
 
           if [[ -z "$head_sha_blob" ]]; then
             echo "::notice::Workflow file '$path' is not present at the PR head; nothing to review here."
@@ -234,13 +237,13 @@ jobs:
             exit 0
           fi
 
-          if [[ "$head_sha_blob" != "$default_sha_blob" ]]; then
-            echo "::notice::Workflow file '$path' at PR head differs from $default_branch. The Anthropic action requires identical content for security. Land the workflow change on $default_branch first (a workflow-only PR is the typical approach), then this PR will be reviewed automatically."
+          if [[ -z "$default_sha_blob" || -z "$workflow_sha_blob" || "$head_sha_blob" != "$default_sha_blob" || "$head_sha_blob" != "$workflow_sha_blob" ]]; then
+            echo "::notice::Workflow file '$path' does not match across the PR head, workflow commit, and $default_branch. Land the workflow change on $default_branch first, then this PR will be reviewed automatically."
             echo "matches=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          echo "Workflow file at PR head matches $default_branch — review can proceed"
+          echo "Workflow file matches across the PR head, workflow commit, and $default_branch — review can proceed"
           echo "matches=true" >> "$GITHUB_OUTPUT"
 
   authorize:

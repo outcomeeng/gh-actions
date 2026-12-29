@@ -6,7 +6,6 @@ inside a value stays part of it.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 
 
@@ -58,19 +57,6 @@ def record_delimiters(text: str) -> dict[str, str]:
             name, _, closing = line.partition("<<")
             delimiters[name] = closing
     return delimiters
-
-
-def delimiters_of_two_runs(
-    tmp_path: Path, file_name: str, run: Callable[[Path], object]
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Run a step in two new folders and name the delimiters each run wrote."""
-    written = []
-    for name in ("first", "second"):
-        run_dir = tmp_path / name
-        run_dir.mkdir()
-        run(run_dir)
-        written.append(record_delimiters(read_file_commands(run_dir / file_name)))
-    return written[0], written[1]
 
 
 def parse_heredoc_records(text: str) -> dict[str, str]:

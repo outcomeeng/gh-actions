@@ -118,6 +118,7 @@ jobs:
           REPO: ${{ github.repository }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
           ALLOW_BRANCH_PREVIEW: ${{ inputs.allow_branch_preview }}
@@ -131,7 +132,12 @@ jobs:
           echo "Caller workflow file: $path"
 
           if [[ -z "$HEAD_SHA" ]]; then
-            echo "HEAD_SHA is empty" >&2
+            echo "No head commit (HEAD_SHA) provided" >&2
+            exit 1
+          fi
+
+          if [[ -z "$WORKFLOW_SHA" ]]; then
+            echo "No workflow commit (WORKFLOW_SHA) provided" >&2
             exit 1
           fi
 
@@ -176,6 +182,9 @@ jobs:
           read_content_field "$HEAD_SHA" sha
           head_sha_blob="$lookup_value"
 
+          read_content_field "$WORKFLOW_SHA" sha
+          workflow_sha_blob="$lookup_value"
+
           read_content_field "$default_branch" sha
           default_sha_blob="$lookup_value"
 
@@ -193,19 +202,6 @@ jobs:
             exit 1
           fi
 
-          if [[ -z "$default_sha_blob" ]]; then
-            if [[ "$preview_allowed" == "true" ]]; then
-              echo "::notice::Workflow file '$path' is not on $default_branch yet; allowing same-repo beta preview."
-              echo "matches=true" >> "$GITHUB_OUTPUT"
-              echo "preview=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "::notice::Workflow file '$path' is not on $default_branch yet. Merge the workflow first, then subsequent PRs can run verification."
-            echo "matches=false" >> "$GITHUB_OUTPUT"
-            echo "preview=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
           if [[ -z "$head_sha_blob" ]]; then
             echo "::notice::Workflow file '$path' is not present at the PR head; nothing to verify."
             echo "matches=false" >> "$GITHUB_OUTPUT"
@@ -213,20 +209,20 @@ jobs:
             exit 0
           fi
 
-          if [[ "$head_sha_blob" != "$default_sha_blob" ]]; then
+          if [[ -z "$default_sha_blob" || -z "$workflow_sha_blob" || "$head_sha_blob" != "$default_sha_blob" || "$head_sha_blob" != "$workflow_sha_blob" ]]; then
             if [[ "$preview_allowed" == "true" ]]; then
-              echo "::notice::Workflow file '$path' differs from $default_branch; allowing same-repo beta preview."
+              echo "::notice::Workflow file '$path' does not match across the PR head, workflow commit, and $default_branch; allowing same-repo beta preview."
               echo "matches=true" >> "$GITHUB_OUTPUT"
               echo "preview=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "::notice::Workflow file '$path' at PR head differs from $default_branch. Land the workflow change first, then this verification run can proceed."
+            echo "::notice::Workflow file '$path' does not match across the PR head, workflow commit, and $default_branch. Land the workflow change on $default_branch first, then this verification run can proceed."
             echo "matches=false" >> "$GITHUB_OUTPUT"
             echo "preview=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          echo "Workflow file at PR head matches $default_branch; verification can proceed"
+          echo "Workflow file matches across the PR head, workflow commit, and $default_branch; verification can proceed"
           echo "matches=true" >> "$GITHUB_OUTPUT"
           echo "preview=false" >> "$GITHUB_OUTPUT"
 

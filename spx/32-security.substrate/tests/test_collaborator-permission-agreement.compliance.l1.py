@@ -100,6 +100,7 @@ def test_insufficient_or_empty_permissions_emit_notice_and_false(
         ),
         "true",
         "null",
+        "custom_role",
         '["admin"]',
     ],
     ids=repr,
@@ -134,18 +135,21 @@ def test_word_that_only_resembles_a_permission_is_refused(
 def test_empty_identity_emits_notice_and_false(
     workflow: str, step_name: str, identity_var: str, tmp_path
 ) -> None:
-    """An empty `ACTOR` or `PR_AUTHOR` skips with a notice and `authorized=false`."""
+    """An empty `ACTOR` or `PR_AUTHOR` skips with a notice and `authorized=false` without calling `gh`."""
     routes = {
-        ("repos/acme/widget/collaborators//permission", ".permission"): http_error(
-            "Not Found", 404
+        ("repos/acme/widget/collaborators//permission", ".permission"): GhRoute(
+            returncode=0, stdout="admin\n"
         )
     }
 
-    result, outputs, records, _, unmatched = check_permission(
+    result, outputs, records, calls, unmatched = check_permission(
         workflow, step_name, identity_var, "", tmp_path, routes
     )
 
     assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
+    assert calls == [], (
+        f"{workflow}: expected no gh call for empty {identity_var}, got {calls!r}"
+    )
     assert result.returncode == 0, (
         f"{workflow}: failed on empty {identity_var}\n{result.stderr}"
     )
