@@ -68,6 +68,15 @@ def workflows_carrying_step(step_name: str) -> list[str]:
     return carrying
 
 
+def step_carriers(step_name: str, *declared: str) -> list[str]:
+    """Name the declared carriers of a step and every other workflow that has it.
+
+    Cases run over this list. A declared workflow that lost the step fails when
+    its shell is read, and a workflow that gained the step is run like the rest.
+    """
+    return sorted({*declared, *workflows_carrying_step(step_name)})
+
+
 def read_step_shell(workflow: str, step_name: str) -> StepShell:
     """Return the named step's inline shell from the given workflow file.
 
@@ -76,6 +85,10 @@ def read_step_shell(workflow: str, step_name: str) -> StepShell:
     """
     path = workflow_path(workflow)
     document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    jobs = (document.get("jobs") or {}).values()
+    names = [step.get("name") for job in jobs for step in job.get("steps") or []]
+    if names.count(step_name) > 1:
+        raise LookupError(f"{workflow}: several steps named {step_name!r}")
 
     for job_name, job in (document.get("jobs") or {}).items():
         for step in job.get("steps") or []:
