@@ -282,7 +282,9 @@ def test_resolve_sealed_review_run_writes_verdict_file_and_outputs(
         extra_fields={
             "headCommit": HEAD_SHA,
             "scope": f"{BASE_SHA}..{HEAD_SHA}",
-            "extraMetadata": {"preserved": True},
+            "nullableField": None,
+            "ratio": 1.75,
+            "extraMetadata": {"preserved": True, "empty": None, "score": 0.25},
         },
     ) | {
         "events": [
@@ -506,10 +508,66 @@ def test_resolve_takes_the_last_run_token_the_agent_printed(tmp_path: Path) -> N
     )
 
 
-def test_resolve_distinguishes_its_four_failure_conditions(tmp_path: Path) -> None:
-    """No token, unrenderable run, unsealed run, and NUL head emit four distinct errors."""
+def test_resolve_rewrites_journal_through_jq_removing_duplicate_keys(
+    tmp_path: Path,
+) -> None:
+    """`Resolve sealed review run` rewrites the journal as `jq` prints it before other steps read it."""
+    raw = (
+        '{"runToken": "'
+        + RUN_TOKEN
+        + '", "sealed": true, "terminalStatus": "approved", '
+        '"note": "first-duplicate-value", "note": "second-canonical-value"}'
+    )
+    resolved = resolve_run(tmp_path, raw)
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    journal_text = resolved.journal_file.read_text(encoding="utf-8")
+    assert "first-duplicate-value" not in journal_text
+    assert "second-canonical-value" in journal_text
+    assert json.loads(journal_text)["note"] == "second-canonical-value"
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        [1, "bad", None, [], {"type": "sh.spx.verify.run-context", "data": {"headCommit": STALE_SHA}}],
+        [
+            {"type": "sh.spx.verify.run-context", "data": "not-an-object"},
+            {"type": "sh.spx.verify.run-context", "data": 42},
+            {"type": "sh.spx.verify.run-context", "data": []},
+            {"type": "sh.spx.verify.run-context", "data": None},
+            {"type": "sh.spx.verify.run-context", "data": {"headCommit": STALE_SHA}},
+        ],
+    ],
+    ids=["non-object-events", "non-object-run-context-data"],
+)
+def test_resolve_skips_malformed_events_and_run_context_data_shapes(
+    events: list[object], tmp_path: Path
+) -> None:
+    """Events or run-context `data` of unexpected shapes name no head and never crash resolution."""
+    journal = APPROVED | {"runToken": RUN_TOKEN, "headCommit": HEAD_SHA, "events": events}
+    resolved = resolve_run(tmp_path, journal)
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    assert resolved.outputs["reviewed_head"] == STALE_SHA
+
+
+@pytest.mark.parametrize("bad_events", ["not-an-array", 123, {"a": 1}, None], ids=repr)
+def test_resolve_falls_back_to_journal_head_when_events_is_not_an_array(
+    bad_events: object, tmp_path: Path
+) -> None:
+    """Non-array `events` names no head and falls back cleanly to the journal's `headCommit`."""
+    journal = APPROVED | {"runToken": RUN_TOKEN, "headCommit": HEAD_SHA, "events": bad_events}
+    resolved = resolve_run(tmp_path, journal)
+    assert resolved.process.returncode == 0, resolved.process.stderr
+    assert resolved.outputs["reviewed_head"] == HEAD_SHA
+
+
+def test_resolve_distinguishes_its_five_failure_conditions(tmp_path: Path) -> None:
+    """No token, unrenderable run, non-JSON-object render, unsealed run, and NUL head emit five distinct errors."""
     no_token = resolve_run(tmp_path / "no-token", APPROVED, "The agent stopped.\n")
     unrenderable = resolve_run(tmp_path / "unrenderable", APPROVED, f"{OTHER_TOKEN}\n")
+    not_json_obj = resolve_run(
+        tmp_path / "not-json-obj", '{"sealed": true, "bad": "\\ud800"', f"{RUN_TOKEN}\n"
+    )
     unsealed = resolve_run(tmp_path / "unsealed", UNSEALED, f"{RUN_TOKEN}\n")
     nul_head = resolve_run(
         tmp_path / "nul-head",
@@ -518,14 +576,59 @@ def test_resolve_distinguishes_its_four_failure_conditions(tmp_path: Path) -> No
     )
 
     messages = []
-    for resolved in (no_token, unrenderable, unsealed, nul_head):
+    for resolved in (no_token, unrenderable, not_json_obj, unsealed, nul_head):
         assert resolved.process.returncode != 0
         errors = workflow_command_lines(resolved.process.stdout, "error")
         assert len(errors) == 1
         assert resolved.outputs == {}
         assert not resolved.verdict_file.exists()
         messages.append(errors[0])
-    assert len(set(messages)) == 4
+    assert len(set(messages)) == 5
+
+
+@pytest.mark.parametrize(
+    "bad_render",
+    [
+        "",
+        "{not-json",
+        '{"sealed": true, "halfEmoji": "\\ud800"}',
+        '{"sealed": true}{"extra":',
+        '{"sealed": true}\n{"second": true}\n',
+        "[]",
+        "null",
+        '"text"',
+    ],
+    ids=[
+        "empty",
+        "broken-json",
+        "lone-surrogate",
+        "truncated-second-doc",
+        "two-docs",
+        "array",
+        "null",
+        "string",
+    ],
+)
+def test_resolve_rejects_non_single_object_render_with_its_own_error(
+    bad_render: str, tmp_path: Path
+) -> None:
+    """Anything `jq` does not read as one JSON object gets its own error (never `is not sealed`)."""
+    canonical = workflow_command_lines(
+        resolve_run(tmp_path / "canonical", "{broken", f"{RUN_TOKEN}\n").process.stdout,
+        "error",
+    )
+    unsealed = workflow_command_lines(
+        resolve_run(tmp_path / "unsealed", UNSEALED, f"{RUN_TOKEN}\n").process.stdout,
+        "error",
+    )
+    resolved = resolve_run(tmp_path / "case", bad_render, f"{RUN_TOKEN}\n")
+    assert resolved.process.returncode != 0
+    errors = workflow_command_lines(resolved.process.stdout, "error")
+    assert len(errors) == 1
+    assert errors == canonical
+    assert errors != unsealed
+    assert resolved.outputs == {}
+    assert not resolved.verdict_file.exists()
 
 
 @pytest.mark.parametrize(

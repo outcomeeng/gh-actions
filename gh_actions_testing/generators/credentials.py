@@ -14,6 +14,10 @@ ONLY_19 = "0123456789abcdefghi"
 EXCLUDED_REFRESH = "2026-12-28T23:00:00.000000Z"
 EXCLUDED_EMAIL = "very-long-account-email@example.com"
 LONG_FIELD_NAME = "very_long_auth_json_field_name_over_twenty"
+REGEX_SECRET = r"cred+dot.star*[slash\end-12345"
+REGEX_DECOY_SECRET = "a+b.c*d-01234567890123"
+REGEX_DECOY_MATCH = "aaabXd-01234567890123"
+MULTIBYTE_19 = "\u00e9" * 19
 
 
 def pat_codex_auth() -> dict[str, object]:

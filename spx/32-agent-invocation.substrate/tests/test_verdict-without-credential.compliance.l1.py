@@ -18,7 +18,11 @@ from gh_actions_testing.generators.credentials import (
     EXCLUDED_EMAIL,
     EXCLUDED_REFRESH,
     LONG_FIELD_NAME,
+    MULTIBYTE_19,
     ONLY_19,
+    REGEX_DECOY_MATCH,
+    REGEX_DECOY_SECRET,
+    REGEX_SECRET,
     identity_obj_codex_auth,
     identity_str_codex_auth,
     pat_codex_auth,
@@ -56,6 +60,8 @@ def test_clean_verdict_and_journal_pass_for_claude_and_codex_shapes(
         ("pat", pat_codex_auth()),
         ("identity-str", identity_str_codex_auth()),
         ("identity-obj", identity_obj_codex_auth()),
+        ("top-level-string", f'"{CODEX_PAT}"'),
+        ("top-level-array", f'["{CODEX_PAT}"]'),
     ):
         res = check_verdict_credentials(
             tmp_path / name,
@@ -69,9 +75,10 @@ def test_clean_verdict_and_journal_pass_for_claude_and_codex_shapes(
 def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_depth(
     tmp_path: Path,
 ) -> None:
-    """Codex ignores auth.json keys, values < 20 chars after trim, and email/last_refresh anywhere."""
+    """Codex ignores auth.json keys, values < 20 chars after trim (by chars, not bytes), and email/last_refresh anywhere."""
     auth = identity_obj_codex_auth() | {
         LONG_FIELD_NAME: f"   {ONLY_19}   ",
+        "multibyte_short": MULTIBYTE_19,
         "last_refresh": EXCLUDED_REFRESH,
         "email": EXCLUDED_EMAIL,
         "entries": [
@@ -86,8 +93,9 @@ def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_d
             make_finding(
                 1,
                 body=(
-                    f"Mentions {LONG_FIELD_NAME}, {ONLY_19}, {EXCLUDED_REFRESH}, "
-                    f"{EXCLUDED_EMAIL}, nested-long-address@example.com, "
+                    f"Mentions {LONG_FIELD_NAME}, {ONLY_19}, {MULTIBYTE_19}, "
+                    f"{EXCLUDED_REFRESH}, {EXCLUDED_EMAIL}, "
+                    "nested-long-address@example.com, "
                     "2026-12-28T23:59:59.000000Z, array-long-email@example.com, "
                     "2026-01-01T00:00:00.000Z"
                 ),
@@ -101,6 +109,46 @@ def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_d
         codex_auth=auth,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_claude_ignores_credentials_shorter_than_20_chars_after_trim(
+    tmp_path: Path,
+) -> None:
+    """Claude skips credentials shorter than 20 chars after trimming, and fails when none >= 20 remain."""
+    only_short = check_verdict_credentials(
+        tmp_path / "only-short",
+        agent="claude-code",
+        verdict=PR_152_VERDICT,
+        anthropic_api_key=f"   {ONLY_19}   ",
+        claude_oauth_token=MULTIBYTE_19,
+    )
+    combined = only_short.stdout + only_short.stderr
+    assert only_short.returncode != 0
+    assert len(non_empty_lines(combined)) == 1
+    assert has_workflow_command(combined, "error")
+
+    mixed_clean = check_verdict_credentials(
+        tmp_path / "mixed-clean",
+        agent="claude-code",
+        verdict=make_verdict(
+            blocking=[make_finding(1, body=f"contains {ONLY_19} and {MULTIBYTE_19}")]
+        ),
+        anthropic_api_key=ONLY_19,
+        claude_oauth_token=CLAUDE_OAUTH,
+    )
+    assert mixed_clean.returncode == 0, mixed_clean.stdout + mixed_clean.stderr
+
+    exact_leaked = check_verdict_credentials(
+        tmp_path / "exact-20",
+        agent="claude-code",
+        verdict=make_verdict(blocking=[make_finding(1, body=f"got {EXACT_20}")]),
+        anthropic_api_key=f"  {EXACT_20}  ",
+    )
+    exact_out = exact_leaked.stdout + exact_leaked.stderr
+    assert exact_leaked.returncode != 0
+    assert len(non_empty_lines(exact_out)) == 1
+    assert has_workflow_command(exact_out, "error")
+    assert EXACT_20 not in exact_out
 
 
 @pytest.mark.parametrize(
@@ -124,6 +172,10 @@ def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_d
         (CODEX_ACCESS, "codex", {"codex_auth": identity_obj_codex_auth()}),
         (CODEX_REFRESH, "codex", {"codex_auth": identity_obj_codex_auth()}),
         (EXACT_20, "codex", {"codex_auth": {"token": f"  \t{EXACT_20}\n  "}}),
+        (CODEX_PAT, "codex", {"codex_auth": {"tokens": [CODEX_PAT], "other": "z" * 30}}),
+        (CODEX_PAT, "codex", {"codex_auth": f'"{CODEX_PAT}"'}),
+        (CODEX_PAT, "codex", {"codex_auth": f'["{CODEX_PAT}"]'}),
+        (EXACT_20, "codex", {"codex_auth": {"token": f"head\n  {EXACT_20}  \ntail"}}),
     ],
     ids=[
         "anthropic-only",
@@ -136,6 +188,10 @@ def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_d
         "codex-tokens-access",
         "codex-tokens-refresh",
         "codex-exact-20-trimmed",
+        "codex-array-element",
+        "codex-top-level-string",
+        "codex-top-level-array",
+        "codex-multiline-line",
     ],
 )
 @pytest.mark.parametrize(
@@ -143,6 +199,7 @@ def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_d
     [
         "finding-body",
         "field-name",
+        "journal-top-field",
         "journal-event-body",
         "journal-event-field-name",
     ],
@@ -159,6 +216,8 @@ def test_verdict_or_journal_holding_any_credential_is_rejected_without_echoing_i
         )
     elif place == "field-name":
         verdict = make_verdict(extra_fields={f"key-{secret}-end": "innocent"})
+    elif place == "journal-top-field":
+        journal = APPROVED | {"runToken": RUN_TOKEN, "note": f"top {secret}", "events": []}
     elif place == "journal-event-body":
         journal = APPROVED | {
             "runToken": RUN_TOKEN,
@@ -381,7 +440,7 @@ def test_missing_or_empty_credentials_for_active_agent_fails_closed(
             {"agent": "codex", "verdict": PR_152_VERDICT, "codex_auth": ""},
         ),
         (
-            "non-object-codex-auth",
+            "empty-array-codex-auth",
             {"agent": "codex", "verdict": PR_152_VERDICT, "codex_auth": "[]"},
         ),
         (
@@ -482,6 +541,117 @@ def test_every_failure_mode_emits_the_same_fixed_error_text(tmp_path: Path) -> N
     assert len(set(observed_messages)) == 1
     for sentinel in sentinels:
         assert sentinel not in observed_messages[0]
+
+
+def test_credential_with_regex_metacharacters_is_compared_literally(
+    tmp_path: Path,
+) -> None:
+    """Characters `+`, `.`, `*`, `[`, and `\\` in a credential are matched literally, not as regex."""
+    leaked = check_verdict_credentials(
+        tmp_path / "literal-leak",
+        agent="claude-code",
+        verdict=make_verdict(blocking=[make_finding(1, body=f"saw {REGEX_SECRET}")]),
+        anthropic_api_key=REGEX_SECRET,
+    )
+    leaked_out = leaked.stdout + leaked.stderr
+    assert leaked.returncode != 0
+    assert len(non_empty_lines(leaked_out)) == 1
+    assert has_workflow_command(leaked_out, "error")
+    assert REGEX_SECRET not in leaked_out
+
+    clean_decoy = check_verdict_credentials(
+        tmp_path / "regex-decoy",
+        agent="claude-code",
+        verdict=make_verdict(blocking=[make_finding(1, body=REGEX_DECOY_MATCH)]),
+        anthropic_api_key=REGEX_DECOY_SECRET,
+    )
+    assert clean_decoy.returncode == 0, clean_decoy.stdout + clean_decoy.stderr
+
+    literal_decoy = check_verdict_credentials(
+        tmp_path / "literal-decoy",
+        agent="claude-code",
+        verdict=make_verdict(blocking=[make_finding(1, body=REGEX_DECOY_SECRET)]),
+        anthropic_api_key=REGEX_DECOY_SECRET,
+    )
+    assert literal_decoy.returncode != 0
+    assert has_workflow_command(literal_decoy.stdout + literal_decoy.stderr, "error")
+
+
+def test_mktemp_failure_emits_fixed_error_and_rm_failure_keeps_clean_verdict_passing(
+    tmp_path: Path,
+) -> None:
+    """A failing `mktemp` fails closed with the fixed error; a failing cleanup never rejects a clean run."""
+    baseline = check_verdict_credentials(
+        tmp_path / "baseline",
+        agent="claude-code",
+        verdict=None,
+        anthropic_api_key=ANTHROPIC_KEY,
+    )
+    failed_mktemp = check_verdict_credentials(
+        tmp_path / "bad-mktemp",
+        agent="claude-code",
+        verdict=PR_152_VERDICT,
+        anthropic_api_key=ANTHROPIC_KEY,
+        mktemp_script="#!/bin/sh\nexit 1\n",
+    )
+    assert failed_mktemp.returncode != 0
+    assert non_empty_lines(failed_mktemp.stdout + failed_mktemp.stderr) == non_empty_lines(
+        baseline.stdout + baseline.stderr
+    )
+
+    failed_rm = check_verdict_credentials(
+        tmp_path / "bad-rm",
+        agent="claude-code",
+        verdict=PR_152_VERDICT,
+        anthropic_api_key=ANTHROPIC_KEY,
+        rm_script="#!/bin/sh\nexit 1\n",
+    )
+    assert failed_rm.returncode == 0, failed_rm.stdout + failed_rm.stderr
+
+
+@pytest.mark.parametrize("boundary", [4096, 8192, 16384, 65536])
+@pytest.mark.parametrize("target", ["verdict", "journal", "auth"])
+def test_truncated_second_document_at_buffer_boundaries_fails_closed(
+    boundary: int, target: str, tmp_path: Path
+) -> None:
+    """A truncated second JSON document at 4K/8K/16K/64K buffer boundaries is refused."""
+    prefix = '{"k":"'
+    suffix = '"}'
+    pad_len = boundary - len(prefix) - len(suffix)
+    if target == "auth":
+        first_doc = prefix + ("c" * 24) + ("x" * (pad_len - 24)) + suffix
+    else:
+        first_doc = prefix + ("x" * pad_len) + suffix
+    assert len(first_doc.encode("utf-8")) == boundary
+    truncated = first_doc + "{"
+
+    if target == "verdict":
+        result = check_verdict_credentials(
+            tmp_path,
+            agent="claude-code",
+            verdict=truncated,
+            anthropic_api_key=ANTHROPIC_KEY,
+        )
+    elif target == "journal":
+        result = check_verdict_credentials(
+            tmp_path,
+            agent="claude-code",
+            verdict=PR_152_VERDICT,
+            journal=truncated,
+            anthropic_api_key=ANTHROPIC_KEY,
+        )
+    else:
+        result = check_verdict_credentials(
+            tmp_path,
+            agent="codex",
+            verdict=PR_152_VERDICT,
+            codex_auth=truncated,
+        )
+
+    combined = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert len(non_empty_lines(combined)) == 1
+    assert has_workflow_command(combined, "error")
 
 
 def test_agent_dot_jq_in_caller_home_cannot_tamper_with_credential_check(
@@ -597,5 +767,18 @@ def test_job_summary_keeps_journal_and_artifact_link_when_all_succeeded(
         artifact_id="",
     )
     assert proc_v.returncode == 0, proc_v.stderr
+    assert len(non_empty_lines(v_summary)) >= 2
     assert artifact_name not in v_summary
     assert "/attempts/1" not in v_summary
+
+    proc_j_no_upload, j_no_upload = publish_job_summary(
+        tmp_path / "job-big-no-upload",
+        artifact_name=artifact_name,
+        artifact_id="",
+        journal_text=big_journal,
+    )
+    assert proc_j_no_upload.returncode == 0, proc_j_no_upload.stderr
+    assert len(j_no_upload) < 50_000
+    assert len(non_empty_lines(j_no_upload)) >= 6
+    assert artifact_name not in j_no_upload
+    assert "/attempts/1" not in j_no_upload

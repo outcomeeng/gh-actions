@@ -147,7 +147,7 @@ def test_exact_65536_char_comment_posts_whole_and_65537_cuts_openly(
     assert parsed_over["runToken"] == RUN_TOKEN
     assert parsed_over["terminalStatus"] == "rejected"
     shown = total_findings(parsed_over)
-    assert shown is not None and shown < 2
+    assert shown == 1
     over_header = comment_header(over_limit.body)
     assert over_header != baseline_header
     extra_header = "\n".join(
@@ -155,7 +155,7 @@ def test_exact_65536_char_comment_posts_whole_and_65537_cuts_openly(
         for line in over_header.splitlines()
         if line not in baseline_header.splitlines()
     )
-    assert re.search(rf"\b{shown}\b.*\b2\b", extra_header)
+    assert re.search(r"\b1\b.*\b2\b", extra_header)
 
 
 def test_long_verdict_cuts_near_65536_with_minimum_omitted_and_keeps_other_fields(
@@ -502,6 +502,55 @@ def test_200_char_status_and_token_are_accepted(tmp_path: Path) -> None:
     assert len(posted.calls) == 1
 
 
+def test_hyphenated_terminal_status_is_accepted(tmp_path: Path) -> None:
+    """Lower-case terminal statuses with hyphens are accepted and posted."""
+    verdict = make_verdict(terminal_status="needs-review")
+    posted = post_verdict_comment(tmp_path, verdict=verdict)
+    assert posted.process.returncode == 0, posted.process.stderr
+    assert len(posted.calls) == 1
+    assert posted.body is not None
+    block = extract_json_block(posted.body)
+    assert block is not None and block[1]["terminalStatus"] == "needs-review"
+
+
+def test_counts_come_from_findings_lists_not_finding_count_field(tmp_path: Path) -> None:
+    """Displayed total findings count comes from summing all lists, even if `findingCount` disagrees."""
+    baseline = post_verdict_comment(
+        tmp_path / "baseline", verdict=make_verdict(terminal_status="rejected")
+    )
+    assert baseline.process.returncode == 0 and baseline.body is not None
+    baseline_lines = set(comment_header(baseline.body).splitlines())
+
+    cut_verdict = make_verdict(
+        blocking=make_finding_group("blk", "BLOCKING", 15, 1),
+        extra_fields={"findingCount": 999},
+    )
+    posted_cut = post_verdict_comment(tmp_path / "cut", verdict=cut_verdict)
+    assert posted_cut.process.returncode == 0, posted_cut.process.stderr
+    assert posted_cut.body is not None
+    block_cut = extract_json_block(posted_cut.body)
+    assert block_cut is not None
+    shown_cut = total_findings(block_cut[1])
+    assert shown_cut is not None and 0 < shown_cut < 15
+    extra_cut = "\n".join(
+        line
+        for line in comment_header(posted_cut.body).splitlines()
+        if line not in baseline_lines
+    )
+    assert re.search(rf"\b{shown_cut}\b.*\b15\b", extra_cut)
+    assert "999" not in extra_cut
+
+    smallest_verdict = make_verdict(
+        blocking=[make_finding(i + 1) for i in range(5)],
+        extra_fields={"findingCount": 999, "oversizedField": "y" * 70_000},
+    )
+    posted_small = post_verdict_comment(tmp_path / "small", verdict=smallest_verdict)
+    assert posted_small.process.returncode == 0, posted_small.process.stderr
+    assert posted_small.body is not None
+    assert re.search(r"\b0\b.*\b5\b", posted_small.body)
+    assert "999" not in posted_small.body
+
+
 @pytest.mark.parametrize(
     "verdict",
     [
@@ -524,6 +573,8 @@ def test_200_char_status_and_token_are_accepted(tmp_path: Path) -> None:
         f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "rejected", "findings": null}}',
         f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "rejected", "findings": "bad"}}',
         f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "rejected", "findings": {{"blocking": "not-a-list"}}}}',
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "rejected", "findings": {{"blocking": [], "debt": "not-a-list"}}}}',
+        f'{{"runToken": "{RUN_TOKEN}", "terminalStatus": "rejected", "findings": {{"blocking": [], "other": 123}}}}',
     ],
     ids=[
         "missing",
@@ -544,7 +595,9 @@ def test_200_char_status_and_token_are_accepted(tmp_path: Path) -> None:
         "findings-list",
         "findings-null",
         "findings-string",
-        "findings-non-list-value",
+        "findings-non-list-blocking",
+        "findings-non-list-debt",
+        "findings-non-list-other",
     ],
 )
 def test_invalid_or_missing_verdict_file_fails_without_posting(

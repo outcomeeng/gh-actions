@@ -77,11 +77,12 @@ def non_empty_lines(text: str) -> list[str]:
 
 @dataclass(frozen=True)
 class ResolvedRun:
-    """How the resolving step ended, the outputs it wrote, and its verdict file."""
+    """How the resolving step ended, the outputs it wrote, and its verdict and journal files."""
 
     process: subprocess.CompletedProcess[str]
     outputs: dict[str, str]
     verdict_file: Path
+    journal_file: Path
 
 
 @dataclass(frozen=True)
@@ -111,7 +112,10 @@ def _stage_spx(bin_dir: Path, scope: str, journals: dict[str, object]) -> None:
     cases = []
     for index, (token, journal) in enumerate(journals.items()):
         path = bin_dir / f"journal-{index}.json"
-        path.write_text(json.dumps(journal) + "\n", encoding="utf-8")
+        if isinstance(journal, str):
+            path.write_text(journal, encoding="utf-8")
+        else:
+            path.write_text(json.dumps(journal) + "\n", encoding="utf-8")
         call = f"review changeset {scope} {token}"
         cases.append(f"  {shlex.quote(call)}) cat {shlex.quote(str(path))} ;;\n")
     script = (
@@ -212,12 +216,13 @@ def resolve_sealed_run(
         process=process,
         outputs=parse_github_file_commands(read_file_commands(github_output)),
         verdict_file=verdict_file,
+        journal_file=runner_temp / "outcomeeng-review-journal.json",
     )
 
 
 def resolve_run(
     work_dir: Path,
-    journal: dict[str, object],
+    journal: dict[str, object] | str,
     agent_output: str | None = f"Sealed review run token: {RUN_TOKEN}\n",
     *,
     run_attempt: str = "1",
@@ -244,6 +249,8 @@ def check_verdict_credentials(
     codex_auth: dict[str, object] | str | None = None,
     home_dir: Path | None = None,
     jq_script: str | None = None,
+    mktemp_script: str | None = None,
+    rm_script: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Execute the shipped credential-leak check over file-backed verdict and journal."""
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -276,12 +283,19 @@ def check_verdict_credentials(
             auth_file.write_text(codex_auth, encoding="utf-8")
 
     path_value = os.environ.get("PATH", "")
-    if jq_script is not None:
+    tool_overrides = [
+        ("jq", jq_script),
+        ("mktemp", mktemp_script),
+        ("rm", rm_script),
+    ]
+    if any(script is not None for _, script in tool_overrides):
         bin_dir = work_dir / "bin"
         bin_dir.mkdir(parents=True, exist_ok=True)
-        fake_jq = bin_dir / "jq"
-        fake_jq.write_text(jq_script, encoding="utf-8")
-        fake_jq.chmod(fake_jq.stat().st_mode | stat.S_IXUSR)
+        for tool_name, script in tool_overrides:
+            if script is not None:
+                fake_tool = bin_dir / tool_name
+                fake_tool.write_text(script, encoding="utf-8")
+                fake_tool.chmod(fake_tool.stat().st_mode | stat.S_IXUSR)
         path_value = f"{bin_dir}:{path_value}"
 
     env: dict[str, str] = {

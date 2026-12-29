@@ -99,11 +99,12 @@ def test_changed_files_list(tmp_path: Path) -> None:
     assert first["changed_files"] != second["changed_files"]
 
 
-def test_review_prompt(tmp_path: Path) -> None:
+@pytest.mark.parametrize("custom_prompt", ["Review this PR.", ""], ids=["custom", "default"])
+def test_review_prompt(custom_prompt: str, tmp_path: Path) -> None:
     first, second = delimiters_of_two_runs(
         tmp_path,
         "github_output",
-        lambda run_dir: set_review_prompt(run_dir, custom_prompt="Review this PR."),
+        lambda run_dir: set_review_prompt(run_dir, custom_prompt=custom_prompt),
     )
 
     assert first.keys() == second.keys() == {"prompt"}

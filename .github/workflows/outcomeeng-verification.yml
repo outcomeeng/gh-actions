@@ -823,6 +823,7 @@ jobs:
         run: |
           set -euo pipefail
           output="$RUNNER_TEMP/outcomeeng-verification-output.txt"
+          raw_journal="$RUNNER_TEMP/outcomeeng-review-journal-raw.json"
           journal="$RUNNER_TEMP/outcomeeng-review-journal.json"
           scope="$BASE_REF..$HEAD_REF"
 
@@ -835,15 +836,23 @@ jobs:
             --verification-type review \
             --scope-type changeset \
             --scope "$scope" \
-            --run "$token" > "$journal"; then
+            --run "$token" > "$raw_journal"; then
+            rm -f "$raw_journal"
             echo "::error::Unable to render the review run $token for $scope."
             exit 1
           fi
+          if ! jq -es 'length == 1 and (.[0] | type == "object")' "$raw_journal" >/dev/null 2>&1; then
+            rm -f "$raw_journal"
+            echo "::error::The rendered review run $token for $scope is not one JSON object."
+            exit 1
+          fi
+          jq -cs '.[0]' "$raw_journal" > "$journal"
+          rm -f "$raw_journal"
           if ! jq -e '.sealed == true' "$journal" >/dev/null; then
             echo "::error::The review run $token for $scope is not sealed, so the review did not complete."
             exit 1
           fi
-          head_expr='([.events[]? | select(.type == "sh.spx.verify.run-context") | .data.headCommit | select(type == "string" and length > 0)] | first) // (.headCommit | select(type == "string" and length > 0)) // ""'
+          head_expr='([(.events | if type == "array" then .[] else empty end) | select(type == "object" and .type == "sh.spx.verify.run-context") | .data | select(type == "object") | .headCommit | select(type == "string" and length > 0)] | first) // (.headCommit | select(type == "string" and length > 0)) // ""'
           if jq -e "($head_expr) | tostring | explode | any(. == 0)" "$journal" >/dev/null; then
             echo "::error::The reviewed head of review run $token for $scope holds a NUL character."
             exit 1
@@ -905,9 +914,22 @@ jobs:
               fail
               ;;
           esac
-          jq_home=$(mktemp -d)
-          cleanup() { rm -rf "$jq_home"; }
+          jq_home=""
+          if ! jq_home=$(mktemp -d 2>/dev/null) || [[ -z "$jq_home" || ! -d "$jq_home" ]]; then
+            fail
+          fi
+          cleanup() { rm -rf "$jq_home" >/dev/null 2>&1 || true; }
           trap cleanup EXIT
+          files_to_validate=("$VERDICT_FILE" "$JOURNAL_FILE")
+          if [[ "$AGENT" == "codex" ]]; then
+            files_to_validate+=("$CODEX_HOME/auth.json")
+          fi
+          for json_file in "${files_to_validate[@]}"; do
+            valid_doc=""
+            if ! valid_doc=$(HOME="$jq_home" jq -es 'length == 1' "$json_file" 2>/dev/null) || [[ "$valid_doc" != "true" ]]; then
+              fail
+            fi
+          done
           check_result=""
           if ! check_result=$(HOME="$jq_home" jq -nr \
             --arg agent "$AGENT" \
@@ -915,9 +937,9 @@ jobs:
             --slurpfile journal "$JOURNAL_FILE" \
             "${auth_args[@]}" '
             def trim: sub("\\A[[:space:]]+"; "") | sub("[[:space:]]+\\z"; "");
-            def lines_with_whole($min):
+            def lines_with_whole:
               trim as $whole
-              | if ($whole | length) < $min then empty
+              | if ($whole | length) < 20 then empty
                 else
                   $whole,
                   (
@@ -945,13 +967,13 @@ jobs:
                 end
               );
             if ($verdict | length) != 1 or ($journal | length) != 1 then "invalid"
-            elif $agent == "codex" and (($auth | length) != 1 or ($auth[0] | type) != "object") then "invalid"
+            elif $agent == "codex" and ($auth | length) != 1 then "invalid"
             else
               (
                 if $agent == "claude-code" then
-                  [env.ANTHROPIC_API_KEY, env.CLAUDE_CODE_OAUTH_TOKEN | select(type == "string") | lines_with_whole(1)]
+                  [env.ANTHROPIC_API_KEY, env.CLAUDE_CODE_OAUTH_TOKEN | select(type == "string") | lines_with_whole]
                 else
-                  [$auth[0] | codex_strings | lines_with_whole(20)]
+                  [$auth[0] | codex_strings | lines_with_whole]
                 end
                 | unique
               ) as $creds
