@@ -8,6 +8,8 @@ accepting any phrase containing non-whitespace with exit `0` and no `::error::`.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from gh_actions_testing.harnesses.github_commands import has_workflow_command
@@ -28,13 +30,38 @@ WORKFLOWS = step_carriers(
 
 @pytest.mark.parametrize(
     "trigger_phrase",
-    ["", " ", "   ", "\t", "\t  \t", "\n", "\n  \t\n", " \r\n\t "],
+    [
+        "",
+        " ",
+        "\t",
+        "\n",
+        "\v",
+        "\f",
+        "\r",
+        "   ",
+        "\t  \t",
+        "\n  \t\n",
+        " \r\n\t\v\f ",
+    ],
+    ids=[
+        "empty",
+        "space",
+        "tab",
+        "lf",
+        "vt",
+        "ff",
+        "cr",
+        "spaces",
+        "tabs-and-spaces",
+        "lf-and-tabs",
+        "all-six-whitespace",
+    ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_rejects_empty_and_whitespace_only_trigger_phrases(
     workflow: str, trigger_phrase: str
 ) -> None:
-    """Empty and whitespace-only trigger phrases exit `1` with `::error::`."""
+    """Empty and six-character ASCII whitespace-only trigger phrases exit `1` with `::error::`."""
     step = read_step_shell(workflow, STEP_NAME)
 
     result = run_step_shell(step, {"TRIGGER_PHRASE": trigger_phrase})
@@ -53,6 +80,13 @@ def test_rejects_empty_and_whitespace_only_trigger_phrases(
         "  @claude  ",
         "\t/review\n",
         "x",
+        "@",
+        "/",
+        "7",
+        "*",
+        "\\",
+        "\U0001f680",
+        "\u65e5\u672c\u8a9e",
         "multi\nline",
         "mention $USER `cmd`",
     ],
@@ -61,7 +95,7 @@ def test_rejects_empty_and_whitespace_only_trigger_phrases(
 def test_accepts_any_phrase_with_non_whitespace_character(
     workflow: str, trigger_phrase: str
 ) -> None:
-    """Any trigger phrase with at least one non-whitespace character exits `0` without error."""
+    """Any trigger phrase with at least one non-whitespace character exits `0` without any error annotation."""
     step = read_step_shell(workflow, STEP_NAME)
 
     result = run_step_shell(step, {"TRIGGER_PHRASE": trigger_phrase})
@@ -69,5 +103,6 @@ def test_accepts_any_phrase_with_non_whitespace_character(
     assert result.returncode == 0, (
         f"{workflow}: rejected valid trigger_phrase {trigger_phrase!r}\n{result.stderr}"
     )
-    assert "::error::" not in result.stdout
-    assert "::error::" not in result.stderr
+    for stream in (result.stdout, result.stderr):
+        assert not has_workflow_command(stream, "error")
+        assert re.search(r"::error(?:\s+[^\n]*?)?::", stream) is None

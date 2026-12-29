@@ -25,6 +25,9 @@
       },
       "trigger-evidence-model": {
         "verdict": "not-run"
+      },
+      "trigger-phrase-check-in-force": {
+        "verdict": "not-run"
       }
     },
     "evidence": {
