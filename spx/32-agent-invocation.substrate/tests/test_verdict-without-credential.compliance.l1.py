@@ -373,6 +373,42 @@ def test_multiline_credential_whose_lines_are_all_short_counts_as_a_whole(
     assert short_line_2 not in leaked_out
 
 
+@pytest.mark.parametrize("sep", ["\r", "\r\n"], ids=["lone-cr", "crlf"])
+@pytest.mark.parametrize("agent", ["claude-code", "codex"])
+def test_credential_lines_split_on_lone_cr_and_crlf(
+    agent: str, sep: str, tmp_path: Path
+) -> None:
+    """Both lone carriage return and CRLF end lines when extracting >= 20-char credential lines."""
+    part_24 = "cr-line-secret-value-24c"
+    assert len(part_24) == 24
+    secret = f"short-a{sep}  {part_24}  {sep}short-b"
+    cred_kwargs: dict[str, object] = (
+        {"anthropic_api_key": secret}
+        if agent == "claude-code"
+        else {"codex_auth": {"token": secret}}
+    )
+
+    clean_res = check_verdict_credentials(
+        tmp_path / "clean",
+        agent=agent,
+        verdict=make_verdict(blocking=[make_finding(1, body="short-a and short-b")]),
+        **cred_kwargs,
+    )
+    assert clean_res.returncode == 0, clean_res.stdout + clean_res.stderr
+
+    leaked_res = check_verdict_credentials(
+        tmp_path / "leaked",
+        agent=agent,
+        verdict=make_verdict(blocking=[make_finding(1, body=f"leaked {part_24}")]),
+        **cred_kwargs,
+    )
+    leaked_out = leaked_res.stdout + leaked_res.stderr
+    assert leaked_res.returncode != 0
+    assert len(non_empty_lines(leaked_out)) == 1
+    assert has_workflow_command(leaked_out, "error")
+    assert part_24 not in leaked_out
+
+
 def test_json_escaped_credential_in_verdict_or_journal_is_caught(
     tmp_path: Path,
 ) -> None:

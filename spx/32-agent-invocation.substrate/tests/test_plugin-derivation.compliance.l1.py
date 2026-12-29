@@ -116,6 +116,10 @@ def test_extra_plugins_retired_id_installs_each_successor_once(
         ("\n", []),
         ("\r\n", []),
         ("", []),
+        (f"lint@acme,{SPEC_TREE}", [f"lint@acme,{SPEC_TREE}"]),
+        (f"lint@acme;{SPEC_TREE}", [f"lint@acme;{SPEC_TREE}"]),
+        (f"lint@acme\v{SPEC_TREE}", [f"lint@acme\v{SPEC_TREE}"]),
+        (f"lint@acme\f{SPEC_TREE}", [f"lint@acme\f{SPEC_TREE}"]),
     ],
     ids=[
         "one-other",
@@ -133,6 +137,10 @@ def test_extra_plugins_retired_id_installs_each_successor_once(
         "line-feed-alone",
         "windows-line-end-alone",
         "empty",
+        "comma-does-not-split",
+        "semicolon-does-not-split",
+        "vertical-tab-does-not-split",
+        "form-feed-does-not-split",
     ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)

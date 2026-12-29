@@ -421,7 +421,7 @@ jobs:
             if [[ "$EXTRA_ARGS" == *--allowed-tools* || "$EXTRA_ARGS" == *--allowedTools* ]]; then
               echo "::warning::claude_args contains --allowed-tools; this will merge additively with the composed allowlist (the action treats repeated flags as a Set). To narrow the allowlist, use override_allow_list; to extend, use append_allow_list."
             fi
-            args="$args $EXTRA_ARGS"
+            args="${args:+$args }$EXTRA_ARGS"
           fi
 
           delim="ARGS_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"

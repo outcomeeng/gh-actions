@@ -44,8 +44,8 @@ def test_approved_matching_head_passes(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
 
 
-def test_gate_distinguishes_its_four_failure_conditions(tmp_path: Path) -> None:
-    """Not-JSON, empty HEAD_REF, missing head, mismatched head, and non-approved status emit distinct errors naming each condition."""
+def test_gate_distinguishes_its_five_failure_conditions(tmp_path: Path) -> None:
+    """Not-JSON, empty HEAD_REF, missing reviewed head, mismatched head, and non-approved status emit five distinct errors naming each condition."""
     approved = json.dumps({"runToken": RUN_TOKEN, "terminalStatus": "approved", "sealed": True})
     rejected = json.dumps({"runToken": RUN_TOKEN, "terminalStatus": "rejected", "sealed": True})
     not_json = gate_on_verdict(tmp_path / "not-json", verdict="not-json")
@@ -70,11 +70,11 @@ def test_gate_distinguishes_its_four_failure_conditions(tmp_path: Path) -> None:
         assert has_workflow_command(res.stderr, "error")
         messages[name] = lines[0]
 
-    assert len({messages[k] for k in ("not_json", "missing_head", "stale_head", "non_approved")}) == 4
+    assert len(set(messages.values())) == 5
     assert "json" in messages["not_json"].lower() and "object" in messages["not_json"].lower()
-    assert "head_ref" in messages["empty_head_ref"].lower() and "head" in messages["empty_head_ref"].lower()
-    assert "head" in messages["missing_head"].lower()
-    assert "head" in messages["stale_head"].lower()
+    assert "head_ref" in messages["empty_head_ref"].lower() and "empty" in messages["empty_head_ref"].lower()
+    assert "head" in messages["missing_head"].lower() and "verdict" in messages["missing_head"].lower()
+    assert "head" in messages["stale_head"].lower() and "match" in messages["stale_head"].lower()
     assert "terminalstatus" in messages["non_approved"].lower() and "approved" in messages["non_approved"].lower()
 
 
@@ -311,7 +311,12 @@ def test_resolve_sealed_review_run_writes_verdict_file_and_outputs(
             "scope": f"{BASE_SHA}..{HEAD_SHA}",
             "nullableField": None,
             "ratio": 1.75,
-            "extraMetadata": {"preserved": True, "empty": None, "score": 0.25},
+            "extraMetadata": {
+                "preserved": True,
+                "empty": None,
+                "score": 0.25,
+                "events": [{"nested": "kept-in-verdict"}],
+            },
         },
     ) | {
         "events": [
@@ -569,6 +574,43 @@ def test_resolve_takes_the_last_run_token_the_agent_printed(tmp_path: Path) -> N
     assert "render" in errors[0].lower()
     assert trailing_unknown.outputs == {}
     assert not trailing_unknown.verdict_file.exists()
+
+
+@pytest.mark.parametrize(
+    "near_token",
+    [
+        "2026-12-28_12-34-56-deadbeef",
+        "2026-12-28_12-34-56-789-DEADBEEF",
+        "2026-12-28_12-34-56-78-deadbeef",
+        "2026-1-28_12-34-56-789-deadbeef",
+        "2026-12-28_12-34-5-789-deadbeef",
+    ],
+    ids=[
+        "no-milliseconds",
+        "uppercase-hex-suffix",
+        "two-digit-milliseconds",
+        "one-digit-month",
+        "one-digit-second",
+    ],
+)
+def test_resolve_ignores_trailing_texts_that_only_resemble_a_token(
+    near_token: str, tmp_path: Path
+) -> None:
+    """Near-tokens after the real token are ignored; tokens with hex suffix lengths != 8 are accepted."""
+    long_hex_token = "2026-12-28_12-34-56-789-0123456789ab"
+    journal = make_verdict(run_token=long_hex_token, terminal_status="approved") | {
+        "events": []
+    }
+    resolved = resolve_sealed_run(
+        tmp_path,
+        base=BASE_SHA,
+        head=HEAD_SHA,
+        agent_output=f"Real token: {long_hex_token}\nNoise: {near_token}\n",
+        journals={long_hex_token: journal},
+    )
+    assert resolved.process.returncode == 0, resolved.process.stdout + resolved.process.stderr
+    verdict = json.loads(resolved.verdict_file.read_text(encoding="utf-8"))
+    assert verdict["runToken"] == long_hex_token
 
 
 def test_resolve_rewrites_journal_through_jq_removing_duplicate_keys(

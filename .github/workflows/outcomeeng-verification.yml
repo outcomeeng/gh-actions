@@ -1324,8 +1324,12 @@ jobs:
           safe_token=$(sanitize_cmd "$token")
           safe_scope=$(sanitize_cmd "$SCOPE")
           safe_status=$(sanitize_cmd "$status")
-          if [[ -z "$HEAD_REF" ]] || { [[ -z "$REVIEWED_HEAD" ]] && ! jq -e '(.headCommit | type == "string") and (.headCommit | length > 0)' "$VERDICT_FILE" >/dev/null; }; then
-            echo "::error::Cannot verify sealed review head against pull-request head (HEAD_REF='$safe_head_ref', reviewed_head='$safe_reviewed_head')." >&2
+          if [[ -z "$HEAD_REF" ]]; then
+            echo "::error::Cannot verify sealed review head because HEAD_REF is empty (reviewed_head='$safe_reviewed_head')." >&2
+            exit 1
+          fi
+          if [[ -z "$REVIEWED_HEAD" ]] && ! jq -e '(.headCommit | type == "string") and (.headCommit | length > 0)' "$VERDICT_FILE" >/dev/null; then
+            echo "::error::Neither the sealed review run nor the verdict names a reviewed head for pull-request head $safe_head_ref." >&2
             exit 1
           fi
           if [[ -n "$REVIEWED_HEAD" ]]; then
