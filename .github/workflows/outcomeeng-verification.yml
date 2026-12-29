@@ -1203,9 +1203,8 @@ jobs:
               jq --argjson drop "$drop" '
                 if has("findings") then
                   .findings |= (
-                    keys_unsorted as $all
-                    | (($all - ["stale", "filed", "debt", "blocking"])
-                       + (["stale", "filed", "debt", "blocking"] | map(select(. as $k | $all | index($k) != null)))) as $order
+                    ((keys_unsorted | map(select(. != "blocking")) | reverse)
+                      + (if has("blocking") then ["blocking"] else [] end)) as $order
                     | reduce $order[] as $k (
                         {obj: ., rem: $drop};
                         (.obj[$k] | length) as $len

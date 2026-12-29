@@ -184,10 +184,10 @@ def test_long_verdict_cuts_near_65536_with_minimum_omitted_and_keeps_other_field
     assert header_len + len(next_prefix) > COMMENT_LIMIT
 
 
-def test_findings_are_dropped_from_end_and_non_blocking_before_blocking(
+def test_findings_are_dropped_from_end_against_verdict_order_with_blocking_last(
     tmp_path: Path,
 ) -> None:
-    """Findings are dropped from list ends, keeping `blocking` intact while any other list is non-empty."""
+    """Findings drop from list ends in reverse of the verdict's key order, with `blocking` last."""
 
     def make_group(prefix: str, disposition: str, count: int, seq_start: int):
         return [
@@ -205,9 +205,7 @@ def test_findings_are_dropped_from_end_and_non_blocking_before_blocking(
     stale = make_group("stl", "STALE", 3, 30)
     custom = make_group("oth", "OTHER", 3, 40)
 
-    # Case A: multiple non-blocking lists alongside blocking; blocking stays intact,
-    # and every other list keeps a prefix of its original findings (order among
-    # non-blocking lists is not fixed by the rule).
+    # Case A: standard order blocking, debt, filed, stale, other -> drops other, then stale.
     verdict_a = make_verdict(
         blocking=blocking,
         debt=debt,
@@ -221,45 +219,54 @@ def test_findings_are_dropped_from_end_and_non_blocking_before_blocking(
     assert len(posted_a.body) <= COMMENT_LIMIT
     _, parsed_a = _extract_json_block(posted_a.body)
     fa = parsed_a["findings"]
+    assert fa["other"] == []
     assert fa["blocking"] == blocking
-    for key, orig in (
-        ("debt", debt),
-        ("filed", filed),
-        ("stale", stale),
-        ("other", custom),
-    ):
-        assert fa[key] == orig[: len(fa[key])]
-    shown_a = _total_findings(parsed_a)
-    assert len(blocking) < shown_a < 15
-    assert f"Findings shown: {shown_a} of 15" in posted_a.body
+    assert fa["debt"] == debt
+    assert fa["filed"] == filed
+    assert 0 < len(fa["stale"]) < len(stale)
+    assert fa["stale"] == stale[: len(fa["stale"])]
+    assert f"Findings shown: {_total_findings(parsed_a)} of 15" in posted_a.body
 
-    # Case B: blocking alone exceeds the limit while non-blocking lists exist ->
-    # every non-blocking list is emptied first and blocking keeps a non-empty prefix.
-    many_blocking = make_group("blk", "BLOCKING", 15, 1)
-    verdict_b = make_verdict(
-        blocking=many_blocking,
-        debt=make_group("dbt", "DEBT", 1, 20),
-        filed=make_group("fld", "FILED", 1, 30),
-        stale=make_group("stl", "STALE", 1, 40),
-        extra_groups={"other": make_group("oth", "OTHER", 1, 50)},
-    )
+    # Case B: custom key order alpha, blocking, beta, gamma -> drops gamma first, then beta,
+    # keeping alpha and blocking intact.
+    alpha = make_group("alp", "ALPHA", 4, 1)
+    blk_mid = make_group("blk", "BLOCKING", 4, 10)
+    beta = make_group("bet", "BETA", 4, 20)
+    gamma = make_group("gam", "GAMMA", 3, 30)
+    verdict_b = {
+        "runToken": RUN_TOKEN,
+        "sealed": True,
+        "terminalStatus": "rejected",
+        "findingCount": 15,
+        "findings": {
+            "alpha": alpha,
+            "blocking": blk_mid,
+            "beta": beta,
+            "gamma": gamma,
+        },
+    }
     posted_b = post_verdict_comment(tmp_path / "case-b", verdict=verdict_b)
     assert posted_b.process.returncode == 0, posted_b.process.stderr
     assert posted_b.body is not None
     assert len(posted_b.body) <= COMMENT_LIMIT
     _, parsed_b = _extract_json_block(posted_b.body)
     fb = parsed_b["findings"]
-    for key in ("debt", "filed", "stale", "other"):
-        assert fb[key] == []
-    assert 0 < len(fb["blocking"]) < len(many_blocking)
-    assert fb["blocking"] == many_blocking[: len(fb["blocking"])]
-    assert f"Findings shown: {_total_findings(parsed_b)} of 19" in posted_b.body
+    assert fb["gamma"] == []
+    assert fb["alpha"] == alpha
+    assert fb["blocking"] == blk_mid
+    assert 0 < len(fb["beta"]) < len(beta)
+    assert fb["beta"] == beta[: len(fb["beta"])]
+    assert f"Findings shown: {_total_findings(parsed_b)} of 15" in posted_b.body
 
-    # Case C: an unknown-name list exceeds the limit while part of it still fits.
-    many_custom = make_group("oth", "OTHER", 15, 1)
+    # Case C: blocking alone exceeds the limit while non-blocking lists exist ->
+    # every non-blocking list is emptied first and blocking keeps a non-empty prefix.
+    many_blocking = make_group("blk", "BLOCKING", 15, 1)
     verdict_c = make_verdict(
-        blocking=make_group("blk", "BLOCKING", 1, 20),
-        extra_groups={"notes": many_custom},
+        blocking=many_blocking,
+        debt=make_group("dbt", "DEBT", 1, 20),
+        filed=make_group("fld", "FILED", 1, 30),
+        stale=make_group("stl", "STALE", 1, 40),
+        extra_groups={"other": make_group("oth", "OTHER", 1, 50)},
     )
     posted_c = post_verdict_comment(tmp_path / "case-c", verdict=verdict_c)
     assert posted_c.process.returncode == 0, posted_c.process.stderr
@@ -267,10 +274,28 @@ def test_findings_are_dropped_from_end_and_non_blocking_before_blocking(
     assert len(posted_c.body) <= COMMENT_LIMIT
     _, parsed_c = _extract_json_block(posted_c.body)
     fc = parsed_c["findings"]
-    assert fc["blocking"] == verdict_c["findings"]["blocking"]
-    assert 0 < len(fc["notes"]) < len(many_custom)
-    assert fc["notes"] == many_custom[: len(fc["notes"])]
-    assert f"Findings shown: {_total_findings(parsed_c)} of 16" in posted_c.body
+    for key in ("debt", "filed", "stale", "other"):
+        assert fc[key] == []
+    assert 0 < len(fc["blocking"]) < len(many_blocking)
+    assert fc["blocking"] == many_blocking[: len(fc["blocking"])]
+    assert f"Findings shown: {_total_findings(parsed_c)} of 19" in posted_c.body
+
+    # Case D: an unknown-name list exceeds the limit while part of it still fits.
+    many_custom = make_group("oth", "OTHER", 15, 1)
+    verdict_d = make_verdict(
+        blocking=make_group("blk", "BLOCKING", 1, 20),
+        extra_groups={"notes": many_custom},
+    )
+    posted_d = post_verdict_comment(tmp_path / "case-d", verdict=verdict_d)
+    assert posted_d.process.returncode == 0, posted_d.process.stderr
+    assert posted_d.body is not None
+    assert len(posted_d.body) <= COMMENT_LIMIT
+    _, parsed_d = _extract_json_block(posted_d.body)
+    fd = parsed_d["findings"]
+    assert fd["blocking"] == verdict_d["findings"]["blocking"]
+    assert 0 < len(fd["notes"]) < len(many_custom)
+    assert fd["notes"] == many_custom[: len(fd["notes"])]
+    assert f"Findings shown: {_total_findings(parsed_d)} of 16" in posted_d.body
 
 
 @pytest.mark.parametrize("status", ["rejected", "approved"])
