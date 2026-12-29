@@ -354,7 +354,7 @@ jobs:
             echo "::notice::No changed files matched the configured verification paths; skipping agent run"
           fi
 
-          delim="FILES_${RANDOM}${RANDOM}${RANDOM}"
+          delim="FILES_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
           {
             echo "should_run=$should_run"
             echo "changed_files<<${delim}"
@@ -843,7 +843,7 @@ jobs:
             echo "::error::The review run $token for $scope is not sealed, so the review did not complete."
             exit 1
           fi
-          head_expr='([.events[]? | select(.type == "sh.spx.verify.run-context") | .data.headCommit | select(. != null and . != "")] | first) // (.headCommit | select(. != null and . != "")) // ""'
+          head_expr='([.events[]? | select(.type == "sh.spx.verify.run-context") | .data.headCommit | select(type == "string" and length > 0)] | first) // (.headCommit | select(type == "string" and length > 0)) // ""'
           if jq -e "($head_expr) | tostring | explode | any(. == 0)" "$journal" >/dev/null; then
             echo "::error::The reviewed head of review run $token for $scope holds a NUL character."
             exit 1
@@ -872,59 +872,104 @@ jobs:
         id: check-credentials
         if: inputs.skill_command == 'review run'
         env:
+          AGENT: ${{ inputs.agent }}
           VERDICT_FILE: ${{ runner.temp }}/outcomeeng-review-verdict.json
+          JOURNAL_FILE: ${{ runner.temp }}/outcomeeng-review-journal.json
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CODEX_HOME: ${{ runner.temp }}/verification-codex-home
         run: |
           set -euo pipefail
-          if [[ -z "${VERDICT_FILE:-}" || ! -f "$VERDICT_FILE" ]]; then
-            echo "::error::The sealed review verdict file is missing."
+          fail() {
+            echo "::error::The sealed review output failed credential verification and will not be uploaded or posted."
             exit 1
+          }
+          if [[ -z "${VERDICT_FILE:-}" || ! -f "$VERDICT_FILE" || ! -r "$VERDICT_FILE" ]]; then
+            fail
+          fi
+          if [[ -z "${JOURNAL_FILE:-}" || ! -f "$JOURNAL_FILE" || ! -r "$JOURNAL_FILE" ]]; then
+            fail
           fi
           auth_args=()
-          if [[ -n "${CODEX_HOME:-}" && -f "$CODEX_HOME/auth.json" ]]; then
-            auth_args=(--slurpfile auth "$CODEX_HOME/auth.json")
-          else
-            auth_args=(--argjson auth '[]')
-          fi
-          if jq -e "${auth_args[@]}" '
-            . as $verdict
-            | (
-              [env.ANTHROPIC_API_KEY, env.CLAUDE_CODE_OAUTH_TOKEN]
-              + (
-                $auth[0]? // {}
-                | [
-                    .OPENAI_API_KEY?,
-                    .access_token?,
-                    .refresh_token?,
-                    .id_token?,
-                    (.tokens? | if type == "object" then .access_token?, .refresh_token?, .id_token? else empty end)
-                  ]
-              )
-            )
-            | map(select(type == "string" and length > 0))
-            | . as $creds
-            | if ($creds | length) == 0 then false
-              else
-                [
-                  $verdict | .. | (
-                    if type == "string" then .
-                    elif type == "object" then keys_unsorted[]
-                    else empty
-                    end
+          case "${AGENT:-}" in
+            claude-code)
+              auth_args=(--argjson auth '[]')
+              ;;
+            codex)
+              if [[ -z "${CODEX_HOME:-}" || ! -f "$CODEX_HOME/auth.json" || ! -r "$CODEX_HOME/auth.json" ]]; then
+                fail
+              fi
+              auth_args=(--slurpfile auth "$CODEX_HOME/auth.json")
+              ;;
+            *)
+              fail
+              ;;
+          esac
+          jq_home=$(mktemp -d)
+          cleanup() { rm -rf "$jq_home"; }
+          trap cleanup EXIT
+          check_result=""
+          if ! check_result=$(HOME="$jq_home" jq -nr \
+            --arg agent "$AGENT" \
+            --slurpfile verdict "$VERDICT_FILE" \
+            --slurpfile journal "$JOURNAL_FILE" \
+            "${auth_args[@]}" '
+            def trim: sub("\\A[[:space:]]+"; "") | sub("[[:space:]]+\\z"; "");
+            def lines_with_whole($min):
+              trim as $whole
+              | if ($whole | length) < $min then empty
+                else
+                  $whole,
+                  (
+                    $whole
+                    | split("\r\n") | map(split("\n")) | add | map(split("\r")) | add
+                    | .[]
+                    | trim
+                    | select(length >= 20)
                   )
-                ]
-                | any(. as $s | $creds | any(. as $c | $s | contains($c)))
-              end
-          ' "$VERDICT_FILE" >/dev/null; then
-            echo "::error::The sealed review verdict contains an agent credential and will not be uploaded or posted."
-            exit 1
+                end;
+            def codex_strings:
+              if type == "string" then .
+              elif type == "array" then .[] | codex_strings
+              elif type == "object" then
+                to_entries[]
+                | select(.key != "last_refresh" and .key != "email")
+                | .value | codex_strings
+              else empty
+              end;
+            def scan_strings:
+              .. | (
+                if type == "string" then .
+                elif type == "object" then keys_unsorted[]
+                else empty
+                end
+              );
+            if ($verdict | length) != 1 or ($journal | length) != 1 then "invalid"
+            elif $agent == "codex" and (($auth | length) != 1 or ($auth[0] | type) != "object") then "invalid"
+            else
+              (
+                if $agent == "claude-code" then
+                  [env.ANTHROPIC_API_KEY, env.CLAUDE_CODE_OAUTH_TOKEN | select(type == "string") | lines_with_whole(1)]
+                else
+                  [$auth[0] | codex_strings | lines_with_whole(20)]
+                end
+                | unique
+              ) as $creds
+              | if ($creds | length) == 0 then "no-credentials"
+                elif any([$verdict[0], $journal[0]] | scan_strings; . as $s | $creds | any(. as $c | $s | contains($c))) then "leaked"
+                else "clean"
+                end
+            end
+          ' 2>/dev/null); then
+            fail
+          fi
+          if [[ "$check_result" != "clean" ]]; then
+            fail
           fi
 
       - name: Upload sealed review verdict
         id: upload-verdict
-        if: inputs.skill_command == 'review run'
+        if: inputs.skill_command == 'review run' && steps.review-run.outcome == 'success' && steps.check-credentials.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.review-run.outputs.verdict_artifact }}
@@ -945,6 +990,7 @@ jobs:
         env:
           VERDICT_FILE: ${{ runner.temp }}/outcomeeng-review-verdict.json
           ARTIFACT_NAME: ${{ steps.review-run.outputs.verdict_artifact }}
+          ARTIFACT_ID: ${{ steps.upload-verdict.outputs.artifact-id }}
           RUN_ATTEMPT: ${{ steps.review-run.outputs.run_attempt }}
         run: |
           set -euo pipefail
@@ -967,7 +1013,11 @@ jobs:
             {
               echo "## Sealed Review Verdict"
               echo
-              echo "The complete formatted sealed verdict (${summary_bytes} bytes) was omitted from this summary because it exceeds GitHub's 1 MiB step summary limit. The complete verdict stands in the \`$ARTIFACT_NAME\` artifact on $run_url."
+              if [[ -n "$ARTIFACT_NAME" && -n "$ARTIFACT_ID" ]]; then
+                echo "The complete formatted sealed verdict (${summary_bytes} bytes) was omitted from this summary because it exceeds GitHub's 1 MiB step summary limit. The complete verdict stands in the \`$ARTIFACT_NAME\` artifact on $run_url."
+              else
+                echo "The complete formatted sealed verdict (${summary_bytes} bytes) was omitted from this summary because it exceeds GitHub's 1 MiB step summary limit."
+              fi
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
@@ -979,11 +1029,18 @@ jobs:
           SKILL_REPOSITORY: ${{ inputs.skill_repository }}
           SKILL_REF: ${{ inputs.ref }}
           PREVIEW_MODE: ${{ needs.validate-workflow.outputs.preview }}
+          REVIEW_RUN_OUTCOME: ${{ steps.review-run.outcome }}
+          CREDENTIAL_CHECK_OUTCOME: ${{ steps.check-credentials.outcome }}
           ARTIFACT_NAME: ${{ steps.review-run.outputs.verdict_artifact }}
+          ARTIFACT_ID: ${{ steps.upload-verdict.outputs.artifact-id }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$RUN_ATTEMPT"
+          verdict_allowed=false
+          if [[ "$REVIEW_RUN_OUTCOME" == "success" && "$CREDENTIAL_CHECK_OUTCOME" == "success" ]]; then
+            verdict_allowed=true
+          fi
           summary_file="$RUNNER_TEMP/outcomeeng-job-summary.md"
           {
             echo "## Outcome Engineering Verification"
@@ -1011,7 +1068,7 @@ jobs:
               echo '```'
             fi
           } > "$summary_file"
-          if [[ "$SKILL_COMMAND" == "review run" && -f "$RUNNER_TEMP/outcomeeng-verification-output.txt" ]]; then
+          if [[ "$SKILL_COMMAND" == "review run" && "$verdict_allowed" == "true" && -f "$RUNNER_TEMP/outcomeeng-verification-output.txt" ]]; then
             journal_section="$RUNNER_TEMP/outcomeeng-journal-summary.md"
             {
               echo
@@ -1034,7 +1091,7 @@ jobs:
                 echo
                 echo "### Review journal"
                 echo
-                if [[ -n "$ARTIFACT_NAME" ]]; then
+                if [[ -n "$ARTIFACT_NAME" && -n "$ARTIFACT_ID" ]]; then
                   echo "The full review journal with its event log (${journal_bytes} bytes) was omitted from this summary because it exceeds GitHub's 1 MiB step summary limit. The complete sealed verdict stands in the Sealed Review Verdict summary above or in the \`$ARTIFACT_NAME\` artifact on $run_url."
                 else
                   echo "The full review journal with its event log (${journal_bytes} bytes) was omitted from this summary because it exceeds GitHub's 1 MiB step summary limit."
@@ -1049,7 +1106,7 @@ jobs:
             {
               echo "## Outcome Engineering Verification"
               echo
-              if [[ -n "$ARTIFACT_NAME" ]]; then
+              if [[ "$verdict_allowed" == "true" && -n "$ARTIFACT_NAME" && -n "$ARTIFACT_ID" ]]; then
                 echo "The verification output and journal summary (${summary_bytes} bytes) was omitted because it exceeds GitHub's 1 MiB step summary limit. The complete sealed verdict stands in the Sealed Review Verdict summary or in the \`$ARTIFACT_NAME\` artifact on $run_url."
               else
                 echo "The verification output and journal summary (${summary_bytes} bytes) was omitted because it exceeds GitHub's 1 MiB step summary limit."

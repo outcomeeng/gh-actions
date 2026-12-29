@@ -116,7 +116,7 @@ on:
         type: string
         default: ""
       extra_plugins:
-        description: "Space-separated list of plugins to install. Appends to the project's `enabledPlugins` when use_project_plugins is true; sole source when false."
+        description: "Whitespace-separated list of plugins to install. Appends to the project's `enabledPlugins` when use_project_plugins is true; sole source when false."
         type: string
         default: ""
       show_full_output:
@@ -439,7 +439,7 @@ jobs:
           ADDITIONAL_ENV: ${{ inputs.additional_env }}
         run: |
           set -euo pipefail
-          if [[ -z "$ADDITIONAL_ENV" || "$ADDITIONAL_ENV" == "{}" ]]; then
+          if [[ -z "${ADDITIONAL_ENV//[[:space:]]/}" || "$ADDITIONAL_ENV" == "{}" ]]; then
             echo "No additional env to apply"
             exit 0
           fi
@@ -492,7 +492,7 @@ jobs:
           CUSTOM_PROMPT: ${{ inputs.custom_prompt }}
         run: |
           set -euo pipefail
-          delimiter="CLAUDE_PROMPT_${RANDOM}${RANDOM}${RANDOM}"
+          delimiter="CLAUDE_PROMPT_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
           if [ -n "$CUSTOM_PROMPT" ]; then
             {
               echo "prompt<<$delimiter"
