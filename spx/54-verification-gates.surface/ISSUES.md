@@ -39,7 +39,8 @@ when it could not write one, or when it ended without starting an agent.
 
 **Settlement condition:** It is decided whether the step stays as a second
 guard. If it goes, its rules and its tests go with it, and
-`outcome-completion-only` and `copied-steps-agree` lose the words on it.
+`outcome-completion-only` and `copied-steps-agree` of that spec lose the words
+on it.
 
 ## 3. The posted verdict drops its findings when the verdict exceeds 60000 bytes
 
