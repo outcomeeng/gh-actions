@@ -17,6 +17,8 @@ HEAD_SHA = "1" * 40
 DEFAULT_BRANCH = "main"
 VALID_SKILL_SHA = "a" * 40
 BLOB_SHA = "89abcdef0123456789abcdef0123456789abcdef"
+HEAD_BLOB_SHA = "fedcba9876543210fedcba9876543210fedcba98"
+DEFAULT_BLOB_SHA = "0123456789abcdef0123456789abcdef01234567"
 REGULAR_WORKFLOW_TEXT = "name: caller\non: pull_request\n"
 BETA_WORKFLOW_TEXT = "name: caller\n# BETA TESTER: preview enabled\non: pull_request\n"
 MARKER = "# BETA TESTER:"
@@ -31,8 +33,8 @@ def encoded_content(text: str) -> str:
 
 def caller_routes(
     *,
-    head_sha_blob: str | None = "blob-same",
-    default_sha_blob: str | None = "blob-same",
+    head_sha_blob: str | None = BLOB_SHA,
+    default_sha_blob: str | None = BLOB_SHA,
     head_content_text: str | None = REGULAR_WORKFLOW_TEXT,
     caller_path: str = CALLER_PATH,
     default_branch: str = DEFAULT_BRANCH,

@@ -15,6 +15,7 @@ from gh_actions_testing.harnesses.gh_stub import (
     GhEndpoint,
     GhRoute,
     read_gh_calls,
+    read_unmatched_gh_calls,
     stage_gh_api_stub,
 )
 from gh_actions_testing.harnesses.github_commands import (
@@ -43,6 +44,7 @@ def compare_caller(
     head_repo: str = REPO,
     base_repo: str = REPO,
     skill_ref: str = VALID_SKILL_SHA,
+    head_sha: str = HEAD_SHA,
     workflow_ref: str = f"{REPO}/{CALLER_PATH}@refs/pull/42/merge",
 ):
     if workflow not in KNOWN:
@@ -57,7 +59,7 @@ def compare_caller(
         "GH_TOKEN": "test-token",
         "REPO": REPO,
         "WORKFLOW_REF": workflow_ref,
-        "HEAD_SHA": HEAD_SHA,
+        "HEAD_SHA": head_sha,
         "GITHUB_OUTPUT": str(output_file),
     }
     if workflow == HOST:
@@ -71,5 +73,7 @@ def compare_caller(
         )
 
     result = run_step_shell(step, env, working_directory=tmp_path)
+    unmatched = read_unmatched_gh_calls(tmp_path)
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     outputs = parse_github_file_commands(read_file_commands(output_file))
     return result, outputs, read_gh_calls(call_log)

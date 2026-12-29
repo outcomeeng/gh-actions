@@ -9,6 +9,7 @@ from gh_actions_testing.harnesses.gh_stub import (
     GhEndpoint,
     GhRoute,
     read_gh_calls,
+    read_unmatched_gh_calls,
     stage_gh_api_stub,
 )
 from gh_actions_testing.harnesses.github_commands import (
@@ -58,6 +59,8 @@ def check_permission(
         "GITHUB_OUTPUT": str(output_file),
     }
     result = run_step_shell(step, env, working_directory=tmp_path)
+    unmatched = read_unmatched_gh_calls(tmp_path)
+    assert not unmatched, f"{workflow}: unmatched gh api call(s): {unmatched!r}"
     raw = read_file_commands(output_file)
     outputs = parse_github_file_commands(raw)
     records = parse_github_file_command_records(raw)

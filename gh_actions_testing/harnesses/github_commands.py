@@ -134,6 +134,6 @@ def parse_github_file_command_records(text: str) -> list[tuple[str, str]]:
 
 
 def has_workflow_command(text: str, command: str) -> bool:
-    """Return True when `text` emits `::<command>::` at the start of a line."""
+    """Return True when `text` emits `::<command>::` at the start of a line (after optional whitespace)."""
     prefix = f"::{command}::"
-    return any(line.startswith(prefix) for line in text.split("\n"))
+    return any(line.lstrip().startswith(prefix) for line in text.split("\n"))

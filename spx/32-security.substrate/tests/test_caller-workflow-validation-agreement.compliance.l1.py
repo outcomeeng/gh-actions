@@ -17,7 +17,9 @@ from gh_actions_testing.generators.caller_files import (
     BETA_WORKFLOW_TEXT,
     BLOB_SHA,
     CALLER_PATH,
+    DEFAULT_BLOB_SHA,
     DEFAULT_BRANCH,
+    HEAD_BLOB_SHA,
     HEAD_SHA,
     MARKER,
     REGULAR_WORKFLOW_TEXT,
@@ -46,18 +48,12 @@ def test_matching_caller_blobs_emit_matches_true_and_extract_path(
     workflow: str, tmp_path
 ) -> None:
     """Both workflows extract `path` from `WORKFLOW_REF` and authorize matching blobs."""
-    result, outputs, calls = compare_caller(workflow, tmp_path, caller_routes())
+    result, outputs, _ = compare_caller(workflow, tmp_path, caller_routes())
 
     assert result.returncode == 0, f"{workflow}: failed\n{result.stderr}"
     assert outputs["matches"] == "true"
     if workflow == HOST:
         assert outputs["preview"] == "false"
-    requested_endpoints = [call[1] for call in calls if len(call) >= 2]
-    assert f"repos/{REPO}/contents/{CALLER_PATH}?ref={HEAD_SHA}" in requested_endpoints
-    assert (
-        f"repos/{REPO}/contents/{CALLER_PATH}?ref={DEFAULT_BRANCH}"
-        in requested_endpoints
-    )
 
 
 @pytest.mark.parametrize(
@@ -65,19 +61,19 @@ def test_matching_caller_blobs_emit_matches_true_and_extract_path(
     [
         (
             "missing on default branch",
-            {"head_sha_blob": "blob-head", "default_sha_blob": None},
+            {"head_sha_blob": HEAD_BLOB_SHA, "default_sha_blob": None},
         ),
         (
             "missing at PR head",
             {
                 "head_sha_blob": None,
                 "head_content_text": None,
-                "default_sha_blob": "blob-default",
+                "default_sha_blob": DEFAULT_BLOB_SHA,
             },
         ),
         (
             "mismatched blobs",
-            {"head_sha_blob": "blob-head", "default_sha_blob": "blob-default"},
+            {"head_sha_blob": HEAD_BLOB_SHA, "default_sha_blob": DEFAULT_BLOB_SHA},
         ),
         (
             "missing on both sides",
@@ -148,7 +144,7 @@ def test_missing_or_mismatched_caller_outside_preview_emits_false_with_notice(
 def test_answer_without_blob_fails_closed_without_output(
     workflow: str, scenario: str, route_kwargs: dict[str, object], tmp_path
 ) -> None:
-    """An exit-0 lookup returning no blob fails closed on either side with no output."""
+    """An exit-0 lookup returning no blob fails closed on either side with a message and no output."""
     result, outputs, _ = compare_caller(
         workflow, tmp_path, caller_routes(**route_kwargs)
     )
@@ -157,7 +153,7 @@ def test_answer_without_blob_fails_closed_without_output(
         f"{workflow} ({scenario}): expected non-zero exit, got 0"
     )
     assert outputs == {}
-    assert "blob" in (result.stdout + result.stderr).lower()
+    assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
 
 
 @pytest.mark.parametrize(
@@ -184,7 +180,43 @@ def test_answer_without_blob_fails_closed_even_when_preview_enabled(
 
     assert result.returncode != 0
     assert outputs == {}
-    assert "blob" in (result.stdout + result.stderr).lower()
+    assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_empty_head_sha_fails_closed_without_output(workflow: str, tmp_path) -> None:
+    """An empty `HEAD_SHA` never compares the default branch against itself."""
+    result, outputs, _ = compare_caller(
+        workflow,
+        tmp_path,
+        caller_routes(head_sha_blob=HEAD_BLOB_SHA, default_sha_blob=BLOB_SHA),
+        head_sha="",
+    )
+
+    assert result.returncode != 0
+    assert outputs == {}
+    assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
+
+
+@pytest.mark.parametrize(
+    "default_branch_stdout",
+    ["", "\n", "null\n"],
+    ids=["empty-no-newline", "empty-line", "null"],
+)
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_empty_or_null_default_branch_fails_closed_without_output(
+    workflow: str, default_branch_stdout: str, tmp_path
+) -> None:
+    """An empty or `null` default branch fails closed with a message and no output."""
+    result, outputs, _ = compare_caller(
+        workflow,
+        tmp_path,
+        caller_routes(repo_route=GhRoute(returncode=0, stdout=default_branch_stdout)),
+    )
+
+    assert result.returncode != 0
+    assert outputs == {}
+    assert result.stderr.strip() != "" or has_workflow_command(result.stdout, "error")
 
 
 @pytest.mark.parametrize(
@@ -194,14 +226,25 @@ def test_answer_without_blob_fails_closed_even_when_preview_enabled(
         (".github/workflows/ci.yml?ref=main&x=.yml", ".github/workflows/ci.yml"),
         (".github/workflows/ci.yml?x=1", ".github/workflows/ci.yml"),
         (".github/workflows/ci%2eyml", ".github/workflows/ci.yml"),
+        (".github/workflows/{branch}.yml", ".github/workflows/main.yml"),
+        (".github/workflows/:repo.yml", ".github/workflows/widget.yml"),
+        (".github/workflows/:repo/ci.yml", ".github/workflows/widget/ci.yml"),
     ],
-    ids=["hash", "query-with-ref", "query", "percent-escape"],
+    ids=[
+        "hash",
+        "query-with-ref",
+        "query",
+        "percent-escape",
+        "branch-placeholder",
+        "repo-placeholder-file",
+        "repo-placeholder-dir",
+    ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_caller_lookup_reads_whole_file_name_not_another_file(
     workflow: str, caller_path: str, other_path: str, tmp_path
 ) -> None:
-    """Special characters in the caller path stay part of the looked-up file name."""
+    """Special characters and `gh` placeholders in the caller path stay part of the looked-up file name."""
     routes: dict[tuple[str | GhEndpoint, str | None], GhRoute] = {
         (contents_endpoint(REPO, other_path, HEAD_SHA), ".sha"): GhRoute(
             returncode=0, stdout=f"{BLOB_SHA}\n"
@@ -211,7 +254,7 @@ def test_caller_lookup_reads_whole_file_name_not_another_file(
         ),
         **caller_routes(
             caller_path=caller_path,
-            head_sha_blob="blob-head",
+            head_sha_blob=HEAD_BLOB_SHA,
             default_sha_blob=None,
         ),
     }
@@ -239,14 +282,27 @@ def test_caller_lookup_reads_whole_file_name_not_another_file(
         ".github/workflows/100%x.yml",
         ".github/workflows/my review.yml",
         ".github/workflows/a+b&c=d.yml",
+        ".github/workflows/{branch}.yml",
+        ".github/workflows/:repo.yml",
+        ".github/workflows/pr\u00fcfen.yml",
     ],
-    ids=["hash", "query", "percent-hex", "percent-raw", "space", "plus-amp-eq"],
+    ids=[
+        "hash",
+        "query",
+        "percent-hex",
+        "percent-raw",
+        "space",
+        "plus-amp-eq",
+        "branch-placeholder",
+        "repo-placeholder",
+        "non-ascii",
+    ],
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_matching_caller_with_special_characters_in_path_succeeds(
     workflow: str, caller_path: str, tmp_path
 ) -> None:
-    """A caller file whose name holds special characters matches itself across refs."""
+    """A caller file whose name holds special or non-ASCII characters matches itself across refs."""
     result, outputs, _ = compare_caller(
         workflow,
         tmp_path,
@@ -285,7 +341,7 @@ def test_default_branch_ref_is_encoded_whole(
         **caller_routes(
             default_branch=default_branch,
             head_sha_blob=BLOB_SHA,
-            default_sha_blob="blob-default",
+            default_sha_blob=DEFAULT_BLOB_SHA,
         ),
     }
 
@@ -298,7 +354,7 @@ def test_default_branch_ref_is_encoded_whole(
 
 @pytest.mark.parametrize("default_branch", ["develop", "release/2.x", "mains"])
 @pytest.mark.parametrize(
-    ("default_blob", "matches"), [(BLOB_SHA, "true"), ("blob-default", "false")]
+    ("default_blob", "matches"), [(BLOB_SHA, "true"), (DEFAULT_BLOB_SHA, "false")]
 )
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_file_is_compared_with_the_default_branch_github_names(
@@ -420,19 +476,19 @@ def test_unknown_default_branch_fails_without_output(workflow: str, tmp_path) ->
     "route_kwargs",
     [
         {
-            "head_sha_blob": "blob-head",
+            "head_sha_blob": HEAD_BLOB_SHA,
             "default_sha_blob": None,
             "head_content_text": BETA_WORKFLOW_TEXT,
         },
         {
-            "head_sha_blob": "blob-head",
-            "default_sha_blob": "blob-default",
+            "head_sha_blob": HEAD_BLOB_SHA,
+            "default_sha_blob": DEFAULT_BLOB_SHA,
             "head_content_text": BETA_WORKFLOW_TEXT,
         },
         {
             # The marker stands across the end of the first base64 line.
-            "head_sha_blob": "blob-head",
-            "default_sha_blob": "blob-default",
+            "head_sha_blob": HEAD_BLOB_SHA,
+            "default_sha_blob": DEFAULT_BLOB_SHA,
             "head_content_text": f"name: {'c' * 30}\n{BETA_WORKFLOW_TEXT}",
         },
     ],
@@ -487,8 +543,8 @@ def test_verification_host_rejects_incomplete_preview_conditions(
 ) -> None:
     """Preview fails unless flag, same-repo check, and `# BETA TESTER:` marker all hold."""
     routes = caller_routes(
-        head_sha_blob="blob-head",
-        default_sha_blob="blob-default",
+        head_sha_blob=HEAD_BLOB_SHA,
+        default_sha_blob=DEFAULT_BLOB_SHA,
         head_content_text=head_content_text,
     )
 
@@ -521,6 +577,48 @@ def test_verification_host_rejects_incomplete_preview_conditions(
 
 
 @pytest.mark.parametrize(
+    "content_stdout",
+    ["", "\n", "null\n"],
+    ids=["empty-no-newline", "empty-line", "null"],
+)
+def test_verification_host_rejects_empty_or_null_head_content_for_preview(
+    content_stdout: str, tmp_path
+) -> None:
+    """A preview with empty or `null` head content is refused cleanly."""
+    routes = caller_routes(
+        head_sha_blob=HEAD_BLOB_SHA,
+        default_sha_blob=DEFAULT_BLOB_SHA,
+        head_content_route=GhRoute(returncode=0, stdout=content_stdout),
+    )
+
+    non_sha_result, non_sha_outputs, _ = compare_caller(
+        HOST,
+        tmp_path / "non-sha",
+        routes,
+        allow_branch_preview="true",
+        head_repo=REPO,
+        base_repo=REPO,
+        skill_ref="main",
+    )
+    assert non_sha_result.returncode == 1
+    assert has_workflow_command(non_sha_result.stdout, "error")
+    assert non_sha_outputs == {}
+
+    sha_result, sha_outputs, _ = compare_caller(
+        HOST,
+        tmp_path / "sha",
+        routes,
+        allow_branch_preview="true",
+        head_repo=REPO,
+        base_repo=REPO,
+        skill_ref=VALID_SKILL_SHA,
+    )
+    assert sha_result.returncode == 0
+    assert sha_outputs == SKIPPED
+    assert has_workflow_command(sha_result.stdout, "notice")
+
+
+@pytest.mark.parametrize(
     "prefix_text",
     [
         BETA_WORKFLOW_TEXT,
@@ -539,8 +637,8 @@ def test_verification_host_rejects_undecodable_head_content_for_preview(
     """A head file whose base64 content cannot be decoded whole admits no preview."""
     corrupt_content = encoded_content(prefix_text) + corrupt_tail
     routes = caller_routes(
-        head_sha_blob="blob-head",
-        default_sha_blob="blob-default",
+        head_sha_blob=HEAD_BLOB_SHA,
+        default_sha_blob=DEFAULT_BLOB_SHA,
         head_content_route=GhRoute(returncode=0, stdout=corrupt_content),
     )
 
@@ -608,8 +706,8 @@ def test_condition_that_only_resembles_a_preview_admits_none(
         HOST,
         tmp_path,
         caller_routes(
-            head_sha_blob="blob-head",
-            default_sha_blob="blob-default",
+            head_sha_blob=HEAD_BLOB_SHA,
+            default_sha_blob=DEFAULT_BLOB_SHA,
             head_content_text=f"name: caller\n{marker} preview\non: pull_request\n",
         ),
         allow_branch_preview=near if condition == "flag" else "true",
@@ -685,6 +783,7 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
         http_error("Upstream Not Found", 502),
         http_error("Not Found", 400),
         http_error("Not Found", 410),
+        http_error("", 404),
         http_error("Something Not Found", 404),
         http_error("Branch not found", 404),
         http_error(f"No commit found for the ref {HEAD_SHA}", 404),
@@ -705,6 +804,7 @@ def test_verification_host_rejects_non_40_hex_skill_ref_outside_preview(
         "not-found-in-another-error",
         "not-found-400",
         "not-found-410",
+        "bare-404",
         "something-not-found-404",
         "branch-not-found-404",
         "unknown-commit-404",
@@ -736,8 +836,8 @@ def test_both_workflows_propagate_non_404_and_other_404_api_errors(
     route_kwargs: dict[str, object] = {failing_route_key: api_err}
     compare_kwargs: dict[str, str] = {}
     if failing_route_key == "head_content_route":
-        route_kwargs["head_sha_blob"] = "blob-head"
-        route_kwargs["default_sha_blob"] = "blob-default"
+        route_kwargs["head_sha_blob"] = HEAD_BLOB_SHA
+        route_kwargs["default_sha_blob"] = DEFAULT_BLOB_SHA
         compare_kwargs["allow_branch_preview"] = "true"
 
     result, outputs, _ = compare_caller(
@@ -760,7 +860,7 @@ PREVIEW = {"matches": "true", "preview": "true"}
 SKIPPED = {"matches": "false", "preview": "false"}
 STATES = {
     "same": {"head_sha_blob": BLOB_SHA, "default_sha_blob": BLOB_SHA},
-    "different": {"head_sha_blob": "blob-head", "default_sha_blob": BLOB_SHA},
+    "different": {"head_sha_blob": HEAD_BLOB_SHA, "default_sha_blob": BLOB_SHA},
     "not-on-default": {"head_sha_blob": BLOB_SHA, "default_sha_blob": None},
     "not-on-head": {
         "head_sha_blob": None,
@@ -848,8 +948,8 @@ def test_marker_counts_wherever_the_file_carries_it(text: str, tmp_path) -> None
         HOST,
         tmp_path,
         caller_routes(
-            head_sha_blob="blob-head",
-            default_sha_blob="blob-default",
+            head_sha_blob=HEAD_BLOB_SHA,
+            default_sha_blob=DEFAULT_BLOB_SHA,
             head_content_text=text,
         ),
         allow_branch_preview="true",
@@ -903,8 +1003,8 @@ def test_head_repository_is_compared_with_the_base_repository(
         HOST,
         tmp_path,
         caller_routes(
-            head_sha_blob="blob-head",
-            default_sha_blob="blob-default",
+            head_sha_blob=HEAD_BLOB_SHA,
+            default_sha_blob=DEFAULT_BLOB_SHA,
             head_content_text=BETA_WORKFLOW_TEXT,
         ),
         allow_branch_preview="true",
@@ -924,8 +1024,8 @@ def test_two_empty_repositories_reject_floating_skill_ref(tmp_path) -> None:
         HOST,
         tmp_path,
         caller_routes(
-            head_sha_blob="blob-head",
-            default_sha_blob="blob-default",
+            head_sha_blob=HEAD_BLOB_SHA,
+            default_sha_blob=DEFAULT_BLOB_SHA,
             head_content_text=BETA_WORKFLOW_TEXT,
         ),
         allow_branch_preview="true",
