@@ -38,7 +38,8 @@ The step still fails a run in which the action succeeds and leaves no record:
 when it could not write one, or when it ended without starting an agent.
 
 **Settlement condition:** It is decided whether the step stays as a second
-guard. If it goes, its rules and its tests go with it.
+guard. If it goes, its rules and its tests go with it, and
+`outcome-completion-only` and `copied-steps-agree` lose the words on it.
 
 ## 3. The posted verdict drops its findings when the verdict exceeds 60000 bytes
 
@@ -55,13 +56,9 @@ fi
 
 The pull-request comment then carries the verdict with no findings, so a
 `rejected` review with many findings reaches the pull request without the
-findings that reject it. That breaks `sealed-review-output-preserved` in
+findings that reject it. That breaks `long-verdict-cut-openly` in
 [`spx/54-verification-gates.surface/15-verification-host.pdr.md`](spx/54-verification-gates.surface/15-verification-host.pdr.md):
-the host alters the sealed verdict instead of persisting and rendering it
-verbatim. The full journal still reaches the job summary, but the summary is not
-the persistence boundary that
-[`spx/54-verification-gates.surface/verification-gates.spec.md`](spx/54-verification-gates.surface/verification-gates.spec.md)
-(`review-verdict-posted`) names.
+the comment drops every finding, also those that would fit, and gives no count.
 
 The 60000-byte bound exists because one pull-request comment holds at most
 65536 characters. It is measured on the pretty-printed verdict, the form in which
