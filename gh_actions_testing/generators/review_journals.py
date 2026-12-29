@@ -50,6 +50,25 @@ def make_finding(
     }
 
 
+def make_finding_group(
+    prefix: str,
+    disposition: str,
+    count: int,
+    seq_start: int,
+    *,
+    body_len: int = 5000,
+) -> list[dict[str, object]]:
+    """Build `count` findings of one disposition with predictable formatted sizes."""
+    return [
+        make_finding(
+            seq_start + i,
+            disposition=disposition,
+            body=f"{prefix}-{i}-" + "k" * body_len,
+        )
+        for i in range(count)
+    ]
+
+
 def make_verdict(
     *,
     terminal_status: str = "rejected",

@@ -100,3 +100,46 @@ def parse_heredoc_records(text: str) -> dict[str, str]:
         index += 1
         values[name] = "\n".join(block)
     return values
+
+
+def parse_github_file_command_records(text: str) -> list[tuple[str, str]]:
+    """Read every `name=value` or `name<<delimiter` record in order without collapsing duplicates."""
+    records: list[tuple[str, str]] = []
+    lines = text.split("\n")
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        if "<<" in line:
+            name, _, delimiter = line.partition("<<")
+            index += 1
+            block: list[str] = []
+            while index < len(lines) and lines[index] != delimiter:
+                block.append(lines[index])
+                index += 1
+            if index >= len(lines):
+                raise ValueError(
+                    f"unterminated heredoc record for {name!r} (missing {delimiter!r})"
+                )
+            index += 1
+            records.append((name, "\n".join(block)))
+        elif "=" in line:
+            name, _, value = line.partition("=")
+            index += 1
+            records.append((name, value))
+        elif line == "":
+            index += 1
+        else:
+            raise ValueError(f"unrecognized GitHub file-command line: {line!r}")
+    return records
+
+
+def has_workflow_command(text: str, command: str) -> bool:
+    """Return True when `text` emits `::<command>::` at the start of a line (after optional whitespace)."""
+    prefix = f"::{command}::"
+    return any(line.lstrip().startswith(prefix) for line in text.split("\n"))
+
+
+def workflow_command_lines(text: str, command: str | None = None) -> list[str]:
+    """Return every line starting with `::` (or `::<command>::`) after optional whitespace."""
+    prefix = "::" if command is None else f"::{command}::"
+    return [line for line in text.split("\n") if line.lstrip().startswith(prefix)]

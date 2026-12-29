@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import stat
 import subprocess
@@ -41,7 +42,37 @@ VERDICT_SUMMARY_STEP = "Publish verdict summary"
 CHANGED_FILES_STEP = "Resolve changed files"
 REVIEW_PROMPT_STEP = "Set review prompt"
 
+FENCE_RE = re.compile(r"```json\n(.*?)\n```", re.DOTALL)
 _UNSET = object()
+
+
+def extract_json_block(body: str) -> tuple[str, dict[str, object]] | None:
+    """Return `(raw_json, parsed_object)` from the first fenced JSON block, or `None`."""
+    match = FENCE_RE.search(body)
+    if match is None:
+        return None
+    raw = match.group(1)
+    return raw, json.loads(raw)
+
+
+def comment_header(body: str) -> str:
+    """Return the portion of a posted comment that precedes the fenced JSON block."""
+    marker = "```json"
+    idx = body.find(marker)
+    return body if idx < 0 else body[:idx]
+
+
+def total_findings(verdict: dict[str, object]) -> int | None:
+    """Return the total number of findings across every list in `verdict['findings']`, or `None`."""
+    findings = verdict.get("findings")
+    if not isinstance(findings, dict):
+        return None
+    return sum(len(items) for items in findings.values() if isinstance(items, list))
+
+
+def non_empty_lines(text: str) -> list[str]:
+    """Return non-empty lines split strictly on line feeds."""
+    return [line for line in text.split("\n") if line.strip()]
 
 
 @dataclass(frozen=True)

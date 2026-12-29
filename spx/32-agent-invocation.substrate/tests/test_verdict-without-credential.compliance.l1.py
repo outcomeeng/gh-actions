@@ -2,11 +2,27 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
+from gh_actions_testing.generators.credentials import (
+    ANTHROPIC_KEY,
+    CLAUDE_OAUTH,
+    CODEX_ACCESS,
+    CODEX_IDENTITY_NESTED,
+    CODEX_IDENTITY_STR,
+    CODEX_PAT,
+    CODEX_REFRESH,
+    EXACT_20,
+    EXCLUDED_EMAIL,
+    EXCLUDED_REFRESH,
+    LONG_FIELD_NAME,
+    ONLY_19,
+    identity_obj_codex_auth,
+    identity_str_codex_auth,
+    pat_codex_auth,
+)
 from gh_actions_testing.generators.review_journals import (
     APPROVED,
     PR_152_VERDICT,
@@ -14,75 +30,13 @@ from gh_actions_testing.generators.review_journals import (
     make_finding,
     make_verdict,
 )
+from gh_actions_testing.harnesses.github_commands import has_workflow_command
 from gh_actions_testing.harnesses.review_run import (
     check_verdict_credentials,
+    non_empty_lines,
     publish_job_summary,
     publish_verdict_summary,
 )
-
-ANTHROPIC_KEY = "sk-ant-test-fixture-credential-9876543210"
-CLAUDE_OAUTH = "sk-ant-oat01-test-fixture-oauth-token-1234567890"
-CODEX_PAT = "pat_codex_fixture_personal_access_token_12345"
-CODEX_IDENTITY_STR = "id_codex_fixture_agent_identity_token_67890"
-CODEX_IDENTITY_NESTED = "nested_codex_fixture_agent_identity_secret_abcde"
-CODEX_ACCESS = "eyJhbGciOiJSUzI1NiJ9.codex-access-fixture-payload.sig12345"
-CODEX_REFRESH = "rt_codex_refresh_fixture_token_987654321"
-EXACT_20 = "0123456789abcdefghij"
-ONLY_19 = "0123456789abcdefghi"
-EXCLUDED_REFRESH = "2026-12-28T23:00:00.000000Z"
-EXCLUDED_EMAIL = "very-long-account-email@example.com"
-LONG_FIELD_NAME = "very_long_auth_json_field_name_over_twenty"
-FIXED_ERROR = "::error::The sealed review output failed credential verification and will not be uploaded or posted."
-
-
-def _pat_codex_auth() -> dict[str, object]:
-    return {
-        "auth_mode": "chatgpt",
-        "personal_access_token": CODEX_PAT,
-        "last_refresh": EXCLUDED_REFRESH,
-        "email": EXCLUDED_EMAIL,
-        LONG_FIELD_NAME: "short",
-    }
-
-
-def _identity_str_codex_auth() -> dict[str, object]:
-    return {
-        "auth_mode": "agent",
-        "agent_identity": CODEX_IDENTITY_STR,
-        "last_refresh": EXCLUDED_REFRESH,
-        "email": EXCLUDED_EMAIL,
-    }
-
-
-def _identity_obj_codex_auth() -> dict[str, object]:
-    return {
-        "auth_mode": "agent",
-        "agent_identity": {
-            "token": CODEX_IDENTITY_NESTED,
-            "email": "nested-long-address@example.com",
-            "last_refresh": "2026-12-28T23:59:59.000000Z",
-            "short_flag": "ok",
-        },
-        "tokens": {
-            "access_token": CODEX_ACCESS,
-            "refresh_token": CODEX_REFRESH,
-        },
-    }
-
-
-def _assert_fixed_error(
-    result, *forbidden: str
-) -> None:
-    assert result.returncode != 0
-    lines = [line for line in (result.stdout + result.stderr).split("\n") if line.strip()]
-    assert any(line.lstrip().startswith("::error::") for line in lines)
-    assert lines == [FIXED_ERROR]
-    combined = result.stdout + result.stderr
-    for item in forbidden:
-        assert item not in combined
-        if len(item) >= 12:
-            assert item[:12] not in combined
-            assert item[-12:] not in combined
 
 
 def test_clean_verdict_and_journal_pass_for_claude_and_codex_shapes(
@@ -99,9 +53,9 @@ def test_clean_verdict_and_journal_pass_for_claude_and_codex_shapes(
     assert claude_res.returncode == 0, claude_res.stdout + claude_res.stderr
 
     for name, auth in (
-        ("pat", _pat_codex_auth()),
-        ("identity-str", _identity_str_codex_auth()),
-        ("identity-obj", _identity_obj_codex_auth()),
+        ("pat", pat_codex_auth()),
+        ("identity-str", identity_str_codex_auth()),
+        ("identity-obj", identity_obj_codex_auth()),
     ):
         res = check_verdict_credentials(
             tmp_path / name,
@@ -116,11 +70,16 @@ def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_d
     tmp_path: Path,
 ) -> None:
     """Codex ignores auth.json keys, values < 20 chars after trim, and email/last_refresh anywhere."""
-    auth = _identity_obj_codex_auth() | {
+    auth = identity_obj_codex_auth() | {
         LONG_FIELD_NAME: f"   {ONLY_19}   ",
         "last_refresh": EXCLUDED_REFRESH,
         "email": EXCLUDED_EMAIL,
-        "entries": [{"email": "array-long-email@example.com", "last_refresh": "2026-01-01T00:00:00.000Z"}],
+        "entries": [
+            {
+                "email": "array-long-email@example.com",
+                "last_refresh": "2026-01-01T00:00:00.000Z",
+            }
+        ],
     }
     verdict = make_verdict(
         blocking=[
@@ -159,11 +118,11 @@ def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_d
             "claude-code",
             {"anthropic_api_key": ANTHROPIC_KEY, "claude_oauth_token": CLAUDE_OAUTH},
         ),
-        (CODEX_PAT, "codex", {"codex_auth": _pat_codex_auth()}),
-        (CODEX_IDENTITY_STR, "codex", {"codex_auth": _identity_str_codex_auth()}),
-        (CODEX_IDENTITY_NESTED, "codex", {"codex_auth": _identity_obj_codex_auth()}),
-        (CODEX_ACCESS, "codex", {"codex_auth": _identity_obj_codex_auth()}),
-        (CODEX_REFRESH, "codex", {"codex_auth": _identity_obj_codex_auth()}),
+        (CODEX_PAT, "codex", {"codex_auth": pat_codex_auth()}),
+        (CODEX_IDENTITY_STR, "codex", {"codex_auth": identity_str_codex_auth()}),
+        (CODEX_IDENTITY_NESTED, "codex", {"codex_auth": identity_obj_codex_auth()}),
+        (CODEX_ACCESS, "codex", {"codex_auth": identity_obj_codex_auth()}),
+        (CODEX_REFRESH, "codex", {"codex_auth": identity_obj_codex_auth()}),
         (EXACT_20, "codex", {"codex_auth": {"token": f"  \t{EXACT_20}\n  "}}),
     ],
     ids=[
@@ -188,10 +147,10 @@ def test_codex_excludes_field_names_short_values_email_and_last_refresh_at_any_d
         "journal-event-field-name",
     ],
 )
-def test_verdict_or_journal_holding_any_credential_is_rejected_with_fixed_error(
+def test_verdict_or_journal_holding_any_credential_is_rejected_without_echoing_it(
     secret: str, agent: str, kwargs: dict[str, object], place: str, tmp_path: Path
 ) -> None:
-    """Any active credential in verdict or review journal (values or keys) fails with fixed text."""
+    """Any active credential in verdict or review journal (values or keys) fails without leaking."""
     verdict = make_verdict(blocking=[make_finding(1, body="clean")])
     journal: dict[str, object] = APPROVED | {"runToken": RUN_TOKEN, "events": []}
     if place == "finding-body":
@@ -203,7 +162,9 @@ def test_verdict_or_journal_holding_any_credential_is_rejected_with_fixed_error(
     elif place == "journal-event-body":
         journal = APPROVED | {
             "runToken": RUN_TOKEN,
-            "events": [{"type": "sh.spx.verify.note", "data": {"msg": f"saw {secret}"}}],
+            "events": [
+                {"type": "sh.spx.verify.note", "data": {"msg": f"saw {secret}"}}
+            ],
         }
     else:
         journal = APPROVED | {
@@ -215,7 +176,13 @@ def test_verdict_or_journal_holding_any_credential_is_rejected_with_fixed_error(
         tmp_path, agent=agent, verdict=verdict, journal=journal, **kwargs
     )
 
-    _assert_fixed_error(result, secret)
+    combined = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert len(non_empty_lines(combined)) == 1
+    assert has_workflow_command(combined, "error")
+    assert secret not in combined
+    assert secret[:12] not in combined
+    assert secret[-12:] not in combined
 
 
 def test_secret_with_surrounding_whitespace_and_multiline_lines_over_20_are_caught(
@@ -226,7 +193,6 @@ def test_secret_with_surrounding_whitespace_and_multiline_lines_over_20_are_caug
         f"  {{\n   short-line   \n   {ONLY_19}   \n"
         f"   {EXACT_20}   \n  }}\n"
     )
-    # A clean verdict containing `{`, `}`, `short-line`, and the 19-char line must pass.
     clean_verdict = make_verdict(
         blocking=[make_finding(1, body=f"{{ short-line {ONLY_19} }}")]
     )
@@ -238,7 +204,6 @@ def test_secret_with_surrounding_whitespace_and_multiline_lines_over_20_are_caug
     )
     assert clean_res.returncode == 0, clean_res.stdout + clean_res.stderr
 
-    # Leaking the 20-char line on its own fails.
     leaked_line_verdict = make_verdict(
         blocking=[make_finding(1, body=f"leaked line: {EXACT_20}")]
     )
@@ -248,16 +213,23 @@ def test_secret_with_surrounding_whitespace_and_multiline_lines_over_20_are_caug
         verdict=leaked_line_verdict,
         anthropic_api_key=multiline_secret,
     )
-    _assert_fixed_error(leaked_line_res, EXACT_20)
+    leaked_combined = leaked_line_res.stdout + leaked_line_res.stderr
+    assert leaked_line_res.returncode != 0
+    assert len(non_empty_lines(leaked_combined)) == 1
+    assert has_workflow_command(leaked_combined, "error")
+    assert EXACT_20 not in leaked_combined
 
-    # Trailing newline on a single-line secret still catches the bare secret.
     trailing_nl_res = check_verdict_credentials(
         tmp_path / "trailing-nl",
         agent="claude-code",
         verdict=make_verdict(blocking=[make_finding(1, body=f"got {ANTHROPIC_KEY}")]),
         anthropic_api_key=f"  {ANTHROPIC_KEY}\r\n",
     )
-    _assert_fixed_error(trailing_nl_res, ANTHROPIC_KEY)
+    trailing_combined = trailing_nl_res.stdout + trailing_nl_res.stderr
+    assert trailing_nl_res.returncode != 0
+    assert len(non_empty_lines(trailing_combined)) == 1
+    assert has_workflow_command(trailing_combined, "error")
+    assert ANTHROPIC_KEY not in trailing_combined
 
 
 def test_json_escaped_credential_in_verdict_or_journal_is_caught(
@@ -279,7 +251,12 @@ def test_json_escaped_credential_in_verdict_or_journal_is_caught(
         verdict=raw_verdict,
         anthropic_api_key=ANTHROPIC_KEY,
     )
-    _assert_fixed_error(res_verdict, ANTHROPIC_KEY, escaped)
+    verdict_out = res_verdict.stdout + res_verdict.stderr
+    assert res_verdict.returncode != 0
+    assert len(non_empty_lines(verdict_out)) == 1
+    assert has_workflow_command(verdict_out, "error")
+    assert ANTHROPIC_KEY not in verdict_out
+    assert escaped not in verdict_out
 
     raw_journal = (
         '{"runToken": "'
@@ -295,7 +272,12 @@ def test_json_escaped_credential_in_verdict_or_journal_is_caught(
         journal=raw_journal,
         anthropic_api_key=ANTHROPIC_KEY,
     )
-    _assert_fixed_error(res_journal, ANTHROPIC_KEY, escaped)
+    journal_out = res_journal.stdout + res_journal.stderr
+    assert res_journal.returncode != 0
+    assert len(non_empty_lines(journal_out)) == 1
+    assert has_workflow_command(journal_out, "error")
+    assert ANTHROPIC_KEY not in journal_out
+    assert escaped not in journal_out
 
 
 @pytest.mark.parametrize(
@@ -332,14 +314,18 @@ def test_json_escaped_credential_in_verdict_or_journal_is_caught(
 def test_missing_or_empty_credentials_for_active_agent_fails_closed(
     agent: str, kwargs: dict[str, object], tmp_path: Path
 ) -> None:
-    """No credential left to compare for the active agent fails closed with fixed text."""
+    """No credential left to compare for the active agent fails closed."""
     result = check_verdict_credentials(
         tmp_path,
         agent=agent,
         verdict=PR_152_VERDICT,
         **kwargs,
     )
-    _assert_fixed_error(result, ANTHROPIC_KEY)
+    combined = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert len(non_empty_lines(combined)) == 1
+    assert has_workflow_command(combined, "error")
+    assert ANTHROPIC_KEY not in combined
 
 
 @pytest.mark.parametrize(
@@ -349,7 +335,10 @@ def test_missing_or_empty_credentials_for_active_agent_fails_closed(
         ("empty-verdict", {"verdict": "", "anthropic_api_key": ANTHROPIC_KEY}),
         (
             "broken-verdict-json",
-            {"verdict": "{not json " + ANTHROPIC_KEY, "anthropic_api_key": ANTHROPIC_KEY},
+            {
+                "verdict": "{not json " + ANTHROPIC_KEY,
+                "anthropic_api_key": ANTHROPIC_KEY,
+            },
         ),
         (
             "multi-doc-verdict",
@@ -357,11 +346,19 @@ def test_missing_or_empty_credentials_for_active_agent_fails_closed(
         ),
         (
             "missing-journal",
-            {"verdict": PR_152_VERDICT, "journal": None, "anthropic_api_key": ANTHROPIC_KEY},
+            {
+                "verdict": PR_152_VERDICT,
+                "journal": None,
+                "anthropic_api_key": ANTHROPIC_KEY,
+            },
         ),
         (
             "empty-journal",
-            {"verdict": PR_152_VERDICT, "journal": "", "anthropic_api_key": ANTHROPIC_KEY},
+            {
+                "verdict": PR_152_VERDICT,
+                "journal": "",
+                "anthropic_api_key": ANTHROPIC_KEY,
+            },
         ),
         (
             "broken-journal-json",
@@ -406,12 +403,85 @@ def test_missing_or_empty_credentials_for_active_agent_fails_closed(
     ],
     ids=lambda item: item if isinstance(item, str) else "",
 )
-def test_unreadable_input_or_tool_failure_fails_closed_with_fixed_error(
+def test_unreadable_input_or_tool_failure_fails_closed(
     label: str, kwargs: dict[str, object], tmp_path: Path
 ) -> None:
-    """Every missing, empty, broken file or failing `jq` fails closed with fixed text."""
+    """Every missing, empty, broken file or failing `jq` fails closed without leaking."""
     result = check_verdict_credentials(tmp_path / label, **kwargs)
-    _assert_fixed_error(result, ANTHROPIC_KEY, CODEX_PAT)
+    combined = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert len(non_empty_lines(combined)) == 1
+    assert has_workflow_command(combined, "error")
+    assert ANTHROPIC_KEY not in combined
+    assert CODEX_PAT not in combined
+
+
+def test_every_failure_mode_emits_the_same_fixed_error_text(tmp_path: Path) -> None:
+    """Different verdicts, credentials, agents, and causes produce the exact same single error line."""
+    sentinels = (
+        "SENTINEL_ALPHA_111",
+        "SENTINEL_BETA_222",
+        "SENTINEL_GAMMA_333",
+        ANTHROPIC_KEY,
+        CODEX_PAT,
+    )
+    cases = [
+        check_verdict_credentials(
+            tmp_path / "claude-leak",
+            agent="claude-code",
+            verdict=make_verdict(
+                blocking=[make_finding(1, body=f"SENTINEL_ALPHA_111 {ANTHROPIC_KEY}")]
+            ),
+            anthropic_api_key=ANTHROPIC_KEY,
+        ),
+        check_verdict_credentials(
+            tmp_path / "codex-journal-leak",
+            agent="codex",
+            verdict=PR_152_VERDICT,
+            journal=APPROVED
+            | {
+                "runToken": RUN_TOKEN,
+                "events": [{"note": f"SENTINEL_BETA_222 {CODEX_PAT}"}],
+            },
+            codex_auth=pat_codex_auth(),
+        ),
+        check_verdict_credentials(
+            tmp_path / "missing-verdict",
+            agent="claude-code",
+            verdict=None,
+            anthropic_api_key=ANTHROPIC_KEY,
+        ),
+        check_verdict_credentials(
+            tmp_path / "broken-auth",
+            agent="codex",
+            verdict=PR_152_VERDICT,
+            codex_auth="{broken SENTINEL_GAMMA_333 " + CODEX_PAT,
+        ),
+        check_verdict_credentials(
+            tmp_path / "no-creds",
+            agent="claude-code",
+            verdict=PR_152_VERDICT,
+        ),
+        check_verdict_credentials(
+            tmp_path / "killed-jq",
+            agent="claude-code",
+            verdict=PR_152_VERDICT,
+            anthropic_api_key=ANTHROPIC_KEY,
+            jq_script="#!/bin/sh\nkill -9 $$\n",
+        ),
+    ]
+    observed_messages: list[str] = []
+    for result in cases:
+        combined = result.stdout + result.stderr
+        lines = non_empty_lines(combined)
+        assert result.returncode != 0
+        assert len(lines) == 1
+        assert has_workflow_command(combined, "error")
+        observed_messages.append(lines[0])
+
+    assert len(set(observed_messages)) == 1
+    for sentinel in sentinels:
+        assert sentinel not in observed_messages[0]
 
 
 def test_agent_dot_jq_in_caller_home_cannot_tamper_with_credential_check(
@@ -430,7 +500,11 @@ def test_agent_dot_jq_in_caller_home_cannot_tamper_with_credential_check(
         anthropic_api_key=ANTHROPIC_KEY,
         home_dir=poisoned_home,
     )
-    _assert_fixed_error(result, ANTHROPIC_KEY)
+    combined = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert len(non_empty_lines(combined)) == 1
+    assert has_workflow_command(combined, "error")
+    assert ANTHROPIC_KEY not in combined
 
 
 @pytest.mark.parametrize(
@@ -455,43 +529,63 @@ def test_job_summary_hides_journal_and_verdict_location_unless_allowed(
     tmp_path: Path,
 ) -> None:
     """Summary omits journal unless both steps succeeded and omits artifact claim unless uploaded."""
-    large_output = "agent-line\n" * 10
-    big_journal = '{"sealed": true, "events": ["' + ("j" * 1_100_000) + '"]}'
-    proc, summary = publish_job_summary(
-        tmp_path,
+    artifact_name = "unique-verdict-artifact-777"
+    small_journal = '{"sealed": true, "events": [{"secret": "UNIQUE_JOURNAL_999"}]}'
+    proc_small, small_summary = publish_job_summary(
+        tmp_path / "small",
         review_run_outcome=review_outcome,
         credential_check_outcome=cred_outcome,
+        artifact_name=artifact_name,
         artifact_id=artifact_id,
-        agent_output=large_output,
+        agent_output="agent-output-marker\n",
+        journal_text=small_journal,
+    )
+    assert proc_small.returncode == 0, proc_small.stderr
+    assert "agent-output-marker" in small_summary
+    if review_outcome != "success" or cred_outcome != "success":
+        assert "UNIQUE_JOURNAL_999" not in small_summary
+        assert artifact_name not in small_summary
+    else:
+        assert "UNIQUE_JOURNAL_999" in small_summary
+
+    big_journal = '{"sealed": true, "events": ["' + ("j" * 1_100_000) + '"]}'
+    proc_big, big_summary = publish_job_summary(
+        tmp_path / "big",
+        review_run_outcome=review_outcome,
+        credential_check_outcome=cred_outcome,
+        artifact_name=artifact_name,
+        artifact_id=artifact_id,
+        agent_output="agent-output-marker\n",
         journal_text=big_journal,
     )
-    assert proc.returncode == 0, proc.stderr
-    assert "agent-line" in summary
-    if review_outcome != "success" or cred_outcome != "success":
-        assert "### Review journal" not in summary
-        assert "Sealed Review Verdict" not in summary
-        assert "outcomeeng-review-verdict-attempt" not in summary
-    else:
-        assert "### Review journal" in summary
-        assert "Sealed Review Verdict" not in summary
-        assert "outcomeeng-review-verdict-attempt" not in summary
+    assert proc_big.returncode == 0, proc_big.stderr
+    assert "agent-output-marker" in big_summary
+    assert artifact_name not in big_summary
+    assert "/attempts/1" not in big_summary
 
 
 def test_job_summary_keeps_journal_and_artifact_link_when_all_succeeded(
     tmp_path: Path,
 ) -> None:
     """When resolve, credential check, and upload all succeeded, summary keeps journal/link."""
-    proc_small, small_summary = publish_job_summary(tmp_path / "small")
+    artifact_name = "unique-verdict-artifact-777"
+    proc_small, small_summary = publish_job_summary(
+        tmp_path / "small",
+        artifact_name=artifact_name,
+        journal_text='{"sealed": true, "events": [{"secret": "UNIQUE_JOURNAL_999"}]}',
+    )
     assert proc_small.returncode == 0, proc_small.stderr
-    assert "### Review journal" in small_summary
-    assert "journal-marker" in small_summary
+    assert "UNIQUE_JOURNAL_999" in small_summary
 
     big_journal = '{"sealed": true, "events": ["' + ("j" * 1_100_000) + '"]}'
     proc_big, big_summary = publish_job_summary(
-        tmp_path / "big", journal_text=big_journal
+        tmp_path / "big",
+        artifact_name=artifact_name,
+        journal_text=big_journal,
     )
     assert proc_big.returncode == 0, proc_big.stderr
-    assert "outcomeeng-review-verdict-attempt-1-deadbeef" in big_summary
+    assert artifact_name in big_summary
+    assert "/attempts/1" in big_summary
 
     oversized_verdict = make_verdict(
         blocking=[make_finding(1, body="x" * 1_100_000)]
@@ -499,7 +593,9 @@ def test_job_summary_keeps_journal_and_artifact_link_when_all_succeeded(
     proc_v, v_summary = publish_verdict_summary(
         tmp_path / "verdict-no-upload",
         verdict=oversized_verdict,
+        artifact_name=artifact_name,
         artifact_id="",
     )
     assert proc_v.returncode == 0, proc_v.stderr
-    assert "outcomeeng-review-verdict-attempt" not in v_summary
+    assert artifact_name not in v_summary
+    assert "/attempts/1" not in v_summary
